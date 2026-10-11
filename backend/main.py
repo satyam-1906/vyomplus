@@ -340,8 +340,18 @@ def complete_onboarding(payload: BusinessProfileSchema, db: Session = Depends(ge
     # Map profile fields
     data = payload.dict(exclude_unset=True)
     user_fields = {"two_fa_enabled", "two_fa_method", "transaction_pin", "recovery_email"}
+    date_fields = {
+        "date_incorporation", "date_commenced", "accounting_start",
+        "books_from_date", "gst_reg_date", "gst_effective_date"
+    }
     
     for field, val in data.items():
+        # Sanitize empty strings to None for date fields or blank string values
+        if field in date_fields and (val == "" or (isinstance(val, str) and not val.strip())):
+            val = None
+        elif isinstance(val, str) and not val.strip():
+            val = None
+
         if field in user_fields:
             if hasattr(user, field):
                 setattr(user, field, val)

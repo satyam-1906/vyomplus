@@ -78,39 +78,45 @@ document.addEventListener("DOMContentLoaded", async () => {
             const el = document.getElementById(id);
             return el ? el.value.trim() : "";
         };
+        const valOrNull = (id) => {
+            const el = document.getElementById(id);
+            if (!el) return null;
+            const v = el.value.trim();
+            return v === "" ? null : v;
+        };
         const chk = (id) => {
             const el = document.getElementById(id);
             return el ? el.checked : false;
         };
 
-        // Compile payload directly from DOM values
+        // Compile payload directly from DOM values (send null instead of "" for optional & date fields)
         const payload = {
-            entity_type: val("entityType"),
-            legal_name: val("legalName"),
-            trade_name: val("tradeName"),
-            display_name: val("displayName"),
-            date_incorporation: val("dateIncorporation"),
-            nature_business: val("natureBusiness"),
-            email: val("bizEmail") || val("email"),
-            phone: val("bizPhone") || val("mobile"),
-            website: val("bizWebsite"),
+            entity_type: valOrNull("entityType"),
+            legal_name: valOrNull("legalName"),
+            trade_name: valOrNull("tradeName"),
+            display_name: valOrNull("displayName"),
+            date_incorporation: valOrNull("dateIncorporation"),
+            nature_business: valOrNull("natureBusiness"),
+            email: valOrNull("bizEmail") || valOrNull("email"),
+            phone: valOrNull("bizPhone") || valOrNull("mobile"),
+            website: valOrNull("bizWebsite"),
             employee_count: val("employeeCount") ? parseInt(val("employeeCount")) : null,
-            expected_turnover: val("annualTurnover"),
-            pan: val("pan"),
-            pan_holder_name: val("panHolderName"),
-            tan: val("tan"),
-            tax_jurisdiction: val("taxJurisdiction"),
-            gstin: val("gstin"),
-            gst_status: val("gstStatus"),
-            gst_reg_date: val("gstRegDate"),
+            expected_turnover: valOrNull("annualTurnover"),
+            pan: valOrNull("pan"),
+            pan_holder_name: valOrNull("panHolderName"),
+            tan: valOrNull("tan"),
+            tax_jurisdiction: valOrNull("taxJurisdiction"),
+            gstin: valOrNull("gstin"),
+            gst_status: valOrNull("gstStatus"),
+            gst_reg_date: valOrNull("gstRegDate"),
             financial_year: `${val("fyFrom") || "April"}-${val("fyTo") || "March"}`,
-            accounting_start: val("accountingStart"),
+            accounting_start: valOrNull("accountingStart"),
             currency: val("currencyValue") || "INR",
-            timezone: val("timezoneValue") || "Asia/Kolkata",
+            timezone: val("timezoneValue") || "GMT+05:30",
             two_fa_enabled: chk("twoFaEnabled"),
             two_fa_method: val("twoFaMethod") || "Email",
-            transaction_pin: val("transactionPin") || null,
-            recovery_email: val("recoveryEmail") || null
+            transaction_pin: valOrNull("transactionPin"),
+            recovery_email: valOrNull("recoveryEmail")
         };
 
         submitBtn.disabled = true;
@@ -348,33 +354,54 @@ document.addEventListener("DOMContentLoaded", async () => {
         defaultCode: "INR"
     });
 
-    // ── World Timezones (IANA via Intl) ─────────────────────────────────────
-    let ALL_TIMEZONES = [];
-    try {
-        ALL_TIMEZONES = Intl.supportedValuesOf("timeZone").map(tz => ({
-            code: tz,
-            name: tz.replace(/_/g, " ")
-        }));
-    } catch(e) {
-        // Fallback for older browsers
-        ALL_TIMEZONES = [
-            {code:"UTC",name:"UTC"},{code:"Asia/Kolkata",name:"Asia/Kolkata"},{code:"America/New_York",name:"America/New York"},
-            {code:"America/Chicago",name:"America/Chicago"},{code:"America/Denver",name:"America/Denver"},
-            {code:"America/Los_Angeles",name:"America/Los Angeles"},{code:"America/Sao_Paulo",name:"America/Sao Paulo"},
-            {code:"Europe/London",name:"Europe/London"},{code:"Europe/Paris",name:"Europe/Paris"},
-            {code:"Europe/Berlin",name:"Europe/Berlin"},{code:"Europe/Moscow",name:"Europe/Moscow"},
-            {code:"Africa/Cairo",name:"Africa/Cairo"},{code:"Africa/Nairobi",name:"Africa/Nairobi"},
-            {code:"Asia/Dubai",name:"Asia/Dubai"},{code:"Asia/Singapore",name:"Asia/Singapore"},
-            {code:"Asia/Tokyo",name:"Asia/Tokyo"},{code:"Asia/Shanghai",name:"Asia/Shanghai"},
-            {code:"Australia/Sydney",name:"Australia/Sydney"},{code:"Pacific/Auckland",name:"Pacific/Auckland"}
-        ];
-    }
+    // ── Simple GMT Timezones List (GMT+ and GMT- offsets) ─────────────────
+    const GMT_TIMEZONES = [
+        { code: "GMT-12:00", name: "International Date Line West" },
+        { code: "GMT-11:00", name: "Midway Island, Samoa" },
+        { code: "GMT-10:00", name: "Hawaii Standard Time (HST)" },
+        { code: "GMT-09:30", name: "Marquesas Islands" },
+        { code: "GMT-09:00", name: "Alaska Standard Time (AKST)" },
+        { code: "GMT-08:00", name: "Pacific Time (US & Canada, Tijuana)" },
+        { code: "GMT-07:00", name: "Mountain Time (US & Canada, Arizona)" },
+        { code: "GMT-06:00", name: "Central Time (US & Canada, Mexico City)" },
+        { code: "GMT-05:00", name: "Eastern Time (US & Canada, Bogota, Lima)" },
+        { code: "GMT-04:30", name: "Caracas" },
+        { code: "GMT-04:00", name: "Atlantic Time (Canada), Santiago, La Paz" },
+        { code: "GMT-03:30", name: "Newfoundland" },
+        { code: "GMT-03:00", name: "Brasilia, Buenos Aires, Georgetown" },
+        { code: "GMT-02:00", name: "Mid-Atlantic" },
+        { code: "GMT-01:00", name: "Azores, Cape Verde Islands" },
+        { code: "GMT+00:00", name: "Greenwich Mean Time (UTC), London, Dublin, Lisbon" },
+        { code: "GMT+01:00", name: "Central European Time (CET), Paris, Berlin, Rome" },
+        { code: "GMT+02:00", name: "Eastern European Time (EET), Cairo, Athens, Jerusalem" },
+        { code: "GMT+03:00", name: "Moscow, Baghdad, Riyadh, Nairobi" },
+        { code: "GMT+03:30", name: "Tehran" },
+        { code: "GMT+04:00", name: "Gulf Standard Time (GST), Dubai, Baku" },
+        { code: "GMT+04:30", name: "Kabul" },
+        { code: "GMT+05:00", name: "Pakistan Standard Time, Karachi, Tashkent" },
+        { code: "GMT+05:30", name: "India Standard Time (IST), New Delhi, Mumbai, Kolkata" },
+        { code: "GMT+05:45", name: "Kathmandu, Nepal" },
+        { code: "GMT+06:00", name: "Bangladesh Standard Time, Dhaka, Almaty" },
+        { code: "GMT+06:30", name: "Yangon, Cocos Islands" },
+        { code: "GMT+07:00", name: "Indochina Time, Bangkok, Hanoi, Jakarta" },
+        { code: "GMT+08:00", name: "China & Singapore Time, Beijing, Hong Kong, Perth" },
+        { code: "GMT+08:45", name: "Eucla" },
+        { code: "GMT+09:00", name: "Japan & Korea Time, Tokyo, Seoul" },
+        { code: "GMT+09:30", name: "Australian Central Time, Adelaide, Darwin" },
+        { code: "GMT+10:00", name: "Australian Eastern Time, Sydney, Melbourne, Brisbane" },
+        { code: "GMT+10:30", name: "Lord Howe Island" },
+        { code: "GMT+11:00", name: "Solomon Islands, Vladivostok, New Caledonia" },
+        { code: "GMT+12:00", name: "New Zealand Standard Time, Auckland, Fiji" },
+        { code: "GMT+12:45", name: "Chatham Islands" },
+        { code: "GMT+13:00", name: "Samoa, Tonga, Phoenix Islands" },
+        { code: "GMT+14:00", name: "Line Islands, Kiritimati" }
+    ];
 
     initSearchableDropdown({
         inputId: "timezoneSearch", listId: "timezoneList", hiddenId: "timezoneValue",
-        items: ALL_TIMEZONES,
+        items: GMT_TIMEZONES,
         codeFn: t => t.code, labelFn: t => t.name,
-        defaultCode: "Asia/Kolkata"
+        defaultCode: "GMT+05:30"
     });
 
 });

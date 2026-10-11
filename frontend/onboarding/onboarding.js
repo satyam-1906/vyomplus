@@ -2,7 +2,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     let currentStep = 1;
     const totalSteps = 7;
     const stepsData = {};
-    const window.API_BASE = window.location.origin.includes("localhost") || window.location.origin.includes("127.0.0.1") ? "" : "https://vyomplus.onrender.com";
+    window.API_BASE = window.location.origin.includes("localhost") || window.location.origin.includes("127.0.0.1") ? "" : "https://vyomplus.onrender.com";
 
     // Elements
     const panes = document.querySelectorAll(".onboarding-step-pane");

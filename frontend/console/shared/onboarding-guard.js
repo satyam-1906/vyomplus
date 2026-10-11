@@ -24,6 +24,7 @@
             return;
         }
 
+        try {
             const apiBase = window.API_BASE || 'https://vyomplus.onrender.com';
             const response = await fetch(`${apiBase}/onboarding/status`, {
                 credentials: "include",

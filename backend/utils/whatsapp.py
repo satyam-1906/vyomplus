@@ -173,6 +173,37 @@ def send_whatsapp_list(wa_id: str, body_text: str, button_text: str, rows: list,
         del payload["interactive"]["header"]
     return _call_whatsapp_api("messages", payload)
 
+def send_whatsapp_cta_url(wa_id: str, body_text: str, button_text: str, url: str, header_text: str = "", footer_text: str = ""):
+    """Sends an Interactive CTA URL link button message with graceful text fallback."""
+    payload = {
+        "messaging_product": "whatsapp",
+        "recipient_type": "individual",
+        "to": wa_id,
+        "type": "interactive",
+        "interactive": {
+            "type": "cta_url",
+            "header": {"type": "text", "text": header_text} if header_text else None,
+            "body": {"text": body_text},
+            "footer": {"type": "text", "text": footer_text} if footer_text else None,
+            "action": {
+                "name": "cta_url",
+                "parameters": {
+                    "display_text": button_text[:20],
+                    "url": url
+                }
+            }
+        }
+    }
+    if not payload["interactive"]["header"]:
+        del payload["interactive"]["header"]
+    if not payload["interactive"]["footer"]:
+        del payload["interactive"]["footer"]
+    res = _call_whatsapp_api("messages", payload)
+    if isinstance(res, dict) and "error" in res:
+        fallback_msg = f"{header_text + chr(10) + chr(10) if header_text else ''}{body_text}\n\n👉 *{button_text}*: {url}"
+        return send_whatsapp_text(wa_id, fallback_msg)
+    return res
+
 def send_whatsapp_document(wa_id: str, file_path_or_url: str, filename: str, caption: str = ""):
     payload = {
         "messaging_product": "whatsapp",
@@ -509,15 +540,22 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
     # --- LINKED USER STATE MACHINE ---
     user_id = account.user_id
 
-    # Handle global reset words ("hi", "hello", "menu", "start")
-    if text_content.lower() in ("hi", "hello", "menu", "start", "main menu"):
+    # Handle global reset words ("hi", "hello", "start", "main menu", "home")
+    if text_content.lower() in ("hi", "hello", "start", "main menu", "home"):
         session["state"] = "MAIN_MENU"
         save_session(wa_id, session)
         _send_main_menu(wa_id)
         return {"status": "ok", "detail": "main menu displayed"}
 
-    # STATE 1: MAIN_MENU
-    if state == "MAIN_MENU":
+    # Handle Menu drawer list trigger (from Menu button or user typing 'menu')
+    if button_id == "open_menu" or text_content.lower() in ("menu", "📋 menu"):
+        session["state"] = "DRAWER_MENU"
+        save_session(wa_id, session)
+        _send_actions_drawer_menu(wa_id)
+        return {"status": "ok", "detail": "actions drawer menu displayed"}
+
+    # STATE 1: MAIN_MENU / DRAWER_MENU
+    if state in ("MAIN_MENU", "DRAWER_MENU"):
         if msg_type in ("image", "document") and media_id:
             batch_id = str(uuid.uuid4())
             session["state"] = "RECEIVING_INVOICES"
@@ -545,7 +583,7 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
             )
             return {"status": "ok", "detail": "received invoice in main menu"}
 
-        elif button_id == "upload_invoice" or "upload" in text_content.lower():
+        elif button_id in ("action_upload_invoice", "upload_invoice") or "upload" in text_content.lower():
             session["state"] = "RECEIVING_INVOICES"
             session["received_count"] = 0
             session["batch_id"] = str(uuid.uuid4())
@@ -558,11 +596,22 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
             )
             return {"status": "ok", "detail": "awaiting invoice uploads"}
 
-        elif button_id == "view_reports" or "report" in text_content.lower():
+        elif button_id in ("action_reports", "view_reports") or "report" in text_content.lower():
             session["state"] = "REPORT_TYPE_SELECT"
             save_session(wa_id, session)
             _send_report_types_menu(wa_id)
             return {"status": "ok", "detail": "report type menu displayed"}
+
+        elif button_id in ("action_generate_bill", "generate_bill") or "bill" in text_content.lower() or "generate" in text_content.lower():
+            user_obj = db.query(Users).filter(Users.id == user_id).first() if user_id else None
+            user_uid = user_obj.unique_id if user_obj else ""
+            frontend_base = os.getenv("FRONTEND_BASE_URL", "https://vyomplus.onrender.com").rstrip("/")
+            billing_url = f"{frontend_base}/frontend/Mobile%20Billing/index.html?uid={user_uid}" if user_uid else f"{frontend_base}/frontend/Mobile%20Billing/index.html"
+
+            _send_generate_bill_link(wa_id, billing_url)
+            session["state"] = "MAIN_MENU"
+            save_session(wa_id, session)
+            return {"status": "ok", "detail": "sent generate bill link"}
 
         elif button_id == "logout_account" or "logout" in text_content.lower() or "log out" in text_content.lower():
             session["state"] = "CONFIRM_LOGOUT"
@@ -778,15 +827,46 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
 
 # ── Helper Menu Displays ───────────────────────────────────────────────────────
 def _send_main_menu(wa_id: str):
-    """Sends the 3-button main menu (max 3 allowed by WhatsApp API)."""
+    """Sends the main menu with only two options: Menu and Logout."""
     send_whatsapp_buttons(
         wa_id,
         "Welcome to *VyomPlus*!\nSelect an option below to continue:",
         [
-            {"id": "upload_invoice",  "title": "📩 Upload Invoice"},
-            {"id": "view_reports",    "title": "📊 Reports"},
-            {"id": "logout_account", "title": "🔓 Logout"}
+            {"id": "open_menu",       "title": "📋 Menu"},
+            {"id": "logout_account",  "title": "🔓 Logout"}
         ]
+    )
+
+def _send_actions_drawer_menu(wa_id: str):
+    """Sends the drawer list on WhatsApp with the list of actions: Reports, Upload Invoice, and Generate Bill."""
+    send_whatsapp_list(
+        wa_id,
+        body_text="Select an action to proceed:",
+        button_text="Select Action",
+        title="VyomPlus Actions",
+        rows=[
+            {"id": "action_reports",        "title": "📊 Reports",         "description": "Inventory, reconciliation & summary"},
+            {"id": "action_upload_invoice", "title": "📩 Upload Invoice",   "description": "Upload invoice photos or PDF files"},
+            {"id": "action_generate_bill",  "title": "🧾 Generate Bill",    "description": "Create and download sales invoice"}
+        ]
+    )
+
+def _send_generate_bill_link(wa_id: str, billing_url: str):
+    """Sends a link message with a link button (CTA URL) redirecting to the mobile billing module."""
+    header = "VyomPlus Mobile Billing"
+    body = (
+        "🧾 *Quick Mobile Billing*\n\n"
+        "Tap the button below to open your mobile billing form on the browser. "
+        "Quickly fill in the bill information and instantly generate & download your invoice PDF!\n\n"
+        f"🔗 *Direct Link:* {billing_url}"
+    )
+    return send_whatsapp_cta_url(
+        wa_id=wa_id,
+        body_text=body,
+        button_text="Open Billing Form",
+        url=billing_url,
+        header_text=header,
+        footer_text="VyomPlus Invoicing"
     )
 
 def _send_report_types_menu(wa_id: str):

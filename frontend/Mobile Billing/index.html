@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mobile Billing &ndash; VYOM+</title>
+    <!-- Tabler Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kumbh+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="icon" type="image/png" href="../favicon.ico">
+    <link rel="stylesheet" href="billing.css">
+</head>
+<body>
+    <div class="ambient-bg"></div>
+
+    <div class="toast-container" id="toast-container"></div>
+
+    <div class="mobile-shell">
+        <!-- App Header -->
+        <header class="app-header">
+            <div class="brand-wrap">
+                <div class="brand-logo">
+                    <i class="ti ti-receipt-2" style="font-size:20px;color:#04100c;"></i>
+                </div>
+                <div class="brand-info">
+                    <h1>VYOM+ <span style="font-size:12px;font-weight:400;opacity:0.6;">Billing</span></h1>
+                    <p>Instant Sales &amp; Invoicing</p>
+                </div>
+            </div>
+            <div class="badge-pill">
+                <i class="ti ti-brand-whatsapp"></i> WhatsApp Bill
+            </div>
+        </header>
+
+        <!-- User / Business Status Strip -->
+        <div class="user-strip" id="user-strip">
+            <span><i class="ti ti-building" style="margin-right:4px;"></i><span id="header-company-name">LICERIA &amp; CO.</span></span>
+            <span style="display:flex;align-items:center;gap:6px;">
+                <span class="status-indicator"></span> Synced
+            </span>
+        </div>
+
+        <form id="mobile-bill-form" autocomplete="off" onsubmit="return false;">
+            <!-- Invoice Details Card -->
+            <div class="form-card">
+                <div class="card-title">
+                    <i class="ti ti-file-text"></i> Invoice Details
+                </div>
+                <div class="form-grid-2">
+                    <div class="form-group">
+                        <label for="voucher_number">Invoice / Voucher No.</label>
+                        <input type="text" id="voucher_number" class="input-box" placeholder="Auto-generated if empty">
+                    </div>
+                    <div class="form-group">
+                        <label for="date">Invoice Date <span class="req">*</span></label>
+                        <input type="date" id="date" class="input-box" required>
+                    </div>
+                    <div class="form-group full">
+                        <label for="company_name">Company Name</label>
+                        <input type="text" id="company_name" class="input-box" placeholder="e.g. VYOM+ Industries" value="LICERIA & CO.">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Party / Customer Card -->
+            <div class="form-card">
+                <div class="card-title">
+                    <i class="ti ti-user"></i> Customer / Party Details
+                </div>
+                <div class="form-group">
+                    <label for="party">Customer Name <span class="req">*</span></label>
+                    <input type="text" id="party" class="input-box" placeholder="e.g. Anand Traders" required>
+                </div>
+                <div class="form-grid-2">
+                    <div class="form-group">
+                        <label for="party_gstin">Customer GSTIN</label>
+                        <input type="text" id="party_gstin" class="input-box" placeholder="27BBBBB1111B2Z6" maxlength="15">
+                    </div>
+                    <div class="form-group">
+                        <label for="place_of_supply">Place of Supply (PoS)</label>
+                        <input type="text" id="place_of_supply" class="input-box" placeholder="MH" value="MH">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="gstr1_section">GSTR-1 Section</label>
+                    <select id="gstr1_section" class="select-box">
+                        <option value="B2B" selected>B2B (Registered Customer)</option>
+                        <option value="B2CS">B2CS (Consumer Small)</option>
+                        <option value="B2CL">B2CL (Consumer Large)</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Line Items Card -->
+            <div class="form-card">
+                <div class="card-title">
+                    <i class="ti ti-package"></i> Items &amp; Inventory
+                </div>
+                <div class="items-list" id="items-container">
+                    <!-- Dynamic line items injected by billing.js -->
+                </div>
+                <button type="button" class="btn-add-item" id="add-item-btn">
+                    <i class="ti ti-plus"></i> Add Item Row
+                </button>
+            </div>
+
+            <!-- Totals & Tax Summary -->
+            <div class="totals-card">
+                <div class="total-row">
+                    <span>Taxable Subtotal</span>
+                    <span id="display-subtotal" style="font-weight:600;color:var(--text-hi);">₹0.00</span>
+                </div>
+                <div class="total-row">
+                    <span>GST (18%)</span>
+                    <span id="display-gst" style="font-weight:600;color:var(--text-mid);">₹0.00</span>
+                </div>
+                <div class="total-row grand">
+                    <span>Total Amount</span>
+                    <span class="grand-val" id="display-grand-total">₹0.00</span>
+                </div>
+            </div>
+        </form>
+    </div>
+
+    <!-- Sticky Bottom Bar -->
+    <div class="bottom-bar">
+        <div class="bottom-bar-inner">
+            <div class="quick-total">
+                <span class="quick-total-label">Grand Total</span>
+                <span class="quick-total-val" id="bar-grand-total">₹0.00</span>
+            </div>
+            <button type="button" class="btn-generate" id="generate-bill-btn">
+                <i class="ti ti-file-invoice"></i>
+                <span id="btn-text">Generate &amp; Download Bill</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Success & Download Modal -->
+    <div class="modal-overlay" id="download-modal">
+        <div class="success-modal">
+            <div class="success-icon-wrap">
+                <i class="ti ti-check"></i>
+            </div>
+            <h2 style="font-size:18px;font-weight:800;color:var(--text-hi);">Bill Generated Successfully!</h2>
+            <p style="font-size:12.5px;color:var(--text-mid);">
+                Your Sales Voucher has been created, inventory quantities deducted, and the invoice PDF is ready.
+            </p>
+            <div class="modal-invoice-card">
+                <div class="row">
+                    <span style="color:var(--text-lo);">Invoice No:</span>
+                    <strong id="modal-invoice-no" style="color:var(--accent);">—</strong>
+                </div>
+                <div class="row">
+                    <span style="color:var(--text-lo);">Customer:</span>
+                    <strong id="modal-party" style="color:var(--text-hi);">—</strong>
+                </div>
+                <div class="row">
+                    <span style="color:var(--text-lo);">Grand Total:</span>
+                    <strong id="modal-amount" style="color:var(--accent);font-size:14px;">₹0.00</strong>
+                </div>
+            </div>
+            <a href="#" id="modal-download-btn" class="modal-btn-download" target="_blank" rel="noopener">
+                <i class="ti ti-download"></i> Download Invoice PDF
+            </a>
+            <button type="button" class="modal-btn-new" id="modal-new-bill-btn">
+                <i class="ti ti-plus" style="margin-right:4px;"></i> Create Another Bill
+            </button>
+        </div>
+    </div>
+
+    <script src="billing.js"></script>
+</body>
+</html>

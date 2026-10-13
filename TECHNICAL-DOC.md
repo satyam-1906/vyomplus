@@ -85,6 +85,7 @@ The system relies on PostgreSQL with rich structured data and unstructured metad
 
 ### 1. `test` (`Users`)
 * `id` (Integer, Primary Key)
+* `unique_id` (String, Index, Nullable) - Tenant/guest/user partition isolation identifier
 * `email` (String, Unique)
 * `username` (String, Unique)
 * `password` (String, Argon2 Hashed)
@@ -99,6 +100,7 @@ The system relies on PostgreSQL with rich structured data and unstructured metad
 
 ### 2. `business_profiles` (`BusinessProfile`)
 * `id` (Integer, Primary Key)
+* `unique_id` (String, Index, Nullable)
 * `user_id` (Integer, Unique FK)
 * **General Info**: `entity_type`, `legal_name`, `trade_name`, `display_name`, `date_incorporation`, `date_commenced`, `business_constitution`, `nature_business`, `business_description`, `industry_sector`, `website`, `email`, `phone`, `employee_count`, `annual_turnover`, `expected_turnover`, `financial_year`, `accounting_start`, `currency`, `timezone`, `books_from_date`, `previous_software`
 * **Taxation (PAN / TAN)**: `pan`, `pan_holder_name`, `pan_type`, `pan_verified`, `pan_doc_url`, `tan`, `tan_holder_name`, `tan_doc_url`, `tax_jurisdiction`, `assessing_officer`, `itr_filing_status`, `tax_audit_applicable`, `tax_regime`, `tds_applicable`, `tcs_applicable`
@@ -106,6 +108,7 @@ The system relies on PostgreSQL with rich structured data and unstructured metad
 
 ### 3. `vouchers` (`Vouchers`)
 * `id` (Integer, Primary Key)
+* `unique_id` (String, Index, Nullable)
 * `voucher_type` (String: `"Sales"`, `"Purchase"`, `"Payment"`, `"Receipt"`, `"Journal"`, `"Debit Note"`, `"Credit Note"`)
 * `date` (String)
 * `voucher_no` (String, Unique, Index)
@@ -121,6 +124,7 @@ The system relies on PostgreSQL with rich structured data and unstructured metad
 
 ### 4. `pending_vouchers` (`PendingVouchers`)
 * `id` (Integer, Primary Key)
+* `unique_id` (String, Index, Nullable)
 * `voucher_type`, `date`, `voucher_no`, `party` (String, Nullable)
 * `items` (`JSONB`, default `[]`)
 * `amount`, `gst_amount`, `discount` (Float, default `0.0`)
@@ -129,6 +133,7 @@ The system relies on PostgreSQL with rich structured data and unstructured metad
 
 ### 5. `bankStatements` (`BankStatements`)
 * `id` (Integer, Primary Key)
+* `unique_id` (String, Index, Nullable)
 * `bank_name`, `account_number`, `referrence_no`, `transaction_date`, `description`, `transaction_type` (String)
 * `amount` (Float)
 * `category` (String, default `"Miscellaneous"`)
@@ -137,18 +142,21 @@ The system relies on PostgreSQL with rich structured data and unstructured metad
 
 ### 6. `BRS` (`BRS`)
 * `id` (Integer, Primary Key)
+* `unique_id` (String, Index, Nullable)
 * `transaction_id` (String)
 * `voucher_no`, `description` (String)
 * `amount`, `gst_amount`, `statement_amount` (Float)
 
 ### 7. `godown` (`godown`)
 * `id` (Integer, Primary Key)
+* `unique_id` (String, Index, Nullable)
 * `godown_name` (String)
 * `location` (String)
 * `items` (`JSONB`, List of items and quantities stored in this godown)
 
 ### 8. `units` (`units`)
 * `id` (Integer, Primary Key)
+* `unique_id` (String, Index, Nullable)
 * `symbol` (String, Unique e.g. `"kg"`, `"pcs"`)
 * `name` (String e.g. `"Kilogram"`)
 * `conversion` (`JSONB`, Unit conversions mapping)
@@ -158,6 +166,7 @@ The system relies on PostgreSQL with rich structured data and unstructured metad
 
 ### 9. `stock` (`stock`)
 * `id` (Integer, Primary Key)
+* `unique_id` (String, Index, Nullable)
 * `item` (String)
 * `quantity` (Float)
 * `unit` (String)
@@ -168,17 +177,27 @@ The system relies on PostgreSQL with rich structured data and unstructured metad
 
 ### 10. `notification_logs` (`notificationLogs`)
 * `id` (Integer, Primary Key)
+* `unique_id` (String, Index, Nullable)
 * `detail` (String)
 * `created_at` (DateTime, default `now()`)
 
 ### 11. `whatsapp_accounts` (`WhatsAppAccount`)
 * `id` (Integer, Primary Key)
+* `unique_id` (String, Index, Nullable)
 * `wa_id` (String, Unique, Index e.g. `"919876543210"`)
 * `user_id` (Integer, Nullable FK to `Users`)
 * `mobile` (String, Nullable)
 * `status` (String, default `"pending_link"` / `"active"`)
 * `verified_at` (DateTime)
 * `created_at` (DateTime)
+
+### 12. `histories` (`History`)
+* `id` (Integer, Primary Key, autoincrement)
+* `unique_id` (String, Index, Nullable)
+* `username` (String)
+* `input_file` (String, Unique)
+* `output_file` (String, Unique)
+* `timestamp` (DateTime, default `utcnow()`)
 
 ---
 
@@ -209,6 +228,24 @@ The system relies on PostgreSQL with rich structured data and unstructured metad
 * **Meta Cloud API Webhook**: Direct Webhook listener with verification challenge and event dispatcher.
 * **Stateful Flow Engine**: Interactive WhatsApp bot supporting menu navigation, document upload ingestion, link code verification, session resets, and live invoice query status.
 * **Twilio Webhook Support**: Alternative ingestion channel via Twilio WhatsApp media webhooks in `v2/uploadService`.
+
+### 7. Mobile Billing via WhatsApp Interactive Links
+* **Touch-Optimized Web App (`frontend/Mobile Billing/`)**: Standalone, responsive mobile invoicing client designed for smartphones and field sales.
+* **Direct WhatsApp Launch**: In WhatsApp chat, clicking "Generate Bill" triggers a WhatsApp CTA link button (`_send_generate_bill_link`) pointing directly to `/frontend/Mobile Billing/index.html?uid=<user_unique_id>` with seamless pre-authenticated session access.
+* **Live Catalog & Stock Awareness**: Dynamically fetches the user's registered stock items, available quantities per godown, tax rates, and auto-completes unit prices.
+* **Real-time Calculations & PDF Export**: Instant client-side computation of subtotal, CGST, SGST, IGST, discounts, and one-click PDF generation via `/generate-invoice` with automatic warehouse stock sync (`/sync-invoice-stock`).
+
+### 8. Multi-Tenant User Isolation (`unique_id`)
+* **Unified Tenant Architecture**: Complete table-level data isolation via `unique_id` across Users, Business Profiles, Vouchers, Pending Vouchers, Bank Statements, BRS, Godowns, Units, Stock, and WhatsApp Accounts.
+* **Flexible Context Extraction (`get_current_unique_id`)**: Resolves tenant scope sequentially from query parameters (`?unique_id=`), HTTP cookies (`unique_id`), custom request headers (`X-Unique-ID`), JWT payload (`session_token`), or DB primary fallback.
+
+### 9. Comprehensive Business Profile & Onboarding Engine
+* **Multi-Step Onboarding**: Enforces complete business verification (`onboarding_complete` flag) covering Entity details, Dates, PAN/TAN, and GST registration before console access is unlocked.
+* **Dynamic Profile Updates**: Specialized endpoints (`/profile/personal`, `/profile/business`, `/profile/change-password`, `/profile/communication-prefs`) enabling hot updates to business details that immediately reflect across invoice PDFs and reports.
+
+### 10. Input Tax Credit (ITC) Tracker & Verification Hub
+* **Automated ITC Aggregation**: Real-time aggregation of input GST credits claimed on accepted Purchase vouchers vs. output tax liability.
+* **Pending Vouchers Verification Ledger**: Human-in-the-loop review station with item-level table editing, batch acceptance, and rejection audit tracking.
 
 ---
 
@@ -618,6 +655,16 @@ Below is the definitive reference for every single backend API endpoint in `back
 
 ### J. WhatsApp Cloud API & Webhook Integration
 
+#### `GET /whatsapp/status`
+* **Description**: Micro health-check for the WhatsApp gateway/subsystem.
+* **Auth**: None
+* **Response**: `{"status": "ok", "detail": "success"}`
+
+#### `POST /whatsapp/read`
+* **Description**: Acknowledgment endpoint for WhatsApp message read receipts.
+* **Auth**: None
+* **Response**: `{"status": "ok", "detail": "success"}`
+
 #### `GET /webhook/whatsapp`
 * **Description**: Direct WhatsApp Cloud API Webhook Verification Endpoint.
 * **Query Parameters**: `hub.mode`, `hub.verify_token`, `hub.challenge`
@@ -707,11 +754,26 @@ Below is the definitive reference for every single backend API endpoint in `back
 1. **Auth & Onboarding Flow**:
    - `frontend/loginNAuth/`: Handles signup, email OTP validation, login cookie initialization.
    - `frontend/onboarding/`: Guides new businesses through filing GST, PAN, entity type, and accounting settings.
+   - `frontend/console/shared/onboarding-guard.js`: Global client-side route guard enforcing onboarding completion before granting access to accounting consoles.
 
-2. **Dashboard & Console**:
-   - `frontend/console/`: Displays live sales metrics, voucher ledger, inventory godown balances, bank statement reconciliation tool, and PDF download buttons.
+2. **Dashboard & Console Subsystems (`frontend/console/`)**:
+   - `overview/`: Live sales metrics, voucher ledger quick links, inventory distribution summary.
+   - `vouchers/`: Full financial voucher ledger with filtering by type, party, and date; inline PDF downloads.
+   - `billingNInvoicing/`: Desktop billing generator with line-item entry, auto stock deduction, and PDF creation.
+   - `inventory/`: Stock tracking master with HSN codes, GST rates, custom units master, and godown allocations.
+   - `bank-statements/` & `reconciliations/`: Bank statement entry and interactive BRS matching workflow.
+   - `reports/`: Period-based reporting dashboard (Inventory, BRS, Summary) with instant PDF downloads.
+   - `review/`: Review queue for AI-extracted pending vouchers with inline editing and batch acceptance.
+   - `profile/` & `settings/`: Personal info, business profile, security (password/PIN/2FA), and communication preferences.
+   - `shared/`: Shared sidebar, glassmorphic UI tokens, toast notifications (`notifications.js`), and session state.
 
-3. **Document Ingestion & AI Verification**:
+3. **Mobile Billing Portal (`frontend/Mobile Billing/`)**:
+   - Dedicated touch-friendly interface accessible directly via WhatsApp bot CTA links.
+   - Queries `?uid=<user_unique_id>` to authenticate without forcing desktop login.
+   - Autocompletes customer, godown dispatch origin, stock catalog items, and calculates taxes in real-time.
+   - Submits directly to `/generate-invoice` and `/sync-invoice-stock` with instantaneous mobile PDF download.
+
+4. **Document Ingestion & AI Verification**:
    - `uploadfront/`: React 19 / Next.js 16 drag-and-drop dashboard supporting multi-file batch upload, presigned S3 uploading, live SSE status listener, line-item table editor, and one-click acceptance to `vouchers` and `stock`.
 
 ---
@@ -720,11 +782,14 @@ Below is the definitive reference for every single backend API endpoint in `back
 
 ### Environment Variables (`backend/.env`)
 * `DATABASE_URL`: PostgreSQL connection URI (`postgresql://user:pass@host:5432/dbname`)
-* `JWT_SECRET`: Secret key for signing session tokens
-* `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`: Redis connection settings
-* `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `S3_BUCKET`, `S3_REGION`: AWS S3 configuration
-* `GOOGLE_API_KEY`: API key for Gemini LLM model access
-* `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_API_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`: WhatsApp Cloud API credentials
+* `SECRET`: Secret key for signing and verifying JWT session tokens
+* `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`: Redis connection credentials and endpoint
+* `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `S3_BUCKET_NAME`, `S3_REGION`: AWS S3 configuration
+* `GOOGLE_API_KEY`: API key for Gemini LLM model access (`gemini-1.5-flash` / `gemini-1.5-pro`)
+* `WHATSAPP_TOKEN`: Meta WhatsApp Cloud API permanent / System User access token
+* `WHATSAPP_PHONE_NUMBER_ID`: Meta Cloud API sender phone number ID
+* `WHATSAPP_VERIFY_TOKEN`: Webhook challenge verification token (default: `"abc"`)
+* `FRONTEND_BASE_URL`: Base domain for generating web application links and Mobile Billing URLs (e.g., `https://vyomplus.onrender.com`)
 * `BOOTSTRAP_SERVER`: Apache Kafka bootstrap server address (e.g. `localhost:9092`)
 
 ### Containerization & Execution

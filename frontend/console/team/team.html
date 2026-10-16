@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <link rel="icon" href="../../favicon.ico" type="image/x-icon">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Team &amp; Access Control – VYOM+</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kumbh+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../shared/sidebar.css">
+    <link rel="stylesheet" href="team.css">
+    <script>(function() {
+        var t = localStorage.getItem("gst_theme") || "dark";
+        if (t === "light") document.documentElement.classList.add("light-mode");
+    })();</script>
+    <script src="../shared/onboarding-guard.js"></script>
+</head>
+<body>
+<canvas id="bg-canvas"></canvas>
+<div class="console-shell">
+    <!-- Sidebar -->
+    <nav class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <div class="sidebar-logo-icon"><img src="../../web-logo.png" alt="VYOM+"></div>
+            <div class="sidebar-brand-text"><h2>VYOM+</h2><p>Financial Analytics Suite</p></div>
+        </div>
+        <div class="sidebar-nav">
+            <div class="nav-section-label">Account</div>
+            <a href="../profile/profile.html" class="nav-item" data-tooltip="My Profile"><i class="ti ti-user-circle nav-icon"></i><span class="nav-label">My Profile</span></a>
+            <div class="nav-sub-group">
+                <a href="../profile/personal-info.html" class="nav-sub-item"><i class="ti ti-id-badge"></i> Personal Info</a>
+                <a href="../profile/account-info.html" class="nav-sub-item"><i class="ti ti-building"></i> Account &amp; Business</a>
+                <a href="../profile/security.html" class="nav-sub-item"><i class="ti ti-shield-lock"></i> Security &amp; Password</a>
+            </div>
+            <div class="nav-section-label" style="margin-top:8px;">Console</div>
+            <a href="../overview/overview.html" class="nav-item" data-tooltip="Overview"><i class="ti ti-layout-dashboard nav-icon"></i><span class="nav-label">Overview</span></a>
+            <a href="../vouchers/vouchers.html" class="nav-item" data-tooltip="Vouchers"><i class="ti ti-receipt-2 nav-icon"></i><span class="nav-label">Vouchers</span></a>
+            <a href="../review/review.html" class="nav-item" data-tooltip="Review Queue"><i class="ti ti-clipboard-check nav-icon"></i><span class="nav-label">Review Queue</span></a>
+            <a href="../bank-statements/bank-statements.html" class="nav-item" data-tooltip="Bank Statements"><i class="ti ti-building-bank nav-icon"></i><span class="nav-label">Bank Statements</span></a>
+            <a href="../inventory/inventory.html" class="nav-item" data-tooltip="Inventory"><i class="ti ti-package nav-icon"></i><span class="nav-label">Inventory</span></a>
+            <a href="../billingNInvoicing/billing.html" class="nav-item" data-tooltip="Billing &amp; Invoicing"><i class="ti ti-file-invoice nav-icon"></i><span class="nav-label">Billing &amp; Invoicing</span></a>
+            <a href="../reconciliations/reconciliations.html" class="nav-item" data-tooltip="Reconciliations"><i class="ti ti-arrows-exchange nav-icon"></i><span class="nav-label">Reconciliations</span></a>
+            <a href="../reports/reports.html" class="nav-item" data-tooltip="Reports"><i class="ti ti-chart-bar nav-icon"></i><span class="nav-label">Reports</span></a>
+            <div class="nav-section-label" style="margin-top:8px;">Tools</div>
+            <a href="../../upload/preview.html" class="nav-item" data-tooltip="Upload Invoice"><i class="ti ti-cloud-upload nav-icon"></i><span class="nav-label">Upload Invoice</span></a>
+            <a href="../team/team.html" class="nav-item active" data-tooltip="Team &amp; Access"><i class="ti ti-users-group nav-icon"></i><span class="nav-label">Team &amp; Access</span></a>
+            <a href="../settings/settings.html" class="nav-item" data-tooltip="Settings"><i class="ti ti-settings nav-icon"></i><span class="nav-label">Settings</span></a>
+        </div>
+        <div class="sidebar-footer">
+            <a href="../profile/profile.html" class="sidebar-user">
+                <div class="sidebar-avatar" id="sidebar-avatar-initials">?</div>
+                <div class="sidebar-user-info"><div class="sidebar-user-name" id="sidebar-user-name-text">Loading...</div><div class="sidebar-user-role" id="sidebar-user-role-text"></div></div>
+            </a>
+        </div>
+    </nav>
+    <button class="sidebar-toggle" id="sidebar-toggle"><i class="ti ti-chevron-left"></i></button>
+
+    <div class="console-main">
+        <div class="console-topbar">
+            <div class="topbar-left">
+                <div class="topbar-page-title">Team &amp; Access Control</div>
+                <div class="topbar-breadcrumb"><span>Console</span><i class="ti ti-chevron-right" style="font-size:11px;"></i><span>Team &amp; Access</span></div>
+            </div>
+            <div class="topbar-right">
+                <button class="btn btn-primary" id="btn-open-invite-modal"><i class="ti ti-user-plus"></i> Invite Member</button>
+            </div>
+        </div>
+
+        <div class="console-content">
+            <!-- Organization Summary Banner -->
+            <div class="glass-card org-header-card">
+                <div class="org-header-left">
+                    <div class="org-avatar-badge"><i class="ti ti-building-community"></i></div>
+                    <div>
+                        <h2 id="org-name-display">Loading Organization...</h2>
+                        <p class="text-muted">Manage employee roles, advisor access, and module permissions.</p>
+                    </div>
+                </div>
+                <div class="org-header-stats">
+                    <div class="stat-pill"><span class="stat-num" id="stat-active-count">0</span><span class="stat-lbl">Active Members</span></div>
+                    <div class="stat-pill"><span class="stat-num" id="stat-pending-count">0</span><span class="stat-lbl">Pending Invites</span></div>
+                </div>
+            </div>
+
+            <!-- Active Members Table Card -->
+            <div class="glass-card" style="margin-top:24px;">
+                <div class="glass-card-header">
+                    <h3><i class="ti ti-users"></i> Team Members</h3>
+                    <div class="header-actions">
+                        <button class="btn btn-ghost btn-sm" id="btn-refresh-team"><i class="ti ti-refresh"></i> Refresh</button>
+                    </div>
+                </div>
+                <div class="table-container">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Member</th>
+                                <th>Role</th>
+                                <th>Status</th>
+                                <th>Joined</th>
+                                <th style="text-align:right;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="members-table-body">
+                            <tr><td colspan="5" class="empty-state">Loading team members...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Pending Invitations Card -->
+            <div class="glass-card" style="margin-top:24px;">
+                <div class="glass-card-header">
+                    <h3><i class="ti ti-mail-forward"></i> Pending Invitations</h3>
+                </div>
+                <div class="table-container">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Invitee</th>
+                                <th>Email</th>
+                                <th>Assigned Role</th>
+                                <th>Expires In</th>
+                                <th style="text-align:right;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="invitations-table-body">
+                            <tr><td colspan="5" class="empty-state">No pending invitations.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Invite Member Modal -->
+<div class="modal-overlay" id="invite-modal" style="display:none;">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3><i class="ti ti-user-plus"></i> Invite Team Member</h3>
+            <button class="modal-close" id="btn-close-invite-modal">&times;</button>
+        </div>
+        <form id="invite-form">
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Full Name</label>
+                    <input type="text" id="invite-name" class="form-control" placeholder="e.g. Rahul Sharma" required>
+                </div>
+                <div class="form-group">
+                    <label>Email Address</label>
+                    <input type="email" id="invite-email" class="form-control" placeholder="colleague@example.com" required>
+                </div>
+                <div class="form-group">
+                    <label>Assign Role Preset</label>
+                    <select id="invite-role-select" class="form-control" required>
+                        <option value="">Loading roles...</option>
+                    </select>
+                </div>
+                <div class="role-preview-box" id="role-preview-box" style="display:none;">
+                    <div class="role-desc" id="role-desc-text"></div>
+                    <div class="role-perms-title">Granted Permissions:</div>
+                    <div class="role-tags-wrap" id="role-tags-wrap"></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-ghost" id="btn-cancel-invite">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="btn-submit-invite"><i class="ti ti-send"></i> Send Invitation</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Edit Member Role Modal -->
+<div class="modal-overlay" id="edit-member-modal" style="display:none;">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3><i class="ti ti-user-cog"></i> Edit Member Role</h3>
+            <button class="modal-close" id="btn-close-edit-modal">&times;</button>
+        </div>
+        <form id="edit-member-form">
+            <input type="hidden" id="edit-member-id">
+            <div class="modal-body">
+                <p id="edit-member-info" style="margin-bottom:16px; color:var(--color-text-secondary);"></p>
+                <div class="form-group">
+                    <label>Change Role</label>
+                    <select id="edit-role-select" class="form-control" required>
+                        <option value="">Loading roles...</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-ghost" id="btn-cancel-edit">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="btn-save-member-role"><i class="ti ti-check"></i> Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="toast-container"></div>
+
+<script src="../shared/notifications.js"></script>
+<script src="team.js"></script>
+</body>
+</html>

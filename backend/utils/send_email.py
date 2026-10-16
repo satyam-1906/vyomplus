@@ -31,5 +31,38 @@ def email_send(email, otp):
     except Exception as e:
         raise e
 
+def send_invitation_email(email: str, invitee_name: str, business_name: str, role_name: str, invite_url: str):
+    if not resend_api_key:
+        print(f"[DEV LOG] Invitation email simulation for {email}: Join {business_name} as {role_name} at {invite_url}")
+        return True
+    
+    resend.api_key = resend_api_key
+    subject = f"Invitation to join {business_name} on VyomPlus"
+    body = f"""Hello {invitee_name or 'there'},
+
+You have been invited to join {business_name} on VyomPlus as a {role_name}.
+
+Click the secure link below to accept your invitation and set up your access:
+{invite_url}
+
+This invitation link is single-use and will expire in 72 hours.
+
+Best regards,
+The VyomPlus Team
+"""
+    try:
+        resend.Emails.send({
+            "from": sender_email,
+            "to": [email],
+            "subject": subject,
+            "text": body
+        })
+        return True
+    except Exception as e:
+        print(f"Error sending invitation email to {email}: {e}")
+        # Return False or let caller handle, avoiding blocking invitation creation in dev
+        return False
+
+
 
 

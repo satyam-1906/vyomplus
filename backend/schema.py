@@ -323,3 +323,35 @@ class UpdateCommunicationPrefsSchema(BaseModel):
     sms: Optional[bool] = None
     whatsapp: Optional[bool] = None
 
+# ── Team & Access Management Schemas ──────────────────────────────────────────
+
+class InviteMemberSchema(BaseModel):
+    name: str
+    email: str
+    role_id: int
+    custom_permissions: Optional[List[str]] = None
+
+class ResendInviteSchema(BaseModel):
+    invitation_id: int
+
+class UpdateMemberRoleSchema(BaseModel):
+    role_id: int
+    custom_permissions: Optional[List[str]] = None
+
+class SuspendMemberSchema(BaseModel):
+    reason: Optional[str] = None
+
+class VerifyTokenSchema(BaseModel):
+    token: str
+
+class AcceptInviteSchema(BaseModel):
+    token: str
+    full_name: Optional[str] = None
+    password: Optional[str] = None
+
+class CustomRoleCreateSchema(BaseModel):
+    name: str
+    description: Optional[str] = None
+    permission_keys: List[str]
+
+

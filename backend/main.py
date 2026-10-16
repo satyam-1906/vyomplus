@@ -83,6 +83,18 @@ _frontend_dir = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__
 if os.path.exists(_frontend_dir):
     app.mount("/frontend", StaticFiles(directory=_frontend_dir, html=True), name="frontend")
 
+from utils.rbac_seed import seed_rbac_data
+
+@app.on_event("startup")
+def startup_rbac_seed():
+    """Seeds permissions and default system roles on startup."""
+    try:
+        db = sessionLocal()
+        seed_rbac_data(db)
+        db.close()
+    except Exception as e:
+        print(f"[RBAC Startup Warning] Could not seed RBAC catalogue: {e}")
+
 def get_db():
     db=sessionLocal()
     try:
@@ -1933,6 +1945,619 @@ def link_whatsapp_account(payload: WhatsAppLinkSchema, db: Session = Depends(get
         "status": acc.status
     }
 
-    
+# ── Team & Access Management (RBAC) API ─────────────────────────────────────────
+
+from utils.auth_deps import (
+    get_current_user, get_active_organization, require_permission,
+    log_audit_event, check_not_last_owner
+)
+from database import Roles, Permissions, RolePermissions, OrganizationMembers, Invitations, AuditLogs
+from schema import (
+    InviteMemberSchema, ResendInviteSchema, UpdateMemberRoleSchema,
+    SuspendMemberSchema, VerifyTokenSchema, AcceptInviteSchema, CustomRoleCreateSchema
+)
+from utils.send_email import send_invitation_email
+import secrets
+
+@app.get("/api/v1/organizations/{org_id}/members")
+def get_organization_members(
+    org_id: int,
+    _perm = Depends(require_permission("team.view")),
+    org: BusinessProfile = Depends(get_active_organization),
+    db: Session = Depends(get_db)
+):
+    """Lists all active, suspended, and pending members of the organization."""
+    members_query = (
+        db.query(OrganizationMembers, Users, Roles)
+        .join(Users, OrganizationMembers.user_id == Users.id)
+        .join(Roles, OrganizationMembers.role_id == Roles.id)
+        .filter(OrganizationMembers.organization_id == org.id)
+        .all()
+    )
+
+    member_list = []
+    for member, user, role in members_query:
+        member_list.append({
+            "id": member.id,
+            "user_id": user.id,
+            "name": user.full_name or user.username,
+            "email": user.email,
+            "role_id": role.id,
+            "role_name": role.name,
+            "is_system_role": role.is_system,
+            "status": member.status,
+            "joined_at": member.joined_at.isoformat() if member.joined_at else None
+        })
+
+    # Fetch pending invitations
+    now = datetime.utcnow()
+    pending_invites = (
+        db.query(Invitations, Roles)
+        .join(Roles, Invitations.role_id == Roles.id)
+        .filter(
+            Invitations.organization_id == org.id,
+            Invitations.accepted_at.is_(None),
+            Invitations.revoked_at.is_(None),
+            Invitations.expires_at > now
+        )
+        .all()
+    )
+
+    invitation_list = []
+    for invite, role in pending_invites:
+        invitation_list.append({
+            "id": invite.id,
+            "email": invite.normalized_email,
+            "invitee_name": invite.invitee_name,
+            "role_id": role.id,
+            "role_name": role.name,
+            "status": "pending",
+            "expires_at": invite.expires_at.isoformat(),
+            "created_at": invite.created_at.isoformat() if invite.created_at else None
+        })
+
+    return {
+        "organization_id": org.id,
+        "organization_name": org.legal_name or org.trade_name or "My Business",
+        "members": member_list,
+        "invitations": invitation_list
+    }
+
+@app.post("/api/v1/organizations/{org_id}/invitations")
+def create_organization_invitation(
+    org_id: int,
+    payload: InviteMemberSchema,
+    current_user: Users = Depends(get_current_user),
+    _perm = Depends(require_permission("team.invite")),
+    org: BusinessProfile = Depends(get_active_organization),
+    db: Session = Depends(get_db)
+):
+    """Invites a new member by email with a predefined or custom role."""
+    normalized_email = payload.email.strip().lower()
+
+    # Verify role exists
+    role = db.query(Roles).filter(Roles.id == payload.role_id).first()
+    if not role:
+        raise HTTPException(status_code=404, detail="Selected role not found")
+
+    # Check if target is already an active member of this org
+    existing_user = db.query(Users).filter(func.lower(Users.email) == normalized_email).first()
+    if existing_user:
+        existing_member = db.query(OrganizationMembers).filter(
+            OrganizationMembers.organization_id == org.id,
+            OrganizationMembers.user_id == existing_user.id,
+            OrganizationMembers.status != "revoked"
+        ).first()
+        if existing_member:
+            raise HTTPException(status_code=400, detail="This user is already a member of this organization")
+
+    # Invalidate any previous unaccepted invitations for this email & org
+    prev_invites = db.query(Invitations).filter(
+        Invitations.organization_id == org.id,
+        Invitations.normalized_email == normalized_email,
+        Invitations.accepted_at.is_(None),
+        Invitations.revoked_at.is_(None)
+    ).all()
+    for pi in prev_invites:
+        pi.revoked_at = datetime.utcnow()
+
+    # Generate high-entropy single-use token and store hash
+    raw_token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    expires_at = datetime.utcnow() + timedelta(hours=72)
+
+    invitation = Invitations(
+        organization_id=org.id,
+        invitee_name=payload.name,
+        normalized_email=normalized_email,
+        role_id=role.id,
+        token_hash=token_hash,
+        expires_at=expires_at,
+        invited_by=current_user.id
+    )
+    db.add(invitation)
+    db.commit()
+    db.refresh(invitation)
+
+    # Deliver invitation email
+    frontend_base = os.getenv("FRONTEND_BASE_URL", "https://vyomplus.onrender.com").rstrip("/")
+    invite_url = f"{frontend_base}/frontend/invitation/accept.html?token={raw_token}"
+    org_name = org.legal_name or org.trade_name or "VyomPlus Organization"
+
+    send_invitation_email(
+        email=normalized_email,
+        invitee_name=payload.name,
+        business_name=org_name,
+        role_name=role.name,
+        invite_url=invite_url
+    )
+
+    log_audit_event(
+        db=db,
+        org_id=org.id,
+        action="team.invite_sent",
+        actor_user_id=current_user.id,
+        target_type="invitation",
+        target_id=str(invitation.id),
+        metadata={"email": normalized_email, "role": role.name}
+    )
+
+    return {
+        "message": f"Invitation successfully sent to {normalized_email}",
+        "invitation_id": invitation.id,
+        "expires_at": expires_at.isoformat(),
+        "invite_url": invite_url # Returned for convenience/testing in dev
+    }
+
+@app.post("/api/v1/organizations/{org_id}/invitations/{invitation_id}/resend")
+def resend_organization_invitation(
+    org_id: int,
+    invitation_id: int,
+    current_user: Users = Depends(get_current_user),
+    _perm = Depends(require_permission("team.invite")),
+    org: BusinessProfile = Depends(get_active_organization),
+    db: Session = Depends(get_db)
+):
+    """Rotates token and resends invitation email."""
+    invite = db.query(Invitations).filter(
+        Invitations.id == invitation_id,
+        Invitations.organization_id == org.id
+    ).first()
+
+    if not invite:
+        raise HTTPException(status_code=404, detail="Invitation not found")
+
+    if invite.accepted_at:
+        raise HTTPException(status_code=400, detail="Invitation has already been accepted")
+
+    role = db.query(Roles).filter(Roles.id == invite.role_id).first()
+    role_name = role.name if role else "Member"
+
+    # Rotate token
+    raw_token = secrets.token_urlsafe(32)
+    invite.token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    invite.expires_at = datetime.utcnow() + timedelta(hours=72)
+    invite.revoked_at = None
+    db.commit()
+
+    frontend_base = os.getenv("FRONTEND_BASE_URL", "https://vyomplus.onrender.com").rstrip("/")
+    invite_url = f"{frontend_base}/frontend/invitation/accept.html?token={raw_token}"
+    org_name = org.legal_name or org.trade_name or "VyomPlus Organization"
+
+    send_invitation_email(
+        email=invite.normalized_email,
+        invitee_name=invite.invitee_name or "",
+        business_name=org_name,
+        role_name=role_name,
+        invite_url=invite_url
+    )
+
+    log_audit_event(
+        db=db,
+        org_id=org.id,
+        action="team.invite_resent",
+        actor_user_id=current_user.id,
+        target_type="invitation",
+        target_id=str(invite.id)
+    )
+
+    return {
+        "message": f"Invitation resent to {invite.normalized_email}",
+        "expires_at": invite.expires_at.isoformat(),
+        "invite_url": invite_url
+    }
+
+@app.delete("/api/v1/organizations/{org_id}/invitations/{invitation_id}")
+def revoke_organization_invitation(
+    org_id: int,
+    invitation_id: int,
+    current_user: Users = Depends(get_current_user),
+    _perm = Depends(require_permission("team.invite")),
+    org: BusinessProfile = Depends(get_active_organization),
+    db: Session = Depends(get_db)
+):
+    """Revokes a pending invitation."""
+    invite = db.query(Invitations).filter(
+        Invitations.id == invitation_id,
+        Invitations.organization_id == org.id
+    ).first()
+
+    if not invite:
+        raise HTTPException(status_code=404, detail="Invitation not found")
+
+    invite.revoked_at = datetime.utcnow()
+    db.commit()
+
+    log_audit_event(
+        db=db,
+        org_id=org.id,
+        action="team.invite_revoked",
+        actor_user_id=current_user.id,
+        target_type="invitation",
+        target_id=str(invite.id)
+    )
+
+    return {"message": "Invitation revoked successfully"}
+
+@app.patch("/api/v1/organizations/{org_id}/members/{member_id}")
+def update_organization_member_role(
+    org_id: int,
+    member_id: int,
+    payload: UpdateMemberRoleSchema,
+    current_user: Users = Depends(get_current_user),
+    _perm = Depends(require_permission("team.membership.edit")),
+    org: BusinessProfile = Depends(get_active_organization),
+    db: Session = Depends(get_db)
+):
+    """Edits a member's role while protecting the last active owner invariant."""
+    member = db.query(OrganizationMembers).filter(
+        OrganizationMembers.id == member_id,
+        OrganizationMembers.organization_id == org.id
+    ).first()
+
+    if not member:
+        raise HTTPException(status_code=404, detail="Member not found")
+
+    # If member is currently an owner and changing away, check last owner invariant
+    owner_role = db.query(Roles).filter(Roles.name == "Business Owner", Roles.is_system == True).first()
+    if owner_role and member.role_id == owner_role.id and payload.role_id != owner_role.id:
+        check_not_last_owner(db, org.id, member.user_id)
+
+    new_role = db.query(Roles).filter(Roles.id == payload.role_id).first()
+    if not new_role:
+        raise HTTPException(status_code=404, detail="New role not found")
+
+    old_role_id = member.role_id
+    member.role_id = new_role.id
+    db.commit()
+
+    log_audit_event(
+        db=db,
+        org_id=org.id,
+        action="team.member_role_updated",
+        actor_user_id=current_user.id,
+        target_type="member",
+        target_id=str(member.id),
+        metadata={"old_role_id": old_role_id, "new_role_id": new_role.id}
+    )
+
+    return {"message": f"Member role updated to {new_role.name}"}
+
+@app.post("/api/v1/organizations/{org_id}/members/{member_id}/suspend")
+def suspend_organization_member(
+    org_id: int,
+    member_id: int,
+    payload: SuspendMemberSchema = None,
+    current_user: Users = Depends(get_current_user),
+    _perm = Depends(require_permission("team.membership.edit")),
+    org: BusinessProfile = Depends(get_active_organization),
+    db: Session = Depends(get_db)
+):
+    """Suspends a member, denying access immediately."""
+    member = db.query(OrganizationMembers).filter(
+        OrganizationMembers.id == member_id,
+        OrganizationMembers.organization_id == org.id
+    ).first()
+
+    if not member:
+        raise HTTPException(status_code=404, detail="Member not found")
+
+    check_not_last_owner(db, org.id, member.user_id)
+
+    member.status = "suspended"
+    db.commit()
+
+    log_audit_event(
+        db=db,
+        org_id=org.id,
+        action="team.member_suspended",
+        actor_user_id=current_user.id,
+        target_type="member",
+        target_id=str(member.id)
+    )
+
+    return {"message": "Member suspended successfully"}
+
+@app.post("/api/v1/organizations/{org_id}/members/{member_id}/reactivate")
+def reactivate_organization_member(
+    org_id: int,
+    member_id: int,
+    current_user: Users = Depends(get_current_user),
+    _perm = Depends(require_permission("team.membership.edit")),
+    org: BusinessProfile = Depends(get_active_organization),
+    db: Session = Depends(get_db)
+):
+    """Reactivates a suspended member."""
+    member = db.query(OrganizationMembers).filter(
+        OrganizationMembers.id == member_id,
+        OrganizationMembers.organization_id == org.id
+    ).first()
+
+    if not member:
+        raise HTTPException(status_code=404, detail="Member not found")
+
+    member.status = "active"
+    db.commit()
+
+    log_audit_event(
+        db=db,
+        org_id=org.id,
+        action="team.member_reactivated",
+        actor_user_id=current_user.id,
+        target_type="member",
+        target_id=str(member.id)
+    )
+
+    return {"message": "Member reactivated successfully"}
+
+@app.delete("/api/v1/organizations/{org_id}/members/{member_id}")
+def revoke_organization_member(
+    org_id: int,
+    member_id: int,
+    current_user: Users = Depends(get_current_user),
+    _perm = Depends(require_permission("team.membership.revoke")),
+    org: BusinessProfile = Depends(get_active_organization),
+    db: Session = Depends(get_db)
+):
+    """Soft revokes / removes a member from the organization."""
+    member = db.query(OrganizationMembers).filter(
+        OrganizationMembers.id == member_id,
+        OrganizationMembers.organization_id == org.id
+    ).first()
+
+    if not member:
+        raise HTTPException(status_code=404, detail="Member not found")
+
+    check_not_last_owner(db, org.id, member.user_id)
+
+    member.status = "revoked"
+    db.commit()
+
+    log_audit_event(
+        db=db,
+        org_id=org.id,
+        action="team.member_revoked",
+        actor_user_id=current_user.id,
+        target_type="member",
+        target_id=str(member.id)
+    )
+
+    return {"message": "Member access revoked"}
+
+@app.get("/api/v1/organizations/{org_id}/permissions/catalog")
+def get_permissions_catalog(
+    org_id: int,
+    _perm = Depends(require_permission("team.view")),
+    db: Session = Depends(get_db)
+):
+    """Returns the full permission catalog and role presets."""
+    perms = db.query(Permissions).all()
+    roles = db.query(Roles).filter(or_(Roles.organization_id == org_id, Roles.is_system == True)).all()
+
+    catalog = [
+        {"id": p.id, "key": p.permission_key, "module": p.module, "action": p.action, "description": p.description}
+        for p in perms
+    ]
+
+    roles_data = []
+    for r in roles:
+        r_perms = (
+            db.query(Permissions.permission_key)
+            .join(RolePermissions, RolePermissions.permission_id == Permissions.id)
+            .filter(RolePermissions.role_id == r.id)
+            .all()
+        )
+        roles_data.append({
+            "id": r.id,
+            "name": r.name,
+            "description": r.description,
+            "is_system": r.is_system,
+            "permissions": [rp[0] for rp in r_perms]
+        })
+
+    return {
+        "permissions": catalog,
+        "roles": roles_data
+    }
+
+@app.post("/api/v1/invitations/verify-token")
+def verify_invitation_token(payload: VerifyTokenSchema, db: Session = Depends(get_db)):
+    """Validates an invitation token before displaying the acceptance form."""
+    token_hash = hashlib.sha256(payload.token.encode("utf-8")).hexdigest()
+    invite = db.query(Invitations).filter(Invitations.token_hash == token_hash).first()
+
+    if not invite:
+        raise HTTPException(status_code=404, detail="Invalid invitation token")
+
+    if invite.revoked_at:
+        raise HTTPException(status_code=400, detail="This invitation has been revoked")
+
+    if invite.accepted_at:
+        raise HTTPException(status_code=400, detail="This invitation has already been accepted")
+
+    if datetime.utcnow() > invite.expires_at:
+        raise HTTPException(status_code=400, detail="This invitation has expired")
+
+    org = db.query(BusinessProfile).filter(BusinessProfile.id == invite.organization_id).first()
+    role = db.query(Roles).filter(Roles.id == invite.role_id).first()
+    existing_user = db.query(Users).filter(func.lower(Users.email) == invite.normalized_email).first()
+
+    return {
+        "valid": True,
+        "email": invite.normalized_email,
+        "invitee_name": invite.invitee_name,
+        "organization_name": org.legal_name or org.trade_name or "VyomPlus Organization" if org else "VyomPlus",
+        "role_name": role.name if role else "Member",
+        "user_exists": existing_user is not None
+    }
+
+@app.post("/api/v1/invitations/accept")
+def accept_organization_invitation(
+    payload: AcceptInviteSchema,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db)
+):
+    """Atomically consumes an invitation token and activates membership."""
+    token_hash = hashlib.sha256(payload.token.encode("utf-8")).hexdigest()
+    invite = db.query(Invitations).filter(Invitations.token_hash == token_hash).first()
+
+    if not invite or invite.revoked_at or invite.accepted_at or datetime.utcnow() > invite.expires_at:
+        raise HTTPException(status_code=400, detail="Invalid, expired, or already used invitation")
+
+    # Resolve or create the user account
+    user = db.query(Users).filter(func.lower(Users.email) == invite.normalized_email).first()
+    if not user:
+        if not payload.password:
+            raise HTTPException(status_code=400, detail="Password is required for new account setup")
+        
+        user_uid = str(uuid.uuid4())
+        hashed_pw = ph.hash(payload.password)
+        username = invite.normalized_email.split("@")[0] + "_" + secrets.token_hex(3)
+        
+        user = Users(
+            email=invite.normalized_email,
+            username=username,
+            full_name=payload.full_name or invite.invitee_name or "Team Member",
+            password=hashed_pw,
+            isactive=True,
+            onboarding_complete=True, # Inherits access through the inviting organization
+            unique_id=user_uid,
+            account_status="active"
+        )
+        db.add(user)
+        db.flush()
+
+    # Link membership atomically
+    membership = db.query(OrganizationMembers).filter(
+        OrganizationMembers.organization_id == invite.organization_id,
+        OrganizationMembers.user_id == user.id
+    ).first()
+
+    if not membership:
+        membership = OrganizationMembers(
+            organization_id=invite.organization_id,
+            user_id=user.id,
+            role_id=invite.role_id,
+            status="active",
+            invited_by=invite.invited_by,
+            joined_at=datetime.utcnow()
+        )
+        db.add(membership)
+    else:
+        membership.role_id = invite.role_id
+        membership.status = "active"
+
+    # Mark invitation accepted
+    invite.accepted_at = datetime.utcnow()
+
+    # Create session token
+    secret = os.getenv("SECRET")
+    token_payload = {
+        "sub": user.username,
+        "user_id": user.id,
+        "unique_id": user.unique_id,
+        "org_id": invite.organization_id,
+        "exp": datetime.utcnow() + timedelta(days=7)
+    }
+    jwt_token = jwt.encode(token_payload, secret or "", algorithm="HS256")
+
+    response.set_cookie(
+        key="session_token",
+        value=jwt_token,
+        httponly=True,
+        max_age=604800,
+        samesite="lax",
+        secure=False
+    )
+    if user.unique_id:
+        response.set_cookie(key="unique_id", value=user.unique_id, max_age=604800)
+
+    db.commit()
+
+    log_audit_event(
+        db=db,
+        org_id=invite.organization_id,
+        action="team.invite_accepted",
+        actor_user_id=user.id,
+        target_type="membership",
+        target_id=str(membership.id)
+    )
+
+    return {
+        "message": "Invitation accepted successfully! Welcome to the team.",
+        "session_token": jwt_token,
+        "redirect_url": "/frontend/console/overview/overview.html"
+    }
+
+@app.get("/api/v1/me/permissions")
+def get_current_user_effective_permissions(
+    current_user: Users = Depends(get_current_user),
+    org: BusinessProfile = Depends(get_active_organization),
+    db: Session = Depends(get_db)
+):
+    """Returns the effective permissions for the current user in the active organization for UI gating."""
+    membership = db.query(OrganizationMembers).filter(
+        OrganizationMembers.organization_id == org.id,
+        OrganizationMembers.user_id == current_user.id,
+        OrganizationMembers.status == "active"
+    ).first()
+
+    is_owner = (org.user_id == current_user.id)
+    if is_owner:
+        all_keys = [p.permission_key for p in db.query(Permissions).all()]
+        return {
+            "organization_id": org.id,
+            "organization_name": org.legal_name or org.trade_name or "My Business",
+            "is_owner": True,
+            "role_name": "Business Owner",
+            "permissions": all_keys
+        }
+
+    if not membership:
+        return {
+            "organization_id": org.id,
+            "is_owner": False,
+            "role_name": "None",
+            "permissions": []
+        }
+
+    role = db.query(Roles).filter(Roles.id == membership.role_id).first()
+    perms = (
+        db.query(Permissions.permission_key)
+        .join(RolePermissions, RolePermissions.permission_id == Permissions.id)
+        .filter(RolePermissions.role_id == membership.role_id)
+        .all()
+    )
+
+    return {
+        "organization_id": org.id,
+        "organization_name": org.legal_name or org.trade_name or "My Business",
+        "is_owner": False,
+        "role_name": role.name if role else "Member",
+        "permissions": [p[0] for p in perms]
+    }
+
 keepalive.ping()
+
 

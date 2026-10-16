@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <link rel="icon" href="../favicon.ico" type="image/x-icon">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Accept Team Invitation – VYOM+</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kumbh+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --font-family: 'Kumbh Sans', sans-serif;
+            --color-bg-deep: #06140f;
+            --color-bg-card: #0a1c17;
+            --color-bg-input: #0f2620;
+            --color-border: rgba(213, 240, 246, 0.14);
+            --color-text-primary: #eae9fc;
+            --color-text-secondary: #b0c9c4;
+            --color-text-muted: #7a9a94;
+            --color-accent: #7cd5b1;
+            --color-primary-hover: #ffffff;
+        }
+        * { box-sizing: border-box; margin:0; padding:0; }
+        body {
+            font-family: var(--font-family);
+            background: radial-gradient(circle at 50% 20%, #0d2e24 0%, #06140f 100%);
+            color: var(--color-text-primary);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .invite-card {
+            background: var(--color-bg-card);
+            border: 1px solid var(--color-border);
+            border-radius: 20px;
+            width: 100%;
+            max-width: 460px;
+            padding: 36px 32px;
+            box-shadow: 0 30px 60px rgba(0,0,0,0.5);
+            text-align: center;
+        }
+        .logo-wrap {
+            width: 60px;
+            height: 60px;
+            margin: 0 auto 16px auto;
+            border-radius: 16px;
+            background: rgba(124, 213, 177, 0.1);
+            border: 1px solid var(--color-border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .logo-wrap img { width: 36px; height: 36px; }
+        h2 { font-size: 22px; font-weight: 700; margin-bottom: 8px; }
+        .subtitle { font-size: 13px; color: var(--color-text-secondary); margin-bottom: 24px; line-height: 1.5; }
+        .details-box {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid var(--color-border);
+            border-radius: 12px;
+            padding: 16px;
+            text-align: left;
+            margin-bottom: 24px;
+        }
+        .detail-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-size: 13px;
+        }
+        .detail-row:last-child { margin-bottom: 0; }
+        .detail-label { color: var(--color-text-muted); }
+        .detail-value { font-weight: 600; color: var(--color-accent); }
+        .form-group { text-align: left; margin-bottom: 16px; }
+        .form-group label { display: block; font-size: 12px; font-weight: 600; color: var(--color-text-muted); margin-bottom: 6px; text-transform: uppercase; }
+        .form-control {
+            width: 100%;
+            background: var(--color-bg-input);
+            border: 1px solid var(--color-border);
+            border-radius: 10px;
+            padding: 12px 14px;
+            color: var(--color-text-primary);
+            font-size: 14px;
+            outline: none;
+        }
+        .form-control:focus { border-color: var(--color-accent); }
+        .btn-accept {
+            width: 100%;
+            background: #2563EB;
+            color: #ffffff;
+            border: none;
+            border-radius: 10px;
+            padding: 14px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            margin-top: 20px;
+            transition: 0.2s;
+        }
+        .btn-accept:hover { background: #1d4ed8; }
+        .alert-error {
+            background: rgba(239, 68, 68, 0.15);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            color: #fca5a5;
+            padding: 12px;
+            border-radius: 10px;
+            font-size: 13px;
+            margin-bottom: 16px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="invite-card">
+    <div class="logo-wrap">
+        <img src="../web-logo.png" alt="VYOM+">
+    </div>
+    <h2>Team Invitation</h2>
+    <p class="subtitle" id="invite-desc">Verifying your secure invitation link...</p>
+
+    <div class="alert-error" id="error-box"></div>
+
+    <div class="details-box" id="details-box" style="display:none;">
+        <div class="detail-row">
+            <span class="detail-label">Invited To</span>
+            <span class="detail-value" id="disp-org-name">-</span>
+        </div>
+        <div class="detail-row">
+            <span class="detail-label">Assigned Role</span>
+            <span class="detail-value" id="disp-role-name">-</span>
+        </div>
+        <div class="detail-row">
+            <span class="detail-label">Email</span>
+            <span class="detail-value" id="disp-email" style="color:var(--color-text-primary);">-</span>
+        </div>
+    </div>
+
+    <form id="accept-form" style="display:none;">
+        <div id="new-user-fields" style="display:none;">
+            <div class="form-group">
+                <label>Your Name</label>
+                <input type="text" id="acc-name" class="form-control" placeholder="Enter your full name">
+            </div>
+            <div class="form-group">
+                <label>Create Password</label>
+                <input type="password" id="acc-password" class="form-control" placeholder="Minimum 6 characters">
+            </div>
+        </div>
+
+        <button type="submit" class="btn-accept" id="btn-submit-accept"><i class="ti ti-check"></i> Accept Invitation &amp; Join</button>
+    </form>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const token = urlParams.get("token");
+
+    const errorBox = document.getElementById("error-box");
+    const descText = document.getElementById("invite-desc");
+    const detailsBox = document.getElementById("details-box");
+    const acceptForm = document.getElementById("accept-form");
+    const newUserFields = document.getElementById("new-user-fields");
+    const submitBtn = document.getElementById("btn-submit-accept");
+
+    if (!token) {
+        showError("Missing invitation token. Please check the link from your email.");
+        return;
+    }
+
+    try {
+        const res = await fetch(`/api/v1/invitations/verify-token`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ token })
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+            showError(data.detail || "Invalid or expired invitation token.");
+            return;
+        }
+
+        descText.textContent = `You've been invited to join the organization on VyomPlus.`;
+        document.getElementById("disp-org-name").textContent = data.organization_name;
+        document.getElementById("disp-role-name").textContent = data.role_name;
+        document.getElementById("disp-email").textContent = data.email;
+        if (data.invitee_name) {
+            document.getElementById("acc-name").value = data.invitee_name;
+        }
+
+        detailsBox.style.display = "block";
+        acceptForm.style.display = "block";
+
+        if (!data.user_exists) {
+            newUserFields.style.display = "block";
+            document.getElementById("acc-password").required = true;
+        }
+
+    } catch (e) {
+        showError("Failed to reach server. Please check your internet connection.");
+    }
+
+    acceptForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<i class="ti ti-loader"></i> Activating membership...';
+
+        const fullName = document.getElementById("acc-name").value.trim();
+        const password = document.getElementById("acc-password").value;
+
+        try {
+            const res = await fetch(`/api/v1/invitations/accept`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                credentials: "include",
+                body: JSON.stringify({
+                    token,
+                    full_name: fullName,
+                    password: password || undefined
+                })
+            });
+
+            const data = await res.json();
+            if (res.ok) {
+                if (data.session_token) {
+                    localStorage.setItem("session_token", data.session_token);
+                    localStorage.setItem("onboarding_complete", "true");
+                }
+                window.location.href = data.redirect_url || "/frontend/console/overview/overview.html";
+            } else {
+                showError(data.detail || "Could not accept invitation.");
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<i class="ti ti-check"></i> Accept Invitation & Join';
+            }
+        } catch (err) {
+            showError("Network error while accepting invitation.");
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="ti ti-check"></i> Accept Invitation & Join';
+        }
+    });
+
+    function showError(msg) {
+        errorBox.textContent = msg;
+        errorBox.style.display = "block";
+        descText.style.display = "none";
+    }
+});
+</script>
+</body>
+</html>

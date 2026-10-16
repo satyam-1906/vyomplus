@@ -199,6 +199,61 @@ The system relies on PostgreSQL with rich structured data and unstructured metad
 * `output_file` (String, Unique)
 * `timestamp` (DateTime, default `utcnow()`)
 
+### 13. `roles` (`Roles`)
+* `id` (Integer, Primary Key)
+* `organization_id` (Integer, Nullable FK, Index - Null for system presets)
+* `name` (String, Index e.g. `"Business Owner"`, `"Accountant"`, `"Billing Person / Cashier"`)
+* `description` (String, Nullable)
+* `is_system` (Boolean, default False)
+* `created_by` (Integer, Nullable)
+* `created_at` (DateTime)
+
+### 14. `permissions` (`Permissions`)
+* `id` (Integer, Primary Key)
+* `permission_key` (String, Unique, Index e.g. `"invoices.create"`, `"team.invite"`)
+* `module` (String, Index e.g. `"Sales Invoices"`, `"Team Management"`)
+* `action` (String e.g. `"create"`, `"view"`, `"edit"`, `"delete"`)
+* `description` (String, Nullable)
+
+### 15. `role_permissions` (`RolePermissions`)
+* `id` (Integer, Primary Key)
+* `role_id` (Integer, Index FK to `roles`)
+* `permission_id` (Integer, Index FK to `permissions`)
+
+### 16. `organization_members` (`OrganizationMembers`)
+* `id` (Integer, Primary Key)
+* `organization_id` (Integer, Index FK to `business_profiles`)
+* `user_id` (Integer, Index FK to `test`/`Users`)
+* `role_id` (Integer, Index FK to `roles`)
+* `status` (String, default `"active"`, Index - `"active"`, `"suspended"`, `"revoked"`)
+* `invited_by` (Integer, Nullable)
+* `joined_at` (DateTime)
+
+### 17. `invitations` (`Invitations`)
+* `id` (Integer, Primary Key)
+* `organization_id` (Integer, Index FK to `business_profiles`)
+* `invitee_name` (String, Nullable)
+* `normalized_email` (String, Index)
+* `role_id` (Integer, Index FK to `roles`)
+* `token_hash` (String, Unique, Index - SHA-256 hash of single-use URL token)
+* `expires_at` (DateTime, 72-hour lifetime)
+* `accepted_at` (DateTime, Nullable)
+* `revoked_at` (DateTime, Nullable)
+* `invited_by` (Integer)
+* `created_at` (DateTime)
+
+### 18. `audit_logs` (`AuditLogs`)
+* `id` (Integer, Primary Key)
+* `organization_id` (Integer, Index FK to `business_profiles`)
+* `actor_user_id` (Integer, Nullable Index FK)
+* `action` (String, Index e.g. `"team.invite_sent"`, `"team.member_suspended"`)
+* `target_type` (String, Nullable)
+* `target_id` (String, Nullable)
+* `timestamp` (DateTime)
+* `outcome` (String, default `"success"`)
+* `request_id` (String, Nullable)
+* `metadata_json` (`JSONB`, Nullable)
+
 ---
 
 ## 4. Key Developments & Core Features
@@ -246,6 +301,13 @@ The system relies on PostgreSQL with rich structured data and unstructured metad
 ### 10. Input Tax Credit (ITC) Tracker & Verification Hub
 * **Automated ITC Aggregation**: Real-time aggregation of input GST credits claimed on accepted Purchase vouchers vs. output tax liability.
 * **Pending Vouchers Verification Ledger**: Human-in-the-loop review station with item-level table editing, batch acceptance, and rejection audit tracking.
+
+### 11. Team Access Control & Role-Based Permissions (RBAC)
+* **Owner-Managed Membership Lifecycle**: Business owners can invite employees, accountants, and external tax professionals (CAs), assign preset roles or custom permission matrices, and suspend or revoke access at any time.
+* **Pre-Seeded Role Catalogue**: 6 distinct system presets (`Business Owner`, `CA / Tax Professional`, `Accountant`, `Billing Person / Cashier`, `Inventory Manager`, `Read-only Auditor`) mapped to modular action keys (`module.action`).
+* **Cryptographic Single-Use Invitations**: High-entropy tokens hashed with SHA-256 in PostgreSQL, bound to recipient emails and organizations, expiring after 72 hours, with one-click acceptance and automatic account binding.
+* **Last-Owner Protection Invariant**: Strict database and API-level safeguard preventing demotion, suspension, or removal of the last active Business Owner without prior explicit ownership transfer.
+* **Append-Only Security Audit Logging**: Tracks invitation lifecycle, permission/role edits, member suspensions, and high-risk operations.
 
 ---
 
@@ -701,7 +763,62 @@ Below is the definitive reference for every single backend API endpoint in `back
 
 ---
 
-### K. Microservices `v2/` Endpoints
+### K. Team & Access Control (RBAC) Endpoints
+
+#### `GET /api/v1/organizations/{org_id}/members`
+* **Description**: Lists active, suspended, and revoked team members as well as active pending invitations for an organization.
+* **Auth**: Bearer / session_token, requires `team.view` permission.
+* **Response**:
+  ```json
+  {
+    "organization_id": 1,
+    "organization_name": "ABC Enterprises",
+    "members": [{"id": 1, "name": "John Doe", "email": "john@example.com", "role_name": "Business Owner", "status": "active"}],
+    "invitations": [{"id": 4, "email": "advisor@tax.com", "role_name": "CA / Tax Professional", "expires_at": "..."}]
+  }
+  ```
+
+#### `POST /api/v1/organizations/{org_id}/invitations`
+* **Description**: Creates a new member invitation, hashes a single-use token with SHA-256, stores expiration, and dispatches the invitation email via Resend.
+* **Auth**: Requires `team.invite` permission.
+* **Request Body** (`InviteMemberSchema`): `{"name": "Alice", "email": "alice@corp.com", "role_id": 3}`
+
+#### `POST /api/v1/organizations/{org_id}/invitations/{invitation_id}/resend`
+* **Description**: Rotates the invitation token and resends the email.
+* **Auth**: Requires `team.invite` permission.
+
+#### `DELETE /api/v1/organizations/{org_id}/invitations/{invitation_id}`
+* **Description**: Revokes a pending invitation.
+* **Auth**: Requires `team.invite` permission.
+
+#### `PATCH /api/v1/organizations/{org_id}/members/{member_id}`
+* **Description**: Updates a member's role. Enforces the last active Business Owner protection invariant.
+* **Auth**: Requires `team.membership.edit` permission.
+
+#### `POST /api/v1/organizations/{org_id}/members/{member_id}/suspend` & `/reactivate`
+* **Description**: Suspends or reactivates a team member. Suspended members are blocked immediately from protected routes.
+* **Auth**: Requires `team.membership.edit` permission.
+
+#### `DELETE /api/v1/organizations/{org_id}/members/{member_id}`
+* **Description**: Soft revokes a member from the organization.
+* **Auth**: Requires `team.membership.revoke` permission.
+
+#### `GET /api/v1/organizations/{org_id}/permissions/catalog`
+* **Description**: Retrieves the complete list of permission keys and role definitions.
+* **Auth**: Requires `team.view` permission.
+
+#### `POST /api/v1/invitations/verify-token`
+* **Description**: Public pre-flight validation of an invitation token before rendering the acceptance UI.
+
+#### `POST /api/v1/invitations/accept`
+* **Description**: Atomically consumes the invitation token, provisions or binds the user account, and activates organization membership.
+
+#### `GET /api/v1/me/permissions`
+* **Description**: Returns the effective permissions and role of the authenticated user in their active organization for dynamic UI visibility gating.
+
+---
+
+### L. Microservices `v2/` Endpoints
 
 #### Auth Microservice (`v2/authService/main.py`)
 * `GET /dbcheck` - Verifies DB connectivity (`SELECT 1`).
@@ -765,15 +882,21 @@ Below is the definitive reference for every single backend API endpoint in `back
    - `reports/`: Period-based reporting dashboard (Inventory, BRS, Summary) with instant PDF downloads.
    - `review/`: Review queue for AI-extracted pending vouchers with inline editing and batch acceptance.
    - `profile/` & `settings/`: Personal info, business profile, security (password/PIN/2FA), and communication preferences.
+   - `team/`: Team & Access Management console (`team.html`, `team.js`, `team.css`) for inviting members, assigning role presets/custom permissions, suspending/reactivating access, and auditing invitations.
    - `shared/`: Shared sidebar, glassmorphic UI tokens, toast notifications (`notifications.js`), and session state.
 
-3. **Mobile Billing Portal (`frontend/Mobile Billing/`)**:
+3. **Invitation Acceptance Portal (`frontend/invitation/accept.html`)**:
+   - Standalone, responsive landing page for invitees.
+   - Reads `?token=` parameter, validates cryptographic token status via `/api/v1/invitations/verify-token`.
+   - Allows existing users to join immediately or new users to specify their name and set up account credentials.
+
+4. **Mobile Billing Portal (`frontend/Mobile Billing/`)**:
    - Dedicated touch-friendly interface accessible directly via WhatsApp bot CTA links.
    - Queries `?uid=<user_unique_id>` to authenticate without forcing desktop login.
    - Autocompletes customer, godown dispatch origin, stock catalog items, and calculates taxes in real-time.
    - Submits directly to `/generate-invoice` and `/sync-invoice-stock` with instantaneous mobile PDF download.
 
-4. **Document Ingestion & AI Verification**:
+5. **Document Ingestion & AI Verification**:
    - `uploadfront/`: React 19 / Next.js 16 drag-and-drop dashboard supporting multi-file batch upload, presigned S3 uploading, live SSE status listener, line-item table editor, and one-click acceptance to `vouchers` and `stock`.
 
 ---

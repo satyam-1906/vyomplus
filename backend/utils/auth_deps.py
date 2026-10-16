@@ -1,0 +1,213 @@
+"""
+RBAC and Organization Authorization Dependencies for FastAPI.
+Provides:
+- get_current_user
+- get_active_organization
+- require_permission(permission_key)
+- log_audit_event
+- check_not_last_owner
+"""
+
+import os
+import jwt
+from fastapi import Request, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+from database import Users, BusinessProfile, OrganizationMembers, Roles, Permissions, RolePermissions, AuditLogs
+
+SECRET = os.getenv("SECRET")
+
+def get_db():
+    from database import sessionLocal
+    db = sessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+def get_current_user(request: Request, db: Session = Depends(get_db)) -> Users:
+    """Authenticates the user from session cookie or Authorization Bearer header."""
+    token = request.cookies.get("session_token")
+    if not token:
+        auth_header = request.headers.get("Authorization")
+        if auth_header and auth_header.startswith("Bearer "):
+            token = auth_header.split(" ")[1]
+
+    if not token:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication token required")
+
+    try:
+        payload = jwt.decode(token, SECRET or '', algorithms=["HS256"])
+        username = payload.get("sub")
+        if not username:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token payload")
+        user = db.query(Users).filter(Users.username == username).first()
+        if not user:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User account not found")
+        return user
+    except jwt.PyJWTError:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session token")
+
+def get_active_organization(
+    request: Request,
+    current_user: Users = Depends(get_current_user),
+    db: Session = Depends(get_db)
+) -> BusinessProfile:
+    """
+    Resolves the organization (BusinessProfile) for the request context.
+    Checks:
+    1. Path / query param / header org_id if specified.
+    2. Primary business owned by current_user.
+    3. Active membership business for current_user.
+    """
+    org_id_candidate = request.query_params.get("org_id") or request.headers.get("X-Organization-ID")
+    if not org_id_candidate and "organizations/" in request.url.path:
+        # Extract from URL path if matching /organizations/{org_id}/
+        import re
+        m = re.search(r'/organizations/(\d+)', request.url.path)
+        if m:
+            org_id_candidate = m.group(1)
+
+    if org_id_candidate:
+        try:
+            target_org_id = int(org_id_candidate)
+            org = db.query(BusinessProfile).filter(BusinessProfile.id == target_org_id).first()
+            if not org:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
+            return org
+        except ValueError:
+            pass
+
+    # Default to business profile linked directly to user as owner
+    org = db.query(BusinessProfile).filter(BusinessProfile.user_id == current_user.id).first()
+    if org:
+        return org
+
+    # Otherwise check if user is a member of an active organization
+    membership = db.query(OrganizationMembers).filter(
+        OrganizationMembers.user_id == current_user.id,
+        OrganizationMembers.status == "active"
+    ).first()
+    if membership:
+        org = db.query(BusinessProfile).filter(BusinessProfile.id == membership.organization_id).first()
+        if org:
+            return org
+
+    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No active business profile associated with account")
+
+def require_permission(permission_key: str):
+    """
+    Dependency factory returning an active member validation function
+    that checks whether the current user has the specific permission in the active organization.
+    """
+    def permission_checker(
+        request: Request,
+        current_user: Users = Depends(get_current_user),
+        org: BusinessProfile = Depends(get_active_organization),
+        db: Session = Depends(get_db)
+    ) -> OrganizationMembers:
+        # Check membership
+        member = db.query(OrganizationMembers).filter(
+            OrganizationMembers.organization_id == org.id,
+            OrganizationMembers.user_id == current_user.id
+        ).first()
+
+        # If user is the direct BusinessProfile owner but membership not yet created, grant owner role
+        if not member and org.user_id == current_user.id:
+            owner_role = db.query(Roles).filter(Roles.name == "Business Owner", Roles.is_system == True).first()
+            if owner_role:
+                member = OrganizationMembers(
+                    organization_id=org.id,
+                    user_id=current_user.id,
+                    role_id=owner_role.id,
+                    status="active"
+                )
+                db.add(member)
+                db.commit()
+                db.refresh(member)
+
+        if not member:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not a member of this organization")
+
+        if member.status == "suspended":
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Your membership in this organization is suspended")
+
+        if member.status == "revoked":
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Your membership in this organization has been revoked")
+
+        # Resolve role
+        role = db.query(Roles).filter(Roles.id == member.role_id).first()
+        if not role:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Assigned role not found")
+
+        # Business Owner system role has all permissions
+        if role.name == "Business Owner" and role.is_system:
+            return member
+
+        # Check explicit permission mapping
+        perm = db.query(Permissions).filter(Permissions.permission_key == permission_key).first()
+        if not perm:
+            # If unknown permission in catalogue, deny by default
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Permission {permission_key} is unrecognized")
+
+        has_perm = db.query(RolePermissions).filter(
+            RolePermissions.role_id == role.id,
+            RolePermissions.permission_id == perm.id
+        ).first()
+
+        if not has_perm:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Access denied: missing required permission '{permission_key}'"
+            )
+
+        return member
+
+    return permission_checker
+
+def log_audit_event(
+    db: Session,
+    org_id: int,
+    action: str,
+    actor_user_id: int = None,
+    target_type: str = None,
+    target_id: str = None,
+    outcome: str = "success",
+    metadata: dict = None
+):
+    """Appends an immutable audit event to audit_logs."""
+    try:
+        log = AuditLogs(
+            organization_id=org_id,
+            actor_user_id=actor_user_id,
+            action=action,
+            target_type=target_type,
+            target_id=str(target_id) if target_id else None,
+            outcome=outcome,
+            metadata_json=metadata or {}
+        )
+        db.add(log)
+        db.commit()
+    except Exception as e:
+        print(f"Error appending audit log: {e}")
+
+def check_not_last_owner(db: Session, org_id: int, target_user_id: int):
+    """
+    Prevents removing, demoting, or suspending the last active Business Owner.
+    Raises HTTPException 400 if target_user is the sole active owner.
+    """
+    owner_role = db.query(Roles).filter(Roles.name == "Business Owner", Roles.is_system == True).first()
+    if not owner_role:
+        return
+
+    active_owners = db.query(OrganizationMembers).filter(
+        OrganizationMembers.organization_id == org_id,
+        OrganizationMembers.role_id == owner_role.id,
+        OrganizationMembers.status == "active"
+    ).all()
+
+    owner_user_ids = [m.user_id for m in active_owners]
+    if len(owner_user_ids) <= 1 and target_user_id in owner_user_ids:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot alter or remove the last active Business Owner. Transfer ownership first."
+        )

@@ -89,8 +89,8 @@
         .form-control:focus { border-color: var(--color-accent); }
         .btn-accept {
             width: 100%;
-            background: #2563EB;
-            color: #ffffff;
+            background: linear-gradient(135deg, #7cd5b1, #4db896);
+            color: #06140f;
             border: none;
             border-radius: 10px;
             padding: 14px;
@@ -103,8 +103,10 @@
             gap: 8px;
             margin-top: 20px;
             transition: 0.2s;
+            font-family: inherit;
         }
-        .btn-accept:hover { background: #1d4ed8; }
+        .btn-accept:hover { background: linear-gradient(135deg, #4db896, #3aa07e); transform: translateY(-1px); }
+        .btn-accept:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
         .alert-error {
             background: rgba(239, 68, 68, 0.15);
             border: 1px solid rgba(239, 68, 68, 0.3);
@@ -171,13 +173,24 @@ document.addEventListener("DOMContentLoaded", async () => {
     const newUserFields = document.getElementById("new-user-fields");
     const submitBtn = document.getElementById("btn-submit-accept");
 
+    // Resolve API base for dev/prod
+    const API_BASE = (() => {
+        const host = window.location.hostname;
+        const port = window.location.port;
+        if (host === 'localhost' || host === '127.0.0.1') {
+            return port === '8000' ? '' : 'http://127.0.0.1:8000';
+        }
+        if (window.location.protocol === 'file:') return 'http://127.0.0.1:8000';
+        return 'https://vyomplus.onrender.com';
+    })();
+
     if (!token) {
         showError("Missing invitation token. Please check the link from your email.");
         return;
     }
 
     try {
-        const res = await fetch(`/api/v1/invitations/verify-token`, {
+        const res = await fetch(`${API_BASE}/api/v1/invitations/verify-token`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ token })
@@ -218,7 +231,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         const password = document.getElementById("acc-password").value;
 
         try {
-            const res = await fetch(`/api/v1/invitations/accept`, {
+            const res = await fetch(`${API_BASE}/api/v1/invitations/accept`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 credentials: "include",

@@ -388,7 +388,18 @@ def complete_onboarding(payload: BusinessProfileSchema, db: Session = Depends(ge
 @app.get("/profile/details")
 def get_profile_details(db: Session = Depends(get_db), user: Users = Depends(get_current_user_from_token)):
     profile = db.query(BusinessProfile).filter(BusinessProfile.user_id == user.id).first()
-    profile_data = {}
+    if not profile:
+        # Check if user is an active member of any business
+        membership = db.query(OrganizationMembers).filter(
+            OrganizationMembers.user_id == user.id,
+            OrganizationMembers.status == "active"
+        ).first()
+        if membership:
+            profile = db.query(BusinessProfile).filter(BusinessProfile.id == membership.organization_id).first()
+    # No longer falling back to any random business profile —
+    # returns null for users who have not completed business setup or received a membership.
+
+    profile_data = None
     if profile:
         profile_data = {c.name: getattr(profile, c.name) for c in profile.__table__.columns}
         for k, v in profile_data.items():

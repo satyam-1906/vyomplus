@@ -15,9 +15,18 @@
     justify-content: center;
     gap: 8px;
     transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-    font-family: inherit;
+    font-family: var(--font-family, inherit);
     text-decoration: none;
     border: 1px solid transparent;
+    white-space: nowrap;
+    line-height: 1;
+}
+
+.btn:disabled,
+.btn[disabled] {
+    opacity: 0.45;
+    cursor: not-allowed;
+    pointer-events: none;
 }
 
 .btn-sm {
@@ -27,15 +36,16 @@
 }
 
 .btn-primary {
-    background: linear-gradient(135deg, #2563EB, #1d4ed8);
-    color: #ffffff;
-    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
+    background: linear-gradient(135deg, var(--color-accent, #7cd5b1), #4db896);
+    color: var(--color-primary-btn-text, #06140f);
+    box-shadow: 0 4px 14px rgba(124, 213, 177, 0.25);
+    border-color: transparent;
 }
 
 .btn-primary:hover {
-    background: linear-gradient(135deg, #1d4ed8, #1e40af);
+    background: linear-gradient(135deg, #4db896, #3aa07e);
     transform: translateY(-1px);
-    box-shadow: 0 6px 20px rgba(37, 99, 235, 0.45);
+    box-shadow: 0 6px 20px rgba(124, 213, 177, 0.4);
 }
 
 .btn-ghost {
@@ -50,6 +60,16 @@
     border-color: rgba(255, 255, 255, 0.25);
 }
 
+/* Light mode overrides for btn-ghost */
+html.light-mode .btn-ghost {
+    background: rgba(0, 0, 0, 0.04);
+    color: var(--color-text-secondary);
+}
+html.light-mode .btn-ghost:hover {
+    background: rgba(0, 0, 0, 0.08);
+    color: var(--color-text-primary);
+}
+
 .btn-danger {
     background: rgba(239, 68, 68, 0.15);
     color: #ef4444;
@@ -60,6 +80,7 @@
     background: #ef4444;
     color: #ffffff;
 }
+
 
 .org-header-card {
     display: flex;

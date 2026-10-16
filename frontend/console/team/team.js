@@ -7,6 +7,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let currentOrgId = null;
     let catalogRoles = [];
     let catalogPerms = [];
+    let hasOrg = false;
 
     function getApiBase() {
         return window.API_BASE !== undefined ? window.API_BASE : '';
@@ -22,8 +23,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     async function initTeamView() {
         try {
-            await fetchOrganizationAndMembers();
-            await fetchRolesCatalog();
+            const orgOk = await fetchOrganizationAndMembers();
+            if (orgOk) {
+                await fetchRolesCatalog();
+            }
         } catch (e) {
             console.error("Initialization error:", e);
         }
@@ -32,7 +35,7 @@ document.addEventListener("DOMContentLoaded", () => {
     async function fetchOrganizationAndMembers() {
         const apiBase = getApiBase();
         try {
-            // First resolve user details to obtain organization
+            // Resolve user details + org id from profile
             const profileRes = await fetch(`${apiBase}/profile/details`, {
                 credentials: "include",
                 headers: getHeaders()
@@ -41,28 +44,46 @@ document.addEventListener("DOMContentLoaded", () => {
             if (!profileRes.ok) {
                 if (profileRes.status === 401) {
                     window.location.href = "../../loginNAuth/login.html";
-                    return;
+                    return false;
                 }
+                showNoOrgState("Unable to load your profile. Please try again.");
+                return false;
             }
-            const profileData = await profileRes.json();
-            currentOrgId = (profileData.business && profileData.business.id) ? profileData.business.id : 1;
 
-            if (profileData.business) {
-                document.getElementById("org-name-display").textContent = profileData.business.legal_name || profileData.business.trade_name || "My Business";
+            const profileData = await profileRes.json();
+
+            // Validate that the user has a real business profile with an ID
+            if (!profileData.business || !profileData.business.id) {
+                showNoOrgState("Your account doesn't have a business profile yet. Please complete onboarding first.");
+                return false;
             }
+
+            currentOrgId = profileData.business.id;
+            hasOrg = true;
+
+            const orgName = profileData.business.legal_name || profileData.business.trade_name || profileData.business.display_name || "My Business";
+            document.getElementById("org-name-display").textContent = orgName;
 
             // Fetch members and pending invites
             const res = await fetch(`${apiBase}/api/v1/organizations/${currentOrgId}/members`, {
                 credentials: "include",
                 headers: getHeaders()
             });
+
             if (!res.ok) {
                 const errData = await res.json().catch(() => ({}));
-                throw new Error(errData.detail || "Failed to load organization members");
+                if (res.status === 403) {
+                    showNoOrgState(errData.detail || "You don't have permission to view team members.");
+                } else if (res.status === 404) {
+                    showNoOrgState("Organization not found. Please complete your business setup.");
+                } else {
+                    showToast(errData.detail || "Failed to load organization members", "error");
+                }
+                return false;
             }
 
             const data = await res.json();
-            if (data.organization_name && document.getElementById("org-name-display").textContent === "Loading Organization...") {
+            if (data.organization_name) {
                 document.getElementById("org-name-display").textContent = data.organization_name;
             }
 
@@ -72,17 +93,20 @@ document.addEventListener("DOMContentLoaded", () => {
             // Update stats
             document.getElementById("stat-active-count").textContent = (data.members || []).filter(m => m.status === 'active').length;
             document.getElementById("stat-pending-count").textContent = (data.invitations || []).length;
+
+            return true;
         } catch (err) {
             console.error("Error fetching members:", err);
             showToast(err.message || "Failed to load team data.", "error");
+            return false;
         }
     }
 
     async function fetchRolesCatalog() {
+        if (!currentOrgId) return;
         const apiBase = getApiBase();
-        const orgId = currentOrgId || 1;
         try {
-            const res = await fetch(`${apiBase}/api/v1/organizations/${orgId}/permissions/catalog`, {
+            const res = await fetch(`${apiBase}/api/v1/organizations/${currentOrgId}/permissions/catalog`, {
                 credentials: "include",
                 headers: getHeaders()
             });
@@ -91,9 +115,40 @@ document.addEventListener("DOMContentLoaded", () => {
                 catalogRoles = data.roles || [];
                 catalogPerms = data.permissions || [];
                 populateRoleSelectors();
+            } else {
+                // Non-fatal — silently populate empty selectors
+                populateRoleSelectors();
             }
         } catch (e) {
             console.error("Error fetching catalog:", e);
+            populateRoleSelectors();
+        }
+    }
+
+    function showNoOrgState(message) {
+        document.getElementById("org-name-display").textContent = "No Organization";
+        document.getElementById("stat-active-count").textContent = "—";
+        document.getElementById("stat-pending-count").textContent = "—";
+
+        const noOrgHtml = `
+            <tr><td colspan="5" class="empty-state">
+                <div style="padding:20px 0;">
+                    <i class="ti ti-building-off" style="font-size:32px; color:var(--color-text-muted); display:block; margin-bottom:12px;"></i>
+                    <strong style="display:block; margin-bottom:6px; color:var(--color-text-secondary);">${escapeHtml(message)}</strong>
+                    <a href="../../onboarding/" style="color:var(--color-accent); font-size:12px;">Complete business setup →</a>
+                </div>
+            </td></tr>`;
+
+        const membersBody = document.getElementById("members-table-body");
+        if (membersBody) membersBody.innerHTML = noOrgHtml;
+        const invBody = document.getElementById("invitations-table-body");
+        if (invBody) invBody.innerHTML = '<tr><td colspan="5" class="empty-state">No pending invitations.</td></tr>';
+
+        // Disable invite button
+        const inviteBtn = document.getElementById("btn-open-invite-modal");
+        if (inviteBtn) {
+            inviteBtn.disabled = true;
+            inviteBtn.title = "Complete business setup to manage team";
         }
     }
 

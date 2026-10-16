@@ -70,10 +70,11 @@ def get_active_organization(
 ) -> BusinessProfile:
     """
     Resolves the organization (BusinessProfile) for the request context.
-    Checks:
+    Checks (in order):
     1. Path / query param / header org_id if specified.
     2. Primary business owned by current_user.
     3. Active membership business for current_user.
+    NEVER falls back to an unrelated user's business.
     """
     org_id_candidate = request.query_params.get("org_id") or request.headers.get("X-Organization-ID")
     if not org_id_candidate and "organizations/" in request.url.path:
@@ -93,12 +94,12 @@ def get_active_organization(
         except ValueError:
             pass
 
-    # Default to business profile linked directly to user as owner
+    # Primary business profile owned directly by current user
     org = db.query(BusinessProfile).filter(BusinessProfile.user_id == current_user.id).first()
     if org:
         return org
 
-    # Otherwise check if user is a member of an active organization
+    # Check if user is an active member of some organization
     membership = db.query(OrganizationMembers).filter(
         OrganizationMembers.user_id == current_user.id,
         OrganizationMembers.status == "active"
@@ -108,12 +109,10 @@ def get_active_organization(
         if org:
             return org
 
-    # Fallback: check if any organization exists in DB to avoid blocking
-    fallback_org = db.query(BusinessProfile).first()
-    if fallback_org:
-        return fallback_org
-
-    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No active business profile associated with account")
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="No active business profile or organization found for your account"
+    )
 
 
 def require_permission(permission_key: str):

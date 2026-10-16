@@ -8,7 +8,14 @@ document.addEventListener("DOMContentLoaded", () => {
     let catalogRoles = [];
     let catalogPerms = [];
 
-    const apiBase = window.API_BASE || '';
+    function getApiBase() {
+        return window.API_BASE !== undefined ? window.API_BASE : '';
+    }
+
+    function getHeaders(extra = {}) {
+        const h = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
+        return Object.assign({}, h, extra);
+    }
 
     // Initialize
     initTeamView();
@@ -23,9 +30,14 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     async function fetchOrganizationAndMembers() {
+        const apiBase = getApiBase();
         try {
             // First resolve user details to obtain organization
-            const profileRes = await fetch(`${apiBase}/profile/details`, { credentials: "include" });
+            const profileRes = await fetch(`${apiBase}/profile/details`, {
+                credentials: "include",
+                headers: getHeaders()
+            });
+
             if (!profileRes.ok) {
                 if (profileRes.status === 401) {
                     window.location.href = "../../loginNAuth/login.html";
@@ -33,19 +45,27 @@ document.addEventListener("DOMContentLoaded", () => {
                 }
             }
             const profileData = await profileRes.json();
-            currentOrgId = profileData.business ? profileData.business.id : 1;
+            currentOrgId = (profileData.business && profileData.business.id) ? profileData.business.id : 1;
 
             if (profileData.business) {
                 document.getElementById("org-name-display").textContent = profileData.business.legal_name || profileData.business.trade_name || "My Business";
             }
 
             // Fetch members and pending invites
-            const res = await fetch(`${apiBase}/api/v1/organizations/${currentOrgId}/members`, { credentials: "include" });
+            const res = await fetch(`${apiBase}/api/v1/organizations/${currentOrgId}/members`, {
+                credentials: "include",
+                headers: getHeaders()
+            });
             if (!res.ok) {
-                throw new Error("Failed to load organization members");
+                const errData = await res.json().catch(() => ({}));
+                throw new Error(errData.detail || "Failed to load organization members");
             }
 
             const data = await res.json();
+            if (data.organization_name && document.getElementById("org-name-display").textContent === "Loading Organization...") {
+                document.getElementById("org-name-display").textContent = data.organization_name;
+            }
+
             renderMembersTable(data.members || []);
             renderInvitationsTable(data.invitations || []);
 
@@ -54,14 +74,18 @@ document.addEventListener("DOMContentLoaded", () => {
             document.getElementById("stat-pending-count").textContent = (data.invitations || []).length;
         } catch (err) {
             console.error("Error fetching members:", err);
-            showToast("Failed to load team data.", "error");
+            showToast(err.message || "Failed to load team data.", "error");
         }
     }
 
     async function fetchRolesCatalog() {
-        if (!currentOrgId) return;
+        const apiBase = getApiBase();
+        const orgId = currentOrgId || 1;
         try {
-            const res = await fetch(`${apiBase}/api/v1/organizations/${currentOrgId}/permissions/catalog`, { credentials: "include" });
+            const res = await fetch(`${apiBase}/api/v1/organizations/${orgId}/permissions/catalog`, {
+                credentials: "include",
+                headers: getHeaders()
+            });
             if (res.ok) {
                 const data = await res.json();
                 catalogRoles = data.roles || [];
@@ -72,6 +96,7 @@ document.addEventListener("DOMContentLoaded", () => {
             console.error("Error fetching catalog:", e);
         }
     }
+
 
     function populateRoleSelectors() {
         const inviteSelect = document.getElementById("invite-role-select");
@@ -228,9 +253,10 @@ document.addEventListener("DOMContentLoaded", () => {
                 const memberId = btn.getAttribute("data-id");
                 if (confirm("Are you sure you want to permanently remove this member from the organization?")) {
                     try {
-                        const res = await fetch(`${apiBase}/api/v1/organizations/${currentOrgId}/members/${memberId}`, {
+                        const res = await fetch(`${getApiBase()}/api/v1/organizations/${currentOrgId}/members/${memberId}`, {
                             method: "DELETE",
-                            credentials: "include"
+                            credentials: "include",
+                            headers: getHeaders()
                         });
                         const data = await res.json();
                         if (res.ok) {
@@ -252,9 +278,10 @@ document.addEventListener("DOMContentLoaded", () => {
             btn.addEventListener("click", async () => {
                 const inviteId = btn.getAttribute("data-id");
                 try {
-                    const res = await fetch(`${apiBase}/api/v1/organizations/${currentOrgId}/invitations/${inviteId}/resend`, {
+                    const res = await fetch(`${getApiBase()}/api/v1/organizations/${currentOrgId}/invitations/${inviteId}/resend`, {
                         method: "POST",
-                        credentials: "include"
+                        credentials: "include",
+                        headers: getHeaders()
                     });
                     const data = await res.json();
                     if (res.ok) {
@@ -274,9 +301,10 @@ document.addEventListener("DOMContentLoaded", () => {
                 const inviteId = btn.getAttribute("data-id");
                 if (confirm("Revoke this invitation? The invite link will become invalid.")) {
                     try {
-                        const res = await fetch(`${apiBase}/api/v1/organizations/${currentOrgId}/invitations/${inviteId}`, {
+                        const res = await fetch(`${getApiBase()}/api/v1/organizations/${currentOrgId}/invitations/${inviteId}`, {
                             method: "DELETE",
-                            credentials: "include"
+                            credentials: "include",
+                            headers: getHeaders()
                         });
                         const data = await res.json();
                         if (res.ok) {
@@ -295,9 +323,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     async function sendMemberAction(memberId, action) {
         try {
-            const res = await fetch(`${apiBase}/api/v1/organizations/${currentOrgId}/members/${memberId}/${action}`, {
+            const res = await fetch(`${getApiBase()}/api/v1/organizations/${currentOrgId}/members/${memberId}/${action}`, {
                 method: "POST",
-                credentials: "include"
+                credentials: "include",
+                headers: getHeaders()
             });
             const data = await res.json();
             if (res.ok) {
@@ -348,9 +377,9 @@ document.addEventListener("DOMContentLoaded", () => {
         submitBtn.innerHTML = '<i class="ti ti-loader"></i> Sending...';
 
         try {
-            const res = await fetch(`${apiBase}/api/v1/organizations/${currentOrgId}/invitations`, {
+            const res = await fetch(`${getApiBase()}/api/v1/organizations/${currentOrgId}/invitations`, {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: getHeaders({ "Content-Type": "application/json" }),
                 credentials: "include",
                 body: JSON.stringify({ name, email, role_id: roleId })
             });
@@ -379,9 +408,9 @@ document.addEventListener("DOMContentLoaded", () => {
         const roleId = parseInt(document.getElementById("edit-role-select").value);
 
         try {
-            const res = await fetch(`${apiBase}/api/v1/organizations/${currentOrgId}/members/${memberId}`, {
+            const res = await fetch(`${getApiBase()}/api/v1/organizations/${currentOrgId}/members/${memberId}`, {
                 method: "PATCH",
-                headers: { "Content-Type": "application/json" },
+                headers: getHeaders({ "Content-Type": "application/json" }),
                 credentials: "include",
                 body: JSON.stringify({ role_id: roleId })
             });
@@ -398,6 +427,7 @@ document.addEventListener("DOMContentLoaded", () => {
             showToast("Network error updating member", "error");
         }
     });
+
 
     document.getElementById("btn-refresh-team").addEventListener("click", () => {
         fetchOrganizationAndMembers();

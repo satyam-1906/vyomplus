@@ -1967,6 +1967,27 @@ def get_organization_members(
     db: Session = Depends(get_db)
 ):
     """Lists all active, suspended, and pending members of the organization."""
+    # Ensure owner is registered as a member of this organization
+    if org.user_id:
+        existing_owner_member = db.query(OrganizationMembers).filter(
+            OrganizationMembers.organization_id == org.id,
+            OrganizationMembers.user_id == org.user_id
+        ).first()
+        if not existing_owner_member:
+            owner_role = db.query(Roles).filter(Roles.name == "Business Owner", Roles.is_system == True).first()
+            if owner_role:
+                new_owner_m = OrganizationMembers(
+                    organization_id=org.id,
+                    user_id=org.user_id,
+                    role_id=owner_role.id,
+                    status="active"
+                )
+                db.add(new_owner_m)
+                try:
+                    db.commit()
+                except Exception:
+                    db.rollback()
+
     members_query = (
         db.query(OrganizationMembers, Users, Roles)
         .join(Users, OrganizationMembers.user_id == Users.id)

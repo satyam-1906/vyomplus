@@ -248,6 +248,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                     localStorage.setItem("session_token", data.session_token);
                     localStorage.setItem("onboarding_complete", "true");
                 }
+                if (data.org_id) {
+                    localStorage.setItem("active_org_id", String(data.org_id));
+                }
                 window.location.href = data.redirect_url || "/frontend/console/overview/overview.html";
             } else {
                 showError(data.detail || "Could not accept invitation.");

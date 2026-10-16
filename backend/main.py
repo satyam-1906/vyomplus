@@ -4,8 +4,8 @@ from fastapi import FastAPI, HTTPException, Depends, Response, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
-import os, boto3, hashlib, json
-from datetime import datetime, timedelta
+import os, boto3, hashlib, json, secrets, re
+from datetime import datetime, timedelta, timezone
 import copy
 import threading
 import time
@@ -2091,12 +2091,12 @@ def create_organization_invitation(
         Invitations.revoked_at.is_(None)
     ).all()
     for pi in prev_invites:
-        pi.revoked_at = datetime.utcnow()
+        pi.revoked_at = datetime.now(timezone.utc)
 
     # Generate high-entropy single-use token and store hash
     raw_token = secrets.token_urlsafe(32)
     token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
-    expires_at = datetime.utcnow() + timedelta(hours=72)
+    expires_at = datetime.now(timezone.utc) + timedelta(hours=72)
 
     invitation = Invitations(
         organization_id=org.id,
@@ -2168,7 +2168,7 @@ def resend_organization_invitation(
     # Rotate token
     raw_token = secrets.token_urlsafe(32)
     invite.token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
-    invite.expires_at = datetime.utcnow() + timedelta(hours=72)
+    invite.expires_at = datetime.now(timezone.utc) + timedelta(hours=72)
     invite.revoked_at = None
     db.commit()
 
@@ -2217,7 +2217,7 @@ def revoke_organization_invitation(
     if not invite:
         raise HTTPException(status_code=404, detail="Invitation not found")
 
-    invite.revoked_at = datetime.utcnow()
+    invite.revoked_at = datetime.now(timezone.utc)
     db.commit()
 
     log_audit_event(
@@ -2427,18 +2427,24 @@ def verify_invitation_token(payload: VerifyTokenSchema, db: Session = Depends(ge
     if invite.accepted_at:
         raise HTTPException(status_code=400, detail="This invitation has already been accepted")
 
-    if datetime.utcnow() > invite.expires_at:
+    now_utc = datetime.now(timezone.utc)
+    expires = invite.expires_at if (invite.expires_at and invite.expires_at.tzinfo) else (invite.expires_at.replace(tzinfo=timezone.utc) if invite.expires_at else None)
+    if expires and now_utc > expires:
         raise HTTPException(status_code=400, detail="This invitation has expired")
 
     org = db.query(BusinessProfile).filter(BusinessProfile.id == invite.organization_id).first()
     role = db.query(Roles).filter(Roles.id == invite.role_id).first()
     existing_user = db.query(Users).filter(func.lower(Users.email) == invite.normalized_email).first()
 
+    org_name = "VyomPlus Organization"
+    if org:
+        org_name = org.legal_name or org.trade_name or org.display_name or "VyomPlus Organization"
+
     return {
         "valid": True,
         "email": invite.normalized_email,
         "invitee_name": invite.invitee_name,
-        "organization_name": org.legal_name or org.trade_name or "VyomPlus Organization" if org else "VyomPlus",
+        "organization_name": org_name,
         "role_name": role.name if role else "Member",
         "user_exists": existing_user is not None
     }
@@ -2454,8 +2460,19 @@ def accept_organization_invitation(
     token_hash = hashlib.sha256(payload.token.encode("utf-8")).hexdigest()
     invite = db.query(Invitations).filter(Invitations.token_hash == token_hash).first()
 
-    if not invite or invite.revoked_at or invite.accepted_at or datetime.utcnow() > invite.expires_at:
-        raise HTTPException(status_code=400, detail="Invalid, expired, or already used invitation")
+    if not invite:
+        raise HTTPException(status_code=400, detail="Invalid invitation token")
+
+    if invite.revoked_at:
+        raise HTTPException(status_code=400, detail="This invitation has been revoked")
+
+    if invite.accepted_at:
+        raise HTTPException(status_code=400, detail="This invitation has already been accepted")
+
+    now_utc = datetime.now(timezone.utc)
+    expires = invite.expires_at if (invite.expires_at and invite.expires_at.tzinfo) else (invite.expires_at.replace(tzinfo=timezone.utc) if invite.expires_at else None)
+    if expires and now_utc > expires:
+        raise HTTPException(status_code=400, detail="This invitation has expired")
 
     # Resolve or create the user account
     user = db.query(Users).filter(func.lower(Users.email) == invite.normalized_email).first()
@@ -2465,7 +2482,8 @@ def accept_organization_invitation(
         
         user_uid = str(uuid.uuid4())
         hashed_pw = ph.hash(payload.password)
-        username = invite.normalized_email.split("@")[0] + "_" + secrets.token_hex(3)
+        cleaned_username = re.sub(r'[^a-zA-Z0-9_]', '', invite.normalized_email.split("@")[0])
+        username = f"{cleaned_username}_{secrets.token_hex(3)}"
         
         user = Users(
             email=invite.normalized_email,
@@ -2493,15 +2511,16 @@ def accept_organization_invitation(
             role_id=invite.role_id,
             status="active",
             invited_by=invite.invited_by,
-            joined_at=datetime.utcnow()
+            joined_at=now_utc
         )
         db.add(membership)
+        db.flush()
     else:
         membership.role_id = invite.role_id
         membership.status = "active"
 
     # Mark invitation accepted
-    invite.accepted_at = datetime.utcnow()
+    invite.accepted_at = now_utc
 
     # Create session token
     secret = os.getenv("SECRET")
@@ -2510,7 +2529,7 @@ def accept_organization_invitation(
         "user_id": user.id,
         "unique_id": user.unique_id,
         "org_id": invite.organization_id,
-        "exp": datetime.utcnow() + timedelta(days=7)
+        "exp": datetime.now(timezone.utc) + timedelta(days=7)
     }
     jwt_token = jwt.encode(token_payload, secret or "", algorithm="HS256")
 
@@ -2525,7 +2544,20 @@ def accept_organization_invitation(
     if user.unique_id:
         response.set_cookie(key="unique_id", value=user.unique_id, max_age=604800)
 
+    try:
+        session_entry = SessionTokens(
+            username=user.username,
+            unique_id=user.unique_id,
+            token_hash=hashlib.sha256(jwt_token.encode()).hexdigest(),
+            expires_at=datetime.utcnow() + timedelta(days=7),
+            revoked=False
+        )
+        db.add(session_entry)
+    except Exception as e:
+        print(f"SessionTokens insert note: {e}")
+
     db.commit()
+    db.refresh(membership)
 
     log_audit_event(
         db=db,
@@ -2539,6 +2571,7 @@ def accept_organization_invitation(
     return {
         "message": "Invitation accepted successfully! Welcome to the team.",
         "session_token": jwt_token,
+        "org_id": invite.organization_id,
         "redirect_url": "/frontend/console/overview/overview.html"
     }
 

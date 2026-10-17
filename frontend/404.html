@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <link rel="icon" href="/frontend/favicon.ico" type="image/x-icon">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>404 – Page Not Found | VYOM+</title>
+    <meta name="description" content="The requested financial page or document does not exist or has been relocated.">
+    <!-- Tabler Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+    <!-- Google Fonts: Kumbh Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kumbh+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/frontend/index.css">
+    <link rel="stylesheet" href="/frontend/404.css">
+    <!-- Theme pre-paint script to prevent theme flash -->
+    <script>
+        (function() {
+            var t = localStorage.getItem('gst_theme') || 'dark';
+            if (t === 'light') {
+                document.documentElement.classList.add('light-mode');
+            }
+        })();
+    </script>
+</head>
+<body>
+    <!-- Interactive Background Canvas -->
+    <canvas id="bg-canvas"></canvas>
+
+    <div class="page-container">
+        <!-- Topbar Header -->
+        <header class="top-header">
+            <a href="/frontend/index.html" class="brand-badge" id="brand-home-link">
+                <div class="brand-logo-wrap">
+                    <img src="/frontend/web-logo.png" alt="VYOM+" onerror="this.src='/frontend/favicon.ico'">
+                </div>
+                <div class="brand-text">
+                    <h1>VYOM+</h1>
+                    <p>Financial Analytics Suite</p>
+                </div>
+            </a>
+            <div class="header-actions">
+                <button type="button" class="action-btn theme-toggle-btn icon-only-btn" id="top-theme-toggle" title="Switch Theme">
+                    <i class="ti ti-sun"></i>
+                </button>
+                <a href="/frontend/console/overview/overview.html" class="btn btn-secondary btn-sm" id="btn-quick-console">
+                    <i class="ti ti-layout-dashboard"></i> Console
+                </a>
+            </div>
+        </header>
+
+        <!-- Main 404 Hero -->
+        <main class="hero-content">
+            <div class="error-pill" id="error-badge">
+                <span class="pill-dot"></span>
+                <i class="ti ti-compass-off"></i> HTTP Error 404 &bull; Page Not Found
+            </div>
+
+            <div class="code-display" aria-label="Error 404">
+                <span class="code-number">404</span>
+            </div>
+
+            <h2 class="hero-title">Ledger Entry Not Found</h2>
+
+            <p class="hero-desc">
+                The page, report, or financial route you were looking for doesn't exist, has been archived, or the link may have expired.
+            </p>
+
+            <div class="missing-path-box" id="missing-path-container" style="display:none;">
+                <i class="ti ti-link-off"></i>
+                <span>Requested: <code id="missing-path-code">/unknown</code></span>
+            </div>
+
+            <!-- Primary CTAs -->
+            <div class="cta-group">
+                <a href="/frontend/console/overview/overview.html" class="btn btn-primary" id="btn-home-console">
+                    <i class="ti ti-layout-dashboard"></i> Open Console Dashboard
+                </a>
+                <a href="/frontend/index.html" class="btn btn-secondary" id="btn-home-landing">
+                    <i class="ti ti-home"></i> Back to Homepage
+                </a>
+                <button type="button" class="btn btn-ghost" id="btn-go-back">
+                    <i class="ti ti-arrow-left"></i> Go Back
+                </button>
+            </div>
+
+            <!-- Auto-redirect Countdown -->
+            <div class="countdown-box" id="countdown-card">
+                <i class="ti ti-clock-hour-4"></i>
+                <span>Auto-redirecting to Console in <strong id="countdown-timer">15</strong>s</span>
+                <button type="button" class="countdown-btn" id="btn-toggle-countdown">Pause</button>
+            </div>
+
+            <!-- Quick Navigation Modules -->
+            <section class="quick-nav-section">
+                <div class="quick-nav-title">
+                    <i class="ti ti-compass"></i> Popular Console Destinations
+                </div>
+                <div class="modules-grid">
+                    <a href="/frontend/console/billingNInvoicing/billing.html" class="module-card">
+                        <div class="module-card-icon"><i class="ti ti-file-invoice"></i></div>
+                        <h4>Billing &amp; Invoicing <i class="ti ti-arrow-right"></i></h4>
+                        <p>Generate, edit, and dispatch compliant GST invoices.</p>
+                    </a>
+                    <a href="/frontend/console/vouchers/vouchers.html" class="module-card">
+                        <div class="module-card-icon"><i class="ti ti-receipt-2"></i></div>
+                        <h4>Vouchers &amp; Ledgers <i class="ti ti-arrow-right"></i></h4>
+                        <p>Manage credit notes, debit vouchers, and journal records.</p>
+                    </a>
+                    <a href="/frontend/console/bank-statements/bank-statements.html" class="module-card">
+                        <div class="module-card-icon"><i class="ti ti-building-bank"></i></div>
+                        <h4>Bank Statements <i class="ti ti-arrow-right"></i></h4>
+                        <p>Parse statement PDFs and reconcile ledger entries.</p>
+                    </a>
+                    <a href="/frontend/console/inventory/inventory.html" class="module-card">
+                        <div class="module-card-icon"><i class="ti ti-package"></i></div>
+                        <h4>Inventory Manager <i class="ti ti-arrow-right"></i></h4>
+                        <p>Real-time stock valuation, low inventory alerts, and SKU metrics.</p>
+                    </a>
+                    <a href="/frontend/console/team/team.html" class="module-card">
+                        <div class="module-card-icon"><i class="ti ti-users-group"></i></div>
+                        <h4>Team &amp; Access <i class="ti ti-arrow-right"></i></h4>
+                        <p>Invite colleagues, configure roles, and audit access.</p>
+                    </a>
+                    <a href="/frontend/console/settings/settings.html" class="module-card">
+                        <div class="module-card-icon"><i class="ti ti-settings"></i></div>
+                        <h4>Console Settings <i class="ti ti-arrow-right"></i></h4>
+                        <p>Business profile, tax registration, and preferences.</p>
+                    </a>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Floating Theme Switcher -->
+    <button type="button" class="floating-theme-toggle theme-toggle-btn" id="floating-theme-toggle" title="Switch Theme">
+        <i class="ti ti-sun"></i>
+    </button>
+
+    <!-- Theme & Background Canvas Scripts -->
+    <script src="/frontend/console/shared/theme.js"></script>
+    <script src="/frontend/console/shared/canvas.js"></script>
+
+    <!-- 404 Logic: URL detection & Countdown -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // 1. Detect attempted missing path from URL params or referrer
+            const params = new URLSearchParams(window.location.search);
+            const attempted = params.get('attempted') || (window.location.pathname !== '/404' && window.location.pathname !== '/frontend/404.html' ? window.location.pathname : '');
+            
+            if (attempted) {
+                const codeEl = document.getElementById('missing-path-code');
+                const boxEl = document.getElementById('missing-path-container');
+                if (codeEl && boxEl) {
+                    codeEl.textContent = attempted;
+                    boxEl.style.display = 'inline-flex';
+                }
+            }
+
+            // 2. Go back button
+            const backBtn = document.getElementById('btn-go-back');
+            if (backBtn) {
+                backBtn.addEventListener('click', () => {
+                    if (window.history.length > 1) {
+                        window.history.back();
+                    } else {
+                        window.location.href = '/frontend/console/overview/overview.html';
+                    }
+                });
+            }
+
+            // 3. Countdown auto-redirect to Console
+            let secondsLeft = 15;
+            let isPaused = false;
+            const timerEl = document.getElementById('countdown-timer');
+            const pauseBtn = document.getElementById('btn-toggle-countdown');
+
+            const countdownInterval = setInterval(() => {
+                if (isPaused) return;
+                secondsLeft--;
+                if (timerEl) timerEl.textContent = secondsLeft;
+                if (secondsLeft <= 0) {
+                    clearInterval(countdownInterval);
+                    window.location.href = '/frontend/console/overview/overview.html';
+                }
+            }, 1000);
+
+            if (pauseBtn) {
+                pauseBtn.addEventListener('click', () => {
+                    isPaused = !isPaused;
+                    pauseBtn.textContent = isPaused ? 'Resume' : 'Pause';
+                    pauseBtn.style.color = isPaused ? 'var(--color-mint)' : '';
+                });
+            }
+        });
+    </script>
+</body>
+</html>

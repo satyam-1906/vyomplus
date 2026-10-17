@@ -79,9 +79,61 @@ app.add_middleware(
 )
 
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse, RedirectResponse, JSONResponse, HTMLResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+import urllib.parse
+
 _frontend_dir = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend"))
+_404_html_path = os.path.join(_frontend_dir, "404.html")
+
+class CustomStaticFiles(StaticFiles):
+    """Static file handler that redirects missing files and pages to the custom 404 page."""
+    async def get_response(self, path: str, scope):
+        response = await super().get_response(path, scope)
+        if response.status_code == 404:
+            if path in ["404.html", "404"]:
+                return response
+            attempted_path = scope.get("path", f"/frontend/{path}")
+            attempted = urllib.parse.quote(attempted_path)
+            return RedirectResponse(url=f"/404?attempted={attempted}", status_code=302)
+        return response
+
 if os.path.exists(_frontend_dir):
-    app.mount("/frontend", StaticFiles(directory=_frontend_dir, html=True), name="frontend")
+    app.mount("/frontend", CustomStaticFiles(directory=_frontend_dir, html=True), name="frontend")
+
+@app.get("/404")
+async def get_custom_404_page(request: Request):
+    """Serves the custom 404 page with status code 404."""
+    if os.path.exists(_404_html_path):
+        return FileResponse(_404_html_path, status_code=404, media_type="text/html")
+    return HTMLResponse("<h1>404 – Page Not Found</h1>", status_code=404)
+
+@app.exception_handler(404)
+async def custom_404_handler(request: Request, exc: Exception):
+    """Intercepts unhandled 404 errors and redirects browser page requests to the custom 404 page."""
+    accept = request.headers.get("accept", "")
+    is_api = request.url.path.startswith("/api/") or (
+        "application/json" in accept and "text/html" not in accept
+    )
+    if is_api:
+        detail = getattr(exc, "detail", "Not Found")
+        return JSONResponse(status_code=404, content={"detail": detail})
+
+    # Avoid redirect loops if requesting /404 or /frontend/404.html
+    if request.url.path in ["/404", "/frontend/404.html"]:
+        if os.path.exists(_404_html_path):
+            return FileResponse(_404_html_path, status_code=404, media_type="text/html")
+        return HTMLResponse("<h1>404 – Page Not Found</h1>", status_code=404)
+
+    attempted = urllib.parse.quote(request.url.path)
+    return RedirectResponse(url=f"/404?attempted={attempted}", status_code=302)
+
+@app.exception_handler(StarletteHTTPException)
+async def starlette_http_exception_handler(request: Request, exc: StarletteHTTPException):
+    if exc.status_code == 404:
+        return await custom_404_handler(request, exc)
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+
 
 from utils.rbac_seed import seed_rbac_data
 

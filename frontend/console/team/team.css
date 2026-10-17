@@ -239,12 +239,178 @@ html.light-mode .btn-ghost:hover {
     color: #f59e0b;
 }
 
-/* Actions Menu */
+.badge-status-revoked {
+    background: rgba(148, 163, 184, 0.15);
+    color: #94a3b8;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+}
+
+/* Owner Pill */
+.owner-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+    background: rgba(217, 119, 6, 0.12);
+    color: #f59e0b;
+    border: 1px solid rgba(217, 119, 6, 0.25);
+}
+
+/* Role Dropdown Menu inside Table Rows */
+.role-select-wrapper {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
+.role-select-menu {
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    background: rgba(37, 99, 235, 0.12);
+    border: 1px solid rgba(37, 99, 235, 0.3);
+    color: #93c5fd;
+    padding: 6px 28px 6px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    outline: none;
+}
+
+.role-select-menu:hover {
+    background: rgba(37, 99, 235, 0.22);
+    border-color: rgba(96, 165, 250, 0.55);
+}
+
+.role-select-menu:focus {
+    background: rgba(37, 99, 235, 0.25);
+    border-color: var(--color-accent, #7cd5b1);
+    box-shadow: 0 0 0 2px rgba(124, 213, 177, 0.2);
+}
+
+.role-select-menu option {
+    background: #0f172a;
+    color: #f8fafc;
+    font-weight: 500;
+    padding: 8px;
+}
+
+.role-select-chevron {
+    position: absolute;
+    right: 9px;
+    pointer-events: none;
+    font-size: 11px;
+    color: #93c5fd;
+    transition: transform 0.2s;
+}
+
+/* Light mode overrides for role select */
+html.light-mode .role-select-menu {
+    background: rgba(37, 99, 235, 0.08);
+    border: 1px solid rgba(37, 99, 235, 0.25);
+    color: #1d4ed8;
+}
+
+html.light-mode .role-select-menu:hover {
+    background: rgba(37, 99, 235, 0.15);
+    border-color: rgba(37, 99, 235, 0.45);
+}
+
+html.light-mode .role-select-menu option {
+    background: #ffffff;
+    color: #1e293b;
+}
+
+html.light-mode .role-select-chevron {
+    color: #1d4ed8;
+}
+
+/* Actions Menu & Buttons */
 .action-buttons {
     display: flex;
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
+    flex-wrap: nowrap;
+}
+
+.btn-suspend {
+    background: rgba(245, 158, 11, 0.12);
+    color: #f59e0b;
+    border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.btn-suspend:hover {
+    background: rgba(245, 158, 11, 0.25);
+    color: #fbbf24;
+    border-color: rgba(245, 158, 11, 0.55);
+    transform: translateY(-1px);
+}
+
+html.light-mode .btn-suspend {
+    background: rgba(245, 158, 11, 0.1);
+    color: #b45309;
+    border-color: rgba(245, 158, 11, 0.3);
+}
+
+html.light-mode .btn-suspend:hover {
+    background: rgba(245, 158, 11, 0.2);
+    color: #92400e;
+}
+
+.btn-resume {
+    background: rgba(16, 185, 129, 0.15);
+    color: #10b981;
+    border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.btn-resume:hover {
+    background: rgba(16, 185, 129, 0.3);
+    color: #34d399;
+    border-color: rgba(16, 185, 129, 0.6);
+    box-shadow: 0 4px 14px rgba(16, 185, 129, 0.25);
+    transform: translateY(-1px);
+}
+
+html.light-mode .btn-resume {
+    background: rgba(16, 185, 129, 0.12);
+    color: #047857;
+    border-color: rgba(16, 185, 129, 0.35);
+}
+
+html.light-mode .btn-resume:hover {
+    background: rgba(16, 185, 129, 0.22);
+    color: #065f46;
+}
+
+.btn-revoke {
+    background: rgba(239, 68, 68, 0.12);
+    color: #ef4444;
+    border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.btn-revoke:hover {
+    background: rgba(239, 68, 68, 0.25);
+    color: #f87171;
+    border-color: rgba(239, 68, 68, 0.55);
+    transform: translateY(-1px);
+}
+
+html.light-mode .btn-revoke {
+    background: rgba(239, 68, 68, 0.08);
+    color: #dc2626;
+    border-color: rgba(239, 68, 68, 0.25);
+}
+
+html.light-mode .btn-revoke:hover {
+    background: rgba(239, 68, 68, 0.18);
+    color: #b91c1c;
 }
 
 .btn-icon {

@@ -23,10 +23,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     async function initTeamView() {
         try {
-            const orgOk = await fetchOrganizationAndMembers();
-            if (orgOk) {
-                await fetchRolesCatalog();
-            }
+            await fetchOrganizationAndMembers();
         } catch (e) {
             console.error("Initialization error:", e);
         }
@@ -60,6 +57,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
             currentOrgId = profileData.business.id;
             hasOrg = true;
+
+            // Fetch roles catalog before rendering so inline row dropdown menus are populated
+            await fetchRolesCatalog();
 
             const orgName = profileData.business.legal_name || profileData.business.trade_name || profileData.business.display_name || "My Business";
             document.getElementById("org-name-display").textContent = orgName;
@@ -197,6 +197,40 @@ document.addEventListener("DOMContentLoaded", () => {
                 previewBox.style.display = "none";
             }
         });
+
+        editSelect.addEventListener("change", (e) => {
+            const selectedRoleId = parseInt(e.target.value);
+            updateEditRolePreview(selectedRoleId);
+        });
+    }
+
+    function updateEditRolePreview(roleId) {
+        const previewBox = document.getElementById("edit-role-preview-box");
+        if (!previewBox) return;
+        const role = catalogRoles.find(r => r.id === roleId);
+        if (role) {
+            previewBox.style.display = "block";
+            const descEl = document.getElementById("edit-role-desc-text");
+            if (descEl) descEl.textContent = role.description || "";
+            const tagsWrap = document.getElementById("edit-role-tags-wrap");
+            if (tagsWrap) {
+                tagsWrap.innerHTML = "";
+                (role.permissions || []).slice(0, 15).forEach(p => {
+                    const span = document.createElement("span");
+                    span.className = "perm-tag";
+                    span.textContent = p;
+                    tagsWrap.appendChild(span);
+                });
+                if ((role.permissions || []).length > 15) {
+                    const more = document.createElement("span");
+                    more.className = "perm-tag";
+                    more.textContent = `+${role.permissions.length - 15} more`;
+                    tagsWrap.appendChild(more);
+                }
+            }
+        } else {
+            previewBox.style.display = "none";
+        }
     }
 
     function renderMembersTable(members) {
@@ -210,10 +244,70 @@ document.addEventListener("DOMContentLoaded", () => {
             const initials = (m.name || m.email || "?").split(" ").map(w => w[0]).join("").toUpperCase().slice(0, 2);
             const isOwner = m.role_name === "Business Owner";
             const badgeClass = isOwner ? "badge-owner" : "badge-role";
-            const statusClass = m.status === "active" ? "badge-status-active" : (m.status === "suspended" ? "badge-status-suspended" : "badge-status-pending");
+            const statusClass = m.status === "active" ? "badge-status-active" : (m.status === "suspended" ? "badge-status-suspended" : (m.status === "revoked" ? "badge-status-revoked" : "badge-status-pending"));
+
+            // Role column:
+            // For owner, display Owner badge
+            // For other team members, display a role dropdown menu with options to change role
+            let roleCellHtml = '';
+            if (isOwner) {
+                roleCellHtml = `<span class="badge ${badgeClass}"><i class="ti ti-crown"></i> ${escapeHtml(m.role_name)}</span>`;
+            } else {
+                const roleOptions = catalogRoles.map(r => {
+                    const isSelected = r.id === m.role_id ? 'selected' : '';
+                    return `<option value="${r.id}" ${isSelected}>${escapeHtml(r.name)}</option>`;
+                }).join("");
+
+                roleCellHtml = `
+                    <div class="role-select-wrapper">
+                        <select class="role-select-menu" data-member-id="${m.id}" data-name="${escapeHtml(m.name)}" data-current-role="${m.role_id}" title="Select to change role">
+                            ${roleOptions || `<option value="${m.role_id}" selected>${escapeHtml(m.role_name)}</option>`}
+                        </select>
+                        <i class="ti ti-chevron-down role-select-chevron"></i>
+                    </div>
+                `;
+            }
+
+            // Actions column:
+            // - Button to Change Role (opens modal)
+            // - Button to Suspend (which changes to Resume on suspension; clicking resume restores active state)
+            // - Button to Revoke
+            let actionsHtml = '';
+            if (isOwner) {
+                actionsHtml = `<span class="owner-pill"><i class="ti ti-shield-check"></i> Primary Owner</span>`;
+            } else {
+                const isSuspended = m.status === 'suspended';
+                const isRevoked = m.status === 'revoked';
+
+                actionsHtml = `
+                    <div class="action-buttons">
+                        <button type="button" class="btn btn-sm btn-ghost btn-edit-role" data-id="${m.id}" data-name="${escapeHtml(m.name)}" data-role="${m.role_id}" title="Change Role">
+                            <i class="ti ti-user-cog"></i> Change Role
+                        </button>
+                        ${isSuspended ? `
+                            <button type="button" class="btn btn-sm btn-resume btn-resume-member" data-id="${m.id}" data-name="${escapeHtml(m.name)}" title="Resume Access">
+                                <i class="ti ti-player-play"></i> Resume
+                            </button>
+                        ` : (isRevoked ? `
+                            <button type="button" class="btn btn-sm btn-resume btn-resume-member" data-id="${m.id}" data-name="${escapeHtml(m.name)}" title="Restore Access">
+                                <i class="ti ti-rotate-clockwise"></i> Restore
+                            </button>
+                        ` : `
+                            <button type="button" class="btn btn-sm btn-suspend btn-suspend-member" data-id="${m.id}" data-name="${escapeHtml(m.name)}" title="Suspend Access">
+                                <i class="ti ti-player-pause"></i> Suspend
+                            </button>
+                        `)}
+                        ${!isRevoked ? `
+                            <button type="button" class="btn btn-sm btn-revoke btn-revoke-member" data-id="${m.id}" data-name="${escapeHtml(m.name)}" title="Revoke Access">
+                                <i class="ti ti-user-x"></i> Revoke
+                            </button>
+                        ` : ''}
+                    </div>
+                `;
+            }
 
             return `
-                <tr>
+                <tr data-member-id="${m.id}">
                     <td>
                         <div class="member-cell">
                             <div class="member-avatar">${initials}</div>
@@ -223,22 +317,10 @@ document.addEventListener("DOMContentLoaded", () => {
                             </div>
                         </div>
                     </td>
-                    <td><span class="badge ${badgeClass}"><i class="ti ${isOwner ? 'ti-crown' : 'ti-id'}"></i> ${escapeHtml(m.role_name)}</span></td>
+                    <td>${roleCellHtml}</td>
                     <td><span class="badge ${statusClass}">${escapeHtml(m.status)}</span></td>
                     <td><span style="color:var(--color-text-muted); font-size:12px;">${formatDate(m.joined_at)}</span></td>
-                    <td style="text-align:right;">
-                        <div class="action-buttons">
-                            ${!isOwner ? `
-                                <button class="btn-icon btn-edit-member" data-id="${m.id}" data-name="${escapeHtml(m.name)}" data-role="${m.role_id}" title="Edit Role"><i class="ti ti-edit"></i></button>
-                                ${m.status === 'active' ? `
-                                    <button class="btn-icon btn-suspend-member" data-id="${m.id}" title="Suspend Access"><i class="ti ti-ban"></i></button>
-                                ` : `
-                                    <button class="btn-icon btn-reactivate-member" data-id="${m.id}" title="Reactivate Access"><i class="ti ti-check"></i></button>
-                                `}
-                                <button class="btn-icon btn-icon-danger btn-remove-member" data-id="${m.id}" title="Remove Member"><i class="ti ti-trash"></i></button>
-                            ` : `<span style="font-size:11px; color:var(--color-text-muted);">Owner</span>`}
-                        </div>
-                    </td>
+                    <td style="text-align:right;">${actionsHtml}</td>
                 </tr>
             `;
         }).join("");
@@ -274,39 +356,97 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function attachMemberActionListeners() {
-        document.querySelectorAll(".btn-edit-member").forEach(btn => {
+        // Inline role dropdown menu option on each team mate row
+        document.querySelectorAll(".role-select-menu").forEach(select => {
+            select.addEventListener("change", async () => {
+                const memberId = select.getAttribute("data-member-id");
+                const memberName = select.getAttribute("data-name") || "this member";
+                const oldRoleId = parseInt(select.getAttribute("data-current-role"));
+                const newRoleId = parseInt(select.value);
+
+                if (oldRoleId === newRoleId) return;
+
+                const roleObj = catalogRoles.find(r => r.id === newRoleId);
+                const roleName = roleObj ? roleObj.name : "selected role";
+
+                if (!confirm(`Are you sure you want to change the role of ${memberName} to "${roleName}"?`)) {
+                    select.value = oldRoleId;
+                    return;
+                }
+
+                select.disabled = true;
+                try {
+                    const res = await fetch(`${getApiBase()}/api/v1/organizations/${currentOrgId}/members/${memberId}`, {
+                        method: "PATCH",
+                        headers: getHeaders({ "Content-Type": "application/json" }),
+                        credentials: "include",
+                        body: JSON.stringify({ role_id: newRoleId })
+                    });
+                    const data = await res.json();
+                    if (res.ok) {
+                        showToast(data.message || `Role updated to ${roleName} for ${memberName}`, "success");
+                        select.setAttribute("data-current-role", newRoleId);
+                        await fetchOrganizationAndMembers();
+                    } else {
+                        showToast(data.detail || "Failed to update role", "error");
+                        select.value = oldRoleId;
+                    }
+                } catch (err) {
+                    showToast("Network error updating role", "error");
+                    select.value = oldRoleId;
+                } finally {
+                    select.disabled = false;
+                }
+            });
+        });
+
+        // Button to Change Role (opens modal)
+        document.querySelectorAll(".btn-edit-role").forEach(btn => {
             btn.addEventListener("click", () => {
                 const memberId = btn.getAttribute("data-id");
                 const name = btn.getAttribute("data-name");
-                const roleId = btn.getAttribute("data-role");
+                const roleId = parseInt(btn.getAttribute("data-role"));
 
                 document.getElementById("edit-member-id").value = memberId;
                 document.getElementById("edit-member-info").textContent = `Editing access for ${name}`;
                 document.getElementById("edit-role-select").value = roleId;
+                updateEditRolePreview(roleId);
                 document.getElementById("edit-member-modal").style.display = "flex";
             });
         });
 
+        // Button to Suspend Access
         document.querySelectorAll(".btn-suspend-member").forEach(btn => {
             btn.addEventListener("click", async () => {
                 const memberId = btn.getAttribute("data-id");
-                if (confirm("Are you sure you want to suspend this member's access?")) {
+                const name = btn.getAttribute("data-name") || "this member";
+                if (confirm(`Are you sure you want to suspend access for ${name}? Access will be temporarily denied.`)) {
+                    btn.disabled = true;
+                    btn.innerHTML = '<i class="ti ti-loader"></i> Suspending...';
                     await sendMemberAction(memberId, "suspend");
                 }
             });
         });
 
-        document.querySelectorAll(".btn-reactivate-member").forEach(btn => {
+        // Button to Resume Access (when suspended)
+        document.querySelectorAll(".btn-resume-member").forEach(btn => {
             btn.addEventListener("click", async () => {
                 const memberId = btn.getAttribute("data-id");
+                const name = btn.getAttribute("data-name") || "this member";
+                btn.disabled = true;
+                btn.innerHTML = '<i class="ti ti-loader"></i> Resuming...';
                 await sendMemberAction(memberId, "reactivate");
             });
         });
 
-        document.querySelectorAll(".btn-remove-member").forEach(btn => {
+        // Button to Revoke Access
+        document.querySelectorAll(".btn-revoke-member").forEach(btn => {
             btn.addEventListener("click", async () => {
                 const memberId = btn.getAttribute("data-id");
-                if (confirm("Are you sure you want to permanently remove this member from the organization?")) {
+                const name = btn.getAttribute("data-name") || "this member";
+                if (confirm(`Are you sure you want to revoke access for ${name}? This will revoke their organization access.`)) {
+                    btn.disabled = true;
+                    btn.innerHTML = '<i class="ti ti-loader"></i> Revoking...';
                     try {
                         const res = await fetch(`${getApiBase()}/api/v1/organizations/${currentOrgId}/members/${memberId}`, {
                             method: "DELETE",
@@ -315,13 +455,17 @@ document.addEventListener("DOMContentLoaded", () => {
                         });
                         const data = await res.json();
                         if (res.ok) {
-                            showToast(data.message || "Member removed", "success");
-                            fetchOrganizationAndMembers();
+                            showToast(data.message || `Access revoked for ${name}`, "success");
+                            await fetchOrganizationAndMembers();
                         } else {
-                            showToast(data.detail || "Action failed", "error");
+                            showToast(data.detail || "Failed to revoke access", "error");
+                            btn.disabled = false;
+                            btn.innerHTML = '<i class="ti ti-user-x"></i> Revoke';
                         }
                     } catch (e) {
-                        showToast("Failed to remove member", "error");
+                        showToast("Network error revoking member access", "error");
+                        btn.disabled = false;
+                        btn.innerHTML = '<i class="ti ti-user-x"></i> Revoke';
                     }
                 }
             });
@@ -385,13 +529,18 @@ document.addEventListener("DOMContentLoaded", () => {
             });
             const data = await res.json();
             if (res.ok) {
-                showToast(data.message || `Member ${action}ed`, "success");
+                const successMsg = action === "suspend"
+                    ? (data.message || "Access suspended successfully")
+                    : (action === "reactivate" ? (data.message || "Access resumed – normal state restored") : (data.message || `Member ${action}ed`));
+                showToast(successMsg, "success");
                 fetchOrganizationAndMembers();
             } else {
                 showToast(data.detail || `Failed to ${action} member`, "error");
+                fetchOrganizationAndMembers();
             }
         } catch (e) {
             showToast(`Error performing ${action}`, "error");
+            fetchOrganizationAndMembers();
         }
     }
 
@@ -462,6 +611,17 @@ document.addEventListener("DOMContentLoaded", () => {
         const memberId = document.getElementById("edit-member-id").value;
         const roleId = parseInt(document.getElementById("edit-role-select").value);
 
+        if (!roleId) {
+            showToast("Please choose a role", "warning");
+            return;
+        }
+
+        const saveBtn = document.getElementById("btn-save-member-role");
+        if (saveBtn) {
+            saveBtn.disabled = true;
+            saveBtn.innerHTML = '<i class="ti ti-loader"></i> Saving...';
+        }
+
         try {
             const res = await fetch(`${getApiBase()}/api/v1/organizations/${currentOrgId}/members/${memberId}`, {
                 method: "PATCH",
@@ -472,7 +632,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
             const data = await res.json();
             if (res.ok) {
-                showToast(data.message || "Role updated", "success");
+                showToast(data.message || "Role updated successfully", "success");
                 editModal.style.display = "none";
                 fetchOrganizationAndMembers();
             } else {
@@ -480,6 +640,11 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         } catch (err) {
             showToast("Network error updating member", "error");
+        } finally {
+            if (saveBtn) {
+                saveBtn.disabled = false;
+                saveBtn.innerHTML = '<i class="ti ti-check"></i> Save Changes';
+            }
         }
     });
 

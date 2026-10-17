@@ -301,6 +301,31 @@ html.light-mode .btn-ghost:hover {
     padding: 8px;
 }
 
+.role-select-menu.role-select-owner {
+    background: rgba(217, 119, 6, 0.14);
+    border-color: rgba(217, 119, 6, 0.38);
+    color: #fbbf24;
+}
+
+.role-select-menu.role-select-owner:hover {
+    background: rgba(217, 119, 6, 0.24);
+    border-color: rgba(245, 158, 11, 0.6);
+}
+
+.role-select-menu.role-select-owner + .role-select-chevron {
+    color: #fbbf24;
+}
+
+html.light-mode .role-select-menu.role-select-owner {
+    background: rgba(217, 119, 6, 0.1);
+    border-color: rgba(217, 119, 6, 0.3);
+    color: #b45309;
+}
+
+html.light-mode .role-select-menu.role-select-owner + .role-select-chevron {
+    color: #b45309;
+}
+
 .role-select-chevron {
     position: absolute;
     right: 9px;

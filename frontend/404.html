@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <link rel="icon" href="/frontend/favicon.ico" type="image/x-icon">
+    <link rel="icon" href="favicon.ico" type="image/x-icon">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>404 – Page Not Found | VYOM+</title>
     <meta name="description" content="The requested financial page or document does not exist or has been relocated.">
@@ -12,8 +12,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Kumbh+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/frontend/index.css">
-    <link rel="stylesheet" href="/frontend/404.css">
+    
     <!-- Theme pre-paint script to prevent theme flash -->
     <script>
         (function() {
@@ -23,9 +22,562 @@
             }
         })();
     </script>
+
+    <!-- Embedded Self-Contained Stylesheet -->
+    <style>
+        :root {
+            --font-family: 'Kumbh Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            --color-bg-deep: #06140f;
+            --color-bg-surface: #0a1c17;
+            --color-bg-card: #0f2620;
+            --color-border: rgba(213, 240, 246, 0.14);
+            --color-border-hover: rgba(124, 213, 177, 0.5);
+            --color-text-primary: #eae9fc;
+            --color-text-secondary: #b0c9c4;
+            --color-text-muted: #7a9a94;
+            --color-mint: #7cd5b1;
+            --color-cyan: #abede8;
+            --color-emerald: #10b981;
+            --color-amber: #f59e0b;
+            --color-rose: #ef4444;
+        }
+
+        html.light-mode {
+            --color-bg-deep: #ebf9f4;
+            --color-bg-surface: #ffffff;
+            --color-bg-card: #f0fbf6;
+            --color-border: rgba(9, 36, 42, 0.14);
+            --color-border-hover: rgba(42, 131, 96, 0.5);
+            --color-text-primary: #040316;
+            --color-text-secondary: #1a4038;
+            --color-text-muted: #36665c;
+            --color-mint: #2a8360;
+            --color-cyan: #12544f;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: var(--font-family);
+            background-color: var(--color-bg-deep);
+            color: var(--color-text-primary);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+            position: relative;
+            transition: background-color 0.3s ease, color 0.3s ease;
+        }
+
+        /* Background Canvas */
+        #bg-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        /* Page Layout */
+        .page-container {
+            position: relative;
+            z-index: 1;
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            padding: 24px 32px 48px;
+            max-width: 1200px;
+            margin: 0 auto;
+            width: 100%;
+        }
+
+        /* Topbar Header */
+        .top-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-bottom: 24px;
+            border-bottom: 1px solid var(--color-border);
+        }
+
+        .brand-badge {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            text-decoration: none;
+            color: inherit;
+        }
+
+        .brand-logo-wrap {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            background: rgba(124, 213, 177, 0.15);
+            border: 1px solid rgba(124, 213, 177, 0.3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 16px rgba(124, 213, 177, 0.15);
+        }
+
+        .brand-logo-wrap img {
+            width: 28px;
+            height: 28px;
+            object-fit: contain;
+        }
+
+        .brand-text h1 {
+            margin: 0;
+            font-size: 18px;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            background: linear-gradient(135deg, #ffffff 30%, var(--color-mint) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        html.light-mode .brand-text h1 {
+            background: linear-gradient(135deg, #06140f 30%, #2a8360 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .brand-text p {
+            margin: 0;
+            font-size: 11px;
+            color: var(--color-text-muted);
+            letter-spacing: 0.3px;
+        }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .theme-toggle-btn {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--color-border);
+            color: var(--color-text-primary);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 16px;
+            transition: all 0.2s;
+        }
+
+        .theme-toggle-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+            transform: scale(1.05);
+        }
+
+        html.light-mode .theme-toggle-btn {
+            background: rgba(0, 0, 0, 0.04);
+            border-color: rgba(9, 36, 42, 0.14);
+        }
+
+        /* Hero Content Area */
+        .hero-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 44px 16px 36px;
+            max-width: 860px;
+            margin: 0 auto;
+        }
+
+        /* Error Badge */
+        .error-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 16px;
+            border-radius: 30px;
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 0.6px;
+            text-transform: uppercase;
+            background: rgba(239, 68, 68, 0.12);
+            color: #f87171;
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            box-shadow: 0 4px 14px rgba(239, 68, 68, 0.15);
+            margin-bottom: 20px;
+            animation: pulseBadge 3s ease-in-out infinite;
+        }
+
+        @keyframes pulseBadge {
+            0%, 100% { transform: translateY(0); box-shadow: 0 4px 14px rgba(239, 68, 68, 0.15); }
+            50% { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(239, 68, 68, 0.25); }
+        }
+
+        .error-pill .pill-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #ef4444;
+            box-shadow: 0 0 8px #ef4444;
+        }
+
+        /* Big 404 Display */
+        .code-display {
+            position: relative;
+            user-select: none;
+            line-height: 1;
+            margin-bottom: 8px;
+        }
+
+        .code-number {
+            font-size: clamp(96px, 16vw, 168px);
+            font-weight: 800;
+            letter-spacing: -4px;
+            background: linear-gradient(135deg, #ffffff 20%, var(--color-mint) 60%, var(--color-cyan) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 12px 32px rgba(124, 213, 177, 0.25));
+            display: inline-block;
+            animation: floatCode 6s ease-in-out infinite;
+        }
+
+        html.light-mode .code-number {
+            background: linear-gradient(135deg, #06140f 20%, #2a8360 60%, #12544f 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 12px 32px rgba(42, 131, 96, 0.2));
+        }
+
+        @keyframes floatCode {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-8px); }
+        }
+
+        /* Hero Titles */
+        .hero-title {
+            font-size: clamp(24px, 4vw, 38px);
+            font-weight: 800;
+            margin: 8px 0 14px;
+            letter-spacing: -0.5px;
+            color: var(--color-text-primary);
+        }
+
+        .hero-desc {
+            font-size: clamp(14px, 1.8vw, 16px);
+            color: var(--color-text-secondary);
+            max-width: 620px;
+            line-height: 1.6;
+            margin: 0 auto 24px;
+        }
+
+        /* Missing Path Box */
+        .missing-path-box {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 18px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px dashed var(--color-border);
+            font-size: 13px;
+            color: var(--color-text-muted);
+            margin-bottom: 32px;
+            max-width: 90%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        html.light-mode .missing-path-box {
+            background: rgba(0, 0, 0, 0.03);
+            border-color: rgba(9, 36, 42, 0.18);
+        }
+
+        .missing-path-box code {
+            color: var(--color-mint);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        /* Actions Row */
+        .cta-group {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            flex-wrap: wrap;
+            margin-bottom: 28px;
+        }
+
+        .btn {
+            padding: 12px 24px;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            text-decoration: none;
+            transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+            border: 1px solid transparent;
+            font-family: inherit;
+            line-height: 1;
+        }
+
+        .btn-sm {
+            padding: 8px 14px;
+            font-size: 12px;
+            border-radius: 8px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--color-mint), #4db896);
+            color: #06140f;
+            box-shadow: 0 4px 18px rgba(124, 213, 177, 0.35);
+        }
+
+        .btn-primary:hover {
+            background: linear-gradient(135deg, #4db896, #3aa07e);
+            transform: translateY(-2px);
+            box-shadow: 0 8px 26px rgba(124, 213, 177, 0.5);
+        }
+
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.06);
+            color: var(--color-text-primary);
+            border-color: var(--color-border);
+        }
+
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.12);
+            border-color: rgba(124, 213, 177, 0.4);
+            transform: translateY(-2px);
+        }
+
+        html.light-mode .btn-secondary {
+            background: rgba(0, 0, 0, 0.04);
+            border-color: rgba(9, 36, 42, 0.14);
+            color: #06140f;
+        }
+
+        html.light-mode .btn-secondary:hover {
+            background: rgba(0, 0, 0, 0.08);
+            border-color: rgba(42, 131, 96, 0.35);
+        }
+
+        .btn-ghost {
+            background: transparent;
+            color: var(--color-text-secondary);
+            border-color: var(--color-border);
+        }
+
+        .btn-ghost:hover {
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--color-text-primary);
+            transform: translateY(-2px);
+        }
+
+        html.light-mode .btn-ghost {
+            color: #1a4038;
+        }
+
+        html.light-mode .btn-ghost:hover {
+            background: rgba(0, 0, 0, 0.05);
+            color: #040316;
+        }
+
+        /* Countdown Bar */
+        .countdown-box {
+            display: inline-flex;
+            align-items: center;
+            gap: 12px;
+            padding: 8px 16px;
+            border-radius: 10px;
+            background: rgba(124, 213, 177, 0.08);
+            border: 1px solid rgba(124, 213, 177, 0.2);
+            font-size: 12px;
+            color: var(--color-text-secondary);
+            margin-bottom: 40px;
+        }
+
+        .countdown-box strong {
+            color: var(--color-mint);
+        }
+
+        .countdown-btn {
+            background: transparent;
+            border: 1px solid var(--color-border);
+            border-radius: 6px;
+            padding: 3px 8px;
+            font-size: 11px;
+            color: var(--color-text-secondary);
+            cursor: pointer;
+            font-family: inherit;
+            transition: 0.2s;
+        }
+
+        .countdown-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+            color: var(--color-text-primary);
+        }
+
+        /* Quick Navigation Modules Grid */
+        .quick-nav-section {
+            width: 100%;
+            margin-top: 12px;
+        }
+
+        .quick-nav-title {
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            color: var(--color-text-muted);
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .modules-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 16px;
+            width: 100%;
+        }
+
+        .module-card {
+            background: var(--color-bg-card);
+            border: 1px solid var(--color-border);
+            border-radius: 14px;
+            padding: 16px;
+            text-decoration: none;
+            color: inherit;
+            text-align: left;
+            backdrop-filter: blur(12px);
+            transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .module-card:hover {
+            border-color: rgba(124, 213, 177, 0.45);
+            transform: translateY(-3px);
+            box-shadow: 0 10px 24px rgba(0, 0, 0, 0.3);
+        }
+
+        html.light-mode .module-card {
+            background: #ffffff;
+            border-color: rgba(9, 36, 42, 0.12);
+        }
+
+        html.light-mode .module-card:hover {
+            background: #f0fbf6;
+            border-color: rgba(42, 131, 96, 0.35);
+            box-shadow: 0 10px 24px rgba(9, 36, 42, 0.08);
+        }
+
+        .module-card-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            background: rgba(124, 213, 177, 0.12);
+            color: var(--color-mint);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+        }
+
+        .module-card h4 {
+            margin: 0;
+            font-size: 14px;
+            font-weight: 700;
+            color: var(--color-text-primary);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .module-card h4 i {
+            font-size: 12px;
+            color: var(--color-text-muted);
+            transition: transform 0.2s;
+        }
+
+        .module-card:hover h4 i {
+            transform: translateX(3px);
+            color: var(--color-mint);
+        }
+
+        .module-card p {
+            margin: 0;
+            font-size: 12px;
+            color: var(--color-text-secondary);
+            line-height: 1.4;
+        }
+
+        /* Floating Theme Switcher */
+        .floating-theme-toggle {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            background: var(--color-bg-surface);
+            border: 1px solid var(--color-border);
+            color: var(--color-text-primary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            cursor: pointer;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+            z-index: 100;
+            transition: all 0.25s;
+        }
+
+        .floating-theme-toggle:hover {
+            transform: scale(1.08);
+            border-color: var(--color-mint);
+            box-shadow: 0 12px 30px rgba(124, 213, 177, 0.3);
+        }
+
+        @media (max-width: 640px) {
+            .page-container {
+                padding: 16px 20px 32px;
+            }
+            .cta-group {
+                flex-direction: column;
+                width: 100%;
+            }
+            .cta-group .btn {
+                width: 100%;
+            }
+            .modules-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
 </head>
 <body>
-    <!-- Interactive Background Canvas -->
+    <!-- Interactive Financial Flow Background Canvas -->
     <canvas id="bg-canvas"></canvas>
 
     <div class="page-container">
@@ -33,7 +585,7 @@
         <header class="top-header">
             <a href="/frontend/index.html" class="brand-badge" id="brand-home-link">
                 <div class="brand-logo-wrap">
-                    <img src="/frontend/web-logo.png" alt="VYOM+" onerror="this.src='/frontend/favicon.ico'">
+                    <img src="web-logo.png" alt="VYOM+" onerror="this.onerror=null; this.src='/frontend/web-logo.png';">
                 </div>
                 <div class="brand-text">
                     <h1>VYOM+</h1>
@@ -41,7 +593,7 @@
                 </div>
             </a>
             <div class="header-actions">
-                <button type="button" class="action-btn theme-toggle-btn icon-only-btn" id="top-theme-toggle" title="Switch Theme">
+                <button type="button" class="theme-toggle-btn" id="top-theme-toggle" title="Switch Theme">
                     <i class="ti ti-sun"></i>
                 </button>
                 <a href="/frontend/console/overview/overview.html" class="btn btn-secondary btn-sm" id="btn-quick-console">
@@ -138,16 +690,124 @@
         <i class="ti ti-sun"></i>
     </button>
 
-    <!-- Theme & Background Canvas Scripts -->
-    <script src="/frontend/console/shared/theme.js"></script>
-    <script src="/frontend/console/shared/canvas.js"></script>
-
-    <!-- 404 Logic: URL detection & Countdown -->
+    <!-- Interactive Self-Contained Scripts -->
     <script>
+        // 1. Theme Management (supports localStorage 'gst_theme')
+        (function() {
+            const THEME_KEY = 'gst_theme';
+            const root = document.documentElement;
+
+            function applyTheme(theme) {
+                if (theme === 'light') {
+                    root.classList.add('light-mode');
+                } else {
+                    root.classList.remove('light-mode');
+                }
+                updateIcons(theme);
+            }
+
+            function updateIcons(theme) {
+                document.querySelectorAll('.theme-toggle-btn i').forEach(icon => {
+                    icon.className = theme === 'light' ? 'ti ti-moon' : 'ti ti-sun';
+                });
+            }
+
+            window.toggleTheme = function() {
+                const current = localStorage.getItem(THEME_KEY) || 'dark';
+                const next = current === 'dark' ? 'light' : 'dark';
+                localStorage.setItem(THEME_KEY, next);
+                applyTheme(next);
+            };
+
+            document.addEventListener('click', (e) => {
+                if (e.target.closest('.theme-toggle-btn')) {
+                    window.toggleTheme();
+                }
+            });
+
+            applyTheme(localStorage.getItem(THEME_KEY) || 'dark');
+        })();
+
+        // 2. Interactive Background Canvas Motion
+        (function() {
+            const canvas = document.getElementById("bg-canvas");
+            if (!canvas) return;
+            const ctx = canvas.getContext("2d");
+
+            let w = canvas.width = window.innerWidth;
+            let h = canvas.height = window.innerHeight;
+
+            window.addEventListener("resize", () => {
+                w = canvas.width = window.innerWidth;
+                h = canvas.height = window.innerHeight;
+                initNodes();
+            });
+
+            let mouseX = w / 2;
+            let mouseY = h / 2;
+            window.addEventListener("mousemove", (e) => {
+                mouseX = e.clientX;
+                mouseY = e.clientY;
+            });
+
+            let nodes = [];
+            function initNodes() {
+                nodes = [];
+                const count = Math.min(Math.floor((w * h) / 22000), 55);
+                for (let i = 0; i < count; i++) {
+                    nodes.push({
+                        x: Math.random() * w,
+                        y: Math.random() * h,
+                        vx: (Math.random() - 0.5) * 0.6,
+                        vy: (Math.random() - 0.5) * 0.6,
+                        radius: Math.random() * 2 + 1.2
+                    });
+                }
+            }
+            initNodes();
+
+            function animate() {
+                ctx.clearRect(0, 0, w, h);
+                const isLight = document.documentElement.classList.contains('light-mode');
+                const nodeColor = isLight ? "rgba(42, 131, 96, 0.4)" : "rgba(124, 213, 177, 0.4)";
+                const lineColor = isLight ? "rgba(42, 131, 96, " : "rgba(124, 213, 177, ";
+
+                for (let i = 0; i < nodes.length; i++) {
+                    const n = nodes[i];
+                    n.x += n.vx;
+                    n.y += n.vy;
+                    if (n.x < 0 || n.x > w) n.vx *= -1;
+                    if (n.y < 0 || n.y > h) n.vy *= -1;
+
+                    ctx.beginPath();
+                    ctx.arc(n.x, n.y, n.radius, 0, Math.PI * 2);
+                    ctx.fillStyle = nodeColor;
+                    ctx.fill();
+
+                    for (let j = i + 1; j < nodes.length; j++) {
+                        const n2 = nodes[j];
+                        const dx = n.x - n2.x;
+                        const dy = n.y - n2.y;
+                        const dist = Math.sqrt(dx * dx + dy * dy);
+                        if (dist < 120) {
+                            ctx.beginPath();
+                            ctx.moveTo(n.x, n.y);
+                            ctx.lineTo(n2.x, n2.y);
+                            ctx.strokeStyle = lineColor + (1 - dist / 120) * 0.15 + ")";
+                            ctx.lineWidth = 1;
+                            ctx.stroke();
+                        }
+                    }
+                }
+                requestAnimationFrame(animate);
+            }
+            animate();
+        })();
+
+        // 3. 404 URL diagnostics and Countdown
         document.addEventListener('DOMContentLoaded', () => {
-            // 1. Detect attempted missing path from URL params or referrer
             const params = new URLSearchParams(window.location.search);
-            const attempted = params.get('attempted') || (window.location.pathname !== '/404' && window.location.pathname !== '/frontend/404.html' ? window.location.pathname : '');
+            const attempted = params.get('attempted') || (window.location.pathname !== '/404' && !window.location.pathname.endsWith('404.html') ? window.location.pathname : '');
             
             if (attempted) {
                 const codeEl = document.getElementById('missing-path-code');
@@ -158,7 +818,6 @@
                 }
             }
 
-            // 2. Go back button
             const backBtn = document.getElementById('btn-go-back');
             if (backBtn) {
                 backBtn.addEventListener('click', () => {
@@ -170,7 +829,6 @@
                 });
             }
 
-            // 3. Countdown auto-redirect to Console
             let secondsLeft = 15;
             let isPaused = false;
             const timerEl = document.getElementById('countdown-timer');
@@ -190,7 +848,6 @@
                 pauseBtn.addEventListener('click', () => {
                     isPaused = !isPaused;
                     pauseBtn.textContent = isPaused ? 'Resume' : 'Pause';
-                    pauseBtn.style.color = isPaused ? 'var(--color-mint)' : '';
                 });
             }
         });

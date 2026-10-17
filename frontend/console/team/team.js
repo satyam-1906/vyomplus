@@ -247,64 +247,61 @@ document.addEventListener("DOMContentLoaded", () => {
             const statusClass = m.status === "active" ? "badge-status-active" : (m.status === "suspended" ? "badge-status-suspended" : (m.status === "revoked" ? "badge-status-revoked" : "badge-status-pending"));
 
             // Role column:
-            // For owner, display Owner badge
-            // For other team members, display a role dropdown menu with options to change role
-            let roleCellHtml = '';
-            if (isOwner) {
-                roleCellHtml = `<span class="badge ${badgeClass}"><i class="ti ti-crown"></i> ${escapeHtml(m.role_name)}</span>`;
-            } else {
-                const roleOptions = catalogRoles.map(r => {
-                    const isSelected = r.id === m.role_id ? 'selected' : '';
-                    return `<option value="${r.id}" ${isSelected}>${escapeHtml(r.name)}</option>`;
-                }).join("");
+            // Display a role dropdown menu with options to change role for each team member
+            let roleOptions = '';
+            let currentRoleInCatalog = false;
 
-                roleCellHtml = `
-                    <div class="role-select-wrapper">
-                        <select class="role-select-menu" data-member-id="${m.id}" data-name="${escapeHtml(m.name)}" data-current-role="${m.role_id}" title="Select to change role">
-                            ${roleOptions || `<option value="${m.role_id}" selected>${escapeHtml(m.role_name)}</option>`}
-                        </select>
-                        <i class="ti ti-chevron-down role-select-chevron"></i>
-                    </div>
-                `;
+            if (catalogRoles && catalogRoles.length > 0) {
+                roleOptions = catalogRoles.map(r => {
+                    const isSelected = r.id === m.role_id || r.name.toLowerCase() === (m.role_name || '').toLowerCase();
+                    if (isSelected) currentRoleInCatalog = true;
+                    return `<option value="${r.id}" ${isSelected ? 'selected' : ''}>${escapeHtml(r.name)}</option>`;
+                }).join("");
             }
+
+            if (!currentRoleInCatalog && m.role_name) {
+                roleOptions = `<option value="${m.role_id || ''}" selected>${escapeHtml(m.role_name)}</option>` + roleOptions;
+            }
+
+            const roleCellHtml = `
+                <div class="role-select-wrapper">
+                    <select class="role-select-menu ${isOwner ? 'role-select-owner' : ''}" data-member-id="${m.id}" data-name="${escapeHtml(m.name)}" data-current-role="${m.role_id}" title="Select to change role">
+                        ${roleOptions}
+                    </select>
+                    <i class="ti ti-chevron-down role-select-chevron"></i>
+                </div>
+            `;
 
             // Actions column:
             // - Button to Change Role (opens modal)
             // - Button to Suspend (which changes to Resume on suspension; clicking resume restores active state)
             // - Button to Revoke
-            let actionsHtml = '';
-            if (isOwner) {
-                actionsHtml = `<span class="owner-pill"><i class="ti ti-shield-check"></i> Primary Owner</span>`;
-            } else {
-                const isSuspended = m.status === 'suspended';
-                const isRevoked = m.status === 'revoked';
+            const isSuspended = m.status === 'suspended';
+            const isRevoked = m.status === 'revoked';
 
-                actionsHtml = `
-                    <div class="action-buttons">
-                        <button type="button" class="btn btn-sm btn-ghost btn-edit-role" data-id="${m.id}" data-name="${escapeHtml(m.name)}" data-role="${m.role_id}" title="Change Role">
-                            <i class="ti ti-user-cog"></i> Change Role
+            const actionsHtml = `
+                <div class="action-buttons">
+                    <button type="button" class="btn btn-sm btn-ghost btn-edit-role" data-id="${m.id}" data-name="${escapeHtml(m.name)}" data-role="${m.role_id}" title="Change Role">
+                        <i class="ti ti-user-cog"></i> Change Role
+                    </button>
+                    ${isSuspended ? `
+                        <button type="button" class="btn btn-sm btn-resume btn-resume-member" data-id="${m.id}" data-name="${escapeHtml(m.name)}" title="Resume Access">
+                            <i class="ti ti-player-play"></i> Resume
                         </button>
-                        ${isSuspended ? `
-                            <button type="button" class="btn btn-sm btn-resume btn-resume-member" data-id="${m.id}" data-name="${escapeHtml(m.name)}" title="Resume Access">
-                                <i class="ti ti-player-play"></i> Resume
-                            </button>
-                        ` : (isRevoked ? `
-                            <button type="button" class="btn btn-sm btn-resume btn-resume-member" data-id="${m.id}" data-name="${escapeHtml(m.name)}" title="Restore Access">
-                                <i class="ti ti-rotate-clockwise"></i> Restore
-                            </button>
-                        ` : `
-                            <button type="button" class="btn btn-sm btn-suspend btn-suspend-member" data-id="${m.id}" data-name="${escapeHtml(m.name)}" title="Suspend Access">
-                                <i class="ti ti-player-pause"></i> Suspend
-                            </button>
-                        `)}
-                        ${!isRevoked ? `
-                            <button type="button" class="btn btn-sm btn-revoke btn-revoke-member" data-id="${m.id}" data-name="${escapeHtml(m.name)}" title="Revoke Access">
-                                <i class="ti ti-user-x"></i> Revoke
-                            </button>
-                        ` : ''}
-                    </div>
-                `;
-            }
+                    ` : (isRevoked ? `
+                        <button type="button" class="btn btn-sm btn-resume btn-resume-member" data-id="${m.id}" data-name="${escapeHtml(m.name)}" title="Restore Access">
+                            <i class="ti ti-rotate-clockwise"></i> Restore
+                        </button>
+                    ` : `
+                        <button type="button" class="btn btn-sm btn-suspend btn-suspend-member" data-id="${m.id}" data-name="${escapeHtml(m.name)}" title="Suspend Access">
+                            <i class="ti ti-player-pause"></i> Suspend
+                        </button>
+                    `)}
+                    <button type="button" class="btn btn-sm btn-revoke btn-revoke-member" data-id="${m.id}" data-name="${escapeHtml(m.name)}" title="Revoke Access">
+                        <i class="ti ti-user-x"></i> Revoke
+                    </button>
+                </div>
+            `;
 
             return `
                 <tr data-member-id="${m.id}">

@@ -248,6 +248,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                     localStorage.setItem("session_token", data.session_token);
                     localStorage.setItem("onboarding_complete", "true");
                 }
+                if (data.sharing_token) {
+                    localStorage.setItem("sharing_token", data.sharing_token);
+                }
                 if (data.org_id) {
                     localStorage.setItem("active_org_id", String(data.org_id));
                 }

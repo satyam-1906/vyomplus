@@ -254,7 +254,9 @@ class OrganizationMembers(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     organization_id: Mapped[int] = mapped_column(Integer, index=True)
     user_id: Mapped[int] = mapped_column(Integer, index=True)
-    role_id: Mapped[int] = mapped_column(Integer, index=True)
+    role_id: Mapped[Optional[int]] = mapped_column(Integer, index=True, nullable=True)  # Null when custom ad-hoc access is set
+    custom_role_name: Mapped[Optional[str]] = mapped_column(String, nullable=True)  # Label for ad-hoc custom access
+    custom_permissions: Mapped[Optional[List[str]]] = mapped_column(JSONB, nullable=True)  # Ad-hoc permission keys
     status: Mapped[str] = mapped_column(String, default="active", index=True) # "active", "suspended", "revoked"
     invited_by: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

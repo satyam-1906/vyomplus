@@ -204,12 +204,18 @@ html.light-mode .btn-ghost:hover {
 .badge {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: 4px 10px;
+    gap: 6px;
+    padding: 5px 12px;
     border-radius: 20px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     text-transform: capitalize;
+    letter-spacing: 0.2px;
+    line-height: 1.2;
+}
+
+.badge i {
+    font-size: 13px;
 }
 
 .badge-owner {
@@ -245,6 +251,40 @@ html.light-mode .btn-ghost:hover {
     border: 1px solid rgba(148, 163, 184, 0.25);
 }
 
+/* Light mode overrides for badges */
+html.light-mode .badge-owner {
+    background: rgba(217, 119, 6, 0.12);
+    color: #b45309;
+    border: 1px solid rgba(217, 119, 6, 0.28);
+}
+
+html.light-mode .badge-role {
+    background: rgba(37, 99, 235, 0.1);
+    color: #1d4ed8;
+    border: 1px solid rgba(37, 99, 235, 0.25);
+}
+
+html.light-mode .badge-status-active {
+    background: rgba(16, 185, 129, 0.12);
+    color: #047857;
+}
+
+html.light-mode .badge-status-suspended {
+    background: rgba(239, 68, 68, 0.12);
+    color: #dc2626;
+}
+
+html.light-mode .badge-status-pending {
+    background: rgba(245, 158, 11, 0.12);
+    color: #b45309;
+}
+
+html.light-mode .badge-status-revoked {
+    background: rgba(100, 116, 139, 0.12);
+    color: #475569;
+    border: 1px solid rgba(100, 116, 139, 0.2);
+}
+
 /* Owner Pill */
 .owner-pill {
     display: inline-flex;
@@ -257,103 +297,6 @@ html.light-mode .btn-ghost:hover {
     background: rgba(217, 119, 6, 0.12);
     color: #f59e0b;
     border: 1px solid rgba(217, 119, 6, 0.25);
-}
-
-/* Role Dropdown Menu inside Table Rows */
-.role-select-wrapper {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-}
-
-.role-select-menu {
-    appearance: none;
-    -webkit-appearance: none;
-    -moz-appearance: none;
-    background: rgba(37, 99, 235, 0.12);
-    border: 1px solid rgba(37, 99, 235, 0.3);
-    color: #93c5fd;
-    padding: 6px 28px 6px 12px;
-    border-radius: 20px;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: inherit;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-    outline: none;
-}
-
-.role-select-menu:hover {
-    background: rgba(37, 99, 235, 0.22);
-    border-color: rgba(96, 165, 250, 0.55);
-}
-
-.role-select-menu:focus {
-    background: rgba(37, 99, 235, 0.25);
-    border-color: var(--color-accent, #7cd5b1);
-    box-shadow: 0 0 0 2px rgba(124, 213, 177, 0.2);
-}
-
-.role-select-menu option {
-    background: #0f172a;
-    color: #f8fafc;
-    font-weight: 500;
-    padding: 8px;
-}
-
-.role-select-menu.role-select-owner {
-    background: rgba(217, 119, 6, 0.14);
-    border-color: rgba(217, 119, 6, 0.38);
-    color: #fbbf24;
-}
-
-.role-select-menu.role-select-owner:hover {
-    background: rgba(217, 119, 6, 0.24);
-    border-color: rgba(245, 158, 11, 0.6);
-}
-
-.role-select-menu.role-select-owner + .role-select-chevron {
-    color: #fbbf24;
-}
-
-html.light-mode .role-select-menu.role-select-owner {
-    background: rgba(217, 119, 6, 0.1);
-    border-color: rgba(217, 119, 6, 0.3);
-    color: #b45309;
-}
-
-html.light-mode .role-select-menu.role-select-owner + .role-select-chevron {
-    color: #b45309;
-}
-
-.role-select-chevron {
-    position: absolute;
-    right: 9px;
-    pointer-events: none;
-    font-size: 11px;
-    color: #93c5fd;
-    transition: transform 0.2s;
-}
-
-/* Light mode overrides for role select */
-html.light-mode .role-select-menu {
-    background: rgba(37, 99, 235, 0.08);
-    border: 1px solid rgba(37, 99, 235, 0.25);
-    color: #1d4ed8;
-}
-
-html.light-mode .role-select-menu:hover {
-    background: rgba(37, 99, 235, 0.15);
-    border-color: rgba(37, 99, 235, 0.45);
-}
-
-html.light-mode .role-select-menu option {
-    background: #ffffff;
-    color: #1e293b;
-}
-
-html.light-mode .role-select-chevron {
-    color: #1d4ed8;
 }
 
 /* Actions Menu & Buttons */
@@ -591,3 +534,219 @@ html.light-mode .btn-revoke:hover {
     color: var(--color-text-muted);
     font-size: 13px;
 }
+
+/* Modal Card Wide */
+.modal-card.modal-card-wide {
+    max-width: 600px;
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.modal-card.modal-card-wide .modal-body {
+    overflow-y: auto;
+    padding-right: 6px;
+}
+
+/* Custom Role Badge */
+.badge-custom {
+    background: rgba(168, 85, 247, 0.15);
+    border: 1px solid rgba(168, 85, 247, 0.35);
+    color: #c084fc;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+html.light-mode .badge-custom {
+    background: rgba(168, 85, 247, 0.12);
+    border-color: rgba(168, 85, 247, 0.35);
+    color: #7e22ce;
+}
+
+/* Custom Role Builder */
+.custom-role-builder {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px dashed var(--color-border);
+}
+
+.custom-save-role-option {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 16px;
+}
+
+.custom-checkbox-label {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    cursor: pointer;
+}
+
+.custom-checkbox-label input[type="checkbox"] {
+    accent-color: var(--color-accent);
+    margin-top: 3px;
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+}
+
+.custom-checkbox-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.custom-checkbox-text strong {
+    font-size: 13px;
+    color: var(--color-text-primary);
+}
+
+.custom-checkbox-sub {
+    font-size: 11px;
+    color: var(--color-text-muted);
+    line-height: 1.4;
+}
+
+.custom-perms-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    margin-bottom: 10px;
+}
+
+.custom-perms-quick-actions {
+    display: flex;
+    gap: 6px;
+}
+
+.btn-xs {
+    padding: 4px 8px;
+    font-size: 11px;
+    border-radius: 6px;
+}
+
+.custom-perms-search-bar {
+    position: relative;
+    margin-bottom: 12px;
+}
+
+.custom-perms-search-bar i {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--color-text-muted);
+    font-size: 14px;
+}
+
+.custom-perms-search-bar input {
+    width: 100%;
+    padding: 8px 12px 8px 34px;
+    font-size: 12px;
+    background: var(--color-bg-input, rgba(0, 0, 0, 0.25));
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    color: var(--color-text-primary);
+    outline: none;
+}
+
+.custom-perms-search-bar input:focus {
+    border-color: var(--color-accent);
+}
+
+.custom-role-permissions-list {
+    max-height: 280px;
+    overflow-y: auto;
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    padding: 10px;
+    background: rgba(0, 0, 0, 0.15);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.custom-perm-module-group {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    padding-bottom: 10px;
+}
+
+.custom-perm-module-group:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+.custom-perm-module-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--color-accent);
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.custom-perm-items-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 6px;
+}
+
+.custom-perm-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.custom-perm-item:hover {
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.1);
+}
+
+.custom-perm-item.selected {
+    background: rgba(124, 213, 177, 0.08);
+    border-color: rgba(124, 213, 177, 0.25);
+}
+
+.custom-perm-item input[type="checkbox"] {
+    accent-color: var(--color-accent);
+    margin-top: 2px;
+    width: 14px;
+    height: 14px;
+    cursor: pointer;
+}
+
+.custom-perm-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.custom-perm-key {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--color-text-primary);
+}
+
+.custom-perm-desc {
+    font-size: 10px;
+    color: var(--color-text-muted);
+    line-height: 1.3;
+}
+

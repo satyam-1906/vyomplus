@@ -172,6 +172,12 @@ document.addEventListener("DOMContentLoaded", () => {
             editSelect.appendChild(opt2);
         });
 
+        // Add custom role option
+        const customOpt = document.createElement("option");
+        customOpt.value = "custom";
+        customOpt.textContent = "+ Custom Role (Custom Access)...";
+        editSelect.appendChild(customOpt);
+
         inviteSelect.addEventListener("change", (e) => {
             const selectedRoleId = parseInt(e.target.value);
             const role = catalogRoles.find(r => r.id === selectedRoleId);
@@ -199,9 +205,135 @@ document.addEventListener("DOMContentLoaded", () => {
         });
 
         editSelect.addEventListener("change", (e) => {
-            const selectedRoleId = parseInt(e.target.value);
-            updateEditRolePreview(selectedRoleId);
+            const val = e.target.value;
+            const previewBox = document.getElementById("edit-role-preview-box");
+            const customBuilder = document.getElementById("custom-role-builder");
+
+            if (val === "custom") {
+                if (previewBox) previewBox.style.display = "none";
+                if (customBuilder) {
+                    customBuilder.style.display = "block";
+                    renderCustomPermissionsList([]);
+                }
+            } else {
+                if (customBuilder) customBuilder.style.display = "none";
+                const selectedRoleId = val ? parseInt(val) : null;
+                updateEditRolePreview(selectedRoleId);
+            }
         });
+
+        setupCustomPermissionsControls();
+    }
+
+    function renderCustomPermissionsList(selectedPermKeys = []) {
+        const listContainer = document.getElementById("custom-role-permissions-list");
+        if (!listContainer) return;
+
+        if (!catalogPerms || catalogPerms.length === 0) {
+            listContainer.innerHTML = '<div style="color:var(--color-text-muted); font-size:12px; padding:8px;">No permissions catalog loaded.</div>';
+            return;
+        }
+
+        // Group permissions by module
+        const groups = {};
+        catalogPerms.forEach(p => {
+            const mod = p.module || "General";
+            if (!groups[mod]) groups[mod] = [];
+            groups[mod].push(p);
+        });
+
+        const selectedSet = new Set(selectedPermKeys || []);
+
+        let html = '';
+        Object.keys(groups).sort().forEach(mod => {
+            const moduleTitle = mod.replace(/_/g, " ").replace(/\b\w/g, l => l.toUpperCase());
+            const items = groups[mod];
+
+            html += `
+                <div class="custom-perm-module-group" data-module="${escapeHtml(mod.toLowerCase())}">
+                    <div class="custom-perm-module-title">
+                        <i class="ti ti-folder"></i>
+                        <span>${escapeHtml(moduleTitle)} Module</span>
+                    </div>
+                    <div class="custom-perm-items-grid">
+            `;
+
+            items.forEach(p => {
+                const isChecked = selectedSet.has(p.key);
+                html += `
+                    <label class="custom-perm-item ${isChecked ? 'selected' : ''}" data-key="${escapeHtml(p.key)}" data-desc="${escapeHtml(p.description || '')}">
+                        <input type="checkbox" value="${escapeHtml(p.key)}" ${isChecked ? 'checked' : ''}>
+                        <div class="custom-perm-text">
+                            <span class="custom-perm-key">${escapeHtml(p.key)}</span>
+                            <span class="custom-perm-desc">${escapeHtml(p.description || p.action || '')}</span>
+                        </div>
+                    </label>
+                `;
+            });
+
+            html += `
+                    </div>
+                </div>
+            `;
+        });
+
+        listContainer.innerHTML = html;
+
+        // Attach checkbox change event to toggle .selected style
+        listContainer.querySelectorAll('.custom-perm-item input[type="checkbox"]').forEach(cb => {
+            cb.addEventListener("change", () => {
+                const item = cb.closest(".custom-perm-item");
+                if (cb.checked) {
+                    item.classList.add("selected");
+                } else {
+                    item.classList.remove("selected");
+                }
+            });
+        });
+    }
+
+    let customControlsInitialized = false;
+    function setupCustomPermissionsControls() {
+        if (customControlsInitialized) return;
+        customControlsInitialized = true;
+
+        const searchInput = document.getElementById("custom-perms-search");
+        if (searchInput) {
+            searchInput.addEventListener("input", (e) => {
+                const q = e.target.value.toLowerCase().trim();
+                document.querySelectorAll(".custom-perm-item").forEach(item => {
+                    const key = (item.getAttribute("data-key") || "").toLowerCase();
+                    const desc = (item.getAttribute("data-desc") || "").toLowerCase();
+                    const match = !q || key.includes(q) || desc.includes(q);
+                    item.style.display = match ? "flex" : "none";
+                });
+                // Hide empty groups
+                document.querySelectorAll(".custom-perm-module-group").forEach(group => {
+                    const visibleItems = group.querySelectorAll('.custom-perm-item:not([style*="display: none"])');
+                    group.style.display = visibleItems.length > 0 ? "block" : "none";
+                });
+            });
+        }
+
+        const selectAllBtn = document.getElementById("btn-select-all-perms");
+        if (selectAllBtn) {
+            selectAllBtn.addEventListener("click", () => {
+                document.querySelectorAll('#custom-role-permissions-list .custom-perm-item:not([style*="display: none"]) input[type="checkbox"]').forEach(cb => {
+                    cb.checked = true;
+                    cb.closest(".custom-perm-item").classList.add("selected");
+                });
+            });
+        }
+
+        const clearAllBtn = document.getElementById("btn-clear-all-perms");
+        if (clearAllBtn) {
+            clearAllBtn.addEventListener("click", () => {
+                document.querySelectorAll('#custom-role-permissions-list input[type="checkbox"]').forEach(cb => {
+                    cb.checked = false;
+                    cb.closest(".custom-perm-item").classList.remove("selected");
+                });
+            });
+        }
     }
 
     function updateEditRolePreview(roleId) {
@@ -242,46 +374,34 @@ document.addEventListener("DOMContentLoaded", () => {
 
         tbody.innerHTML = members.map(m => {
             const initials = (m.name || m.email || "?").split(" ").map(w => w[0]).join("").toUpperCase().slice(0, 2);
-            const isOwner = m.role_name === "Business Owner";
-            const badgeClass = isOwner ? "badge-owner" : "badge-role";
+            const isOwner = m.is_owner || m.role_name === "Business Owner";
+            const isCustom = m.is_custom || (!m.role_id && m.role_name !== "Business Owner");
+            const badgeClass = isOwner ? "badge-owner" : (isCustom ? "badge-custom" : "badge-role");
             const statusClass = m.status === "active" ? "badge-status-active" : (m.status === "suspended" ? "badge-status-suspended" : (m.status === "revoked" ? "badge-status-revoked" : "badge-status-pending"));
 
             // Role column:
-            // Display a role dropdown menu with options to change role for each team member
-            let roleOptions = '';
-            let currentRoleInCatalog = false;
-
-            if (catalogRoles && catalogRoles.length > 0) {
-                roleOptions = catalogRoles.map(r => {
-                    const isSelected = r.id === m.role_id || r.name.toLowerCase() === (m.role_name || '').toLowerCase();
-                    if (isSelected) currentRoleInCatalog = true;
-                    return `<option value="${r.id}" ${isSelected ? 'selected' : ''}>${escapeHtml(r.name)}</option>`;
-                }).join("");
-            }
-
-            if (!currentRoleInCatalog && m.role_name) {
-                roleOptions = `<option value="${m.role_id || ''}" selected>${escapeHtml(m.role_name)}</option>` + roleOptions;
-            }
-
+            // Display role badge under the role column
             const roleCellHtml = `
-                <div class="role-select-wrapper">
-                    <select class="role-select-menu ${isOwner ? 'role-select-owner' : ''}" data-member-id="${m.id}" data-name="${escapeHtml(m.name)}" data-current-role="${m.role_id}" title="Select to change role">
-                        ${roleOptions}
-                    </select>
-                    <i class="ti ti-chevron-down role-select-chevron"></i>
-                </div>
+                <span class="badge ${badgeClass}">
+                    <i class="ti ${isOwner ? 'ti-crown' : (isCustom ? 'ti-tools' : 'ti-shield-check')}"></i>
+                    ${escapeHtml(m.role_name || (isCustom ? 'Custom Role' : 'Member'))}
+                </span>
             `;
 
             // Actions column:
-            // - Button to Change Role (opens modal)
-            // - Button to Suspend (which changes to Resume on suspension; clicking resume restores active state)
-            // - Button to Revoke
             const isSuspended = m.status === 'suspended';
             const isRevoked = m.status === 'revoked';
 
             const actionsHtml = `
                 <div class="action-buttons">
-                    <button type="button" class="btn btn-sm btn-ghost btn-edit-role" data-id="${m.id}" data-name="${escapeHtml(m.name)}" data-role="${m.role_id}" title="Change Role">
+                    <button type="button" class="btn btn-sm btn-ghost btn-edit-role"
+                        data-id="${m.id}"
+                        data-name="${escapeHtml(m.name)}"
+                        data-role="${m.role_id || ''}"
+                        data-is-custom="${isCustom ? 'true' : 'false'}"
+                        data-custom-name="${escapeHtml(m.custom_role_name || (isCustom ? m.role_name : '') || '')}"
+                        data-custom-perms='${JSON.stringify(m.custom_permissions || [])}'
+                        title="Change Role">
                         <i class="ti ti-user-cog"></i> Change Role
                     </button>
                     ${isSuspended ? `
@@ -333,11 +453,13 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         tbody.innerHTML = invites.map(inv => {
+            const isOwner = inv.role_name === "Business Owner";
+            const badgeClass = isOwner ? "badge-owner" : "badge-role";
             return `
                 <tr>
                     <td><strong>${escapeHtml(inv.invitee_name || 'Invited User')}</strong></td>
                     <td>${escapeHtml(inv.email)}</td>
-                    <td><span class="badge badge-role">${escapeHtml(inv.role_name)}</span></td>
+                    <td><span class="badge ${badgeClass}"><i class="ti ${isOwner ? 'ti-crown' : 'ti-shield-check'}"></i> ${escapeHtml(inv.role_name || 'Member')}</span></td>
                     <td><span style="color:var(--color-warning); font-size:12px;">${formatExpiry(inv.expires_at)}</span></td>
                     <td style="text-align:right;">
                         <div class="action-buttons">
@@ -353,61 +475,39 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function attachMemberActionListeners() {
-        // Inline role dropdown menu option on each team mate row
-        document.querySelectorAll(".role-select-menu").forEach(select => {
-            select.addEventListener("change", async () => {
-                const memberId = select.getAttribute("data-member-id");
-                const memberName = select.getAttribute("data-name") || "this member";
-                const oldRoleId = parseInt(select.getAttribute("data-current-role"));
-                const newRoleId = parseInt(select.value);
-
-                if (oldRoleId === newRoleId) return;
-
-                const roleObj = catalogRoles.find(r => r.id === newRoleId);
-                const roleName = roleObj ? roleObj.name : "selected role";
-
-                if (!confirm(`Are you sure you want to change the role of ${memberName} to "${roleName}"?`)) {
-                    select.value = oldRoleId;
-                    return;
-                }
-
-                select.disabled = true;
-                try {
-                    const res = await fetch(`${getApiBase()}/api/v1/organizations/${currentOrgId}/members/${memberId}`, {
-                        method: "PATCH",
-                        headers: getHeaders({ "Content-Type": "application/json" }),
-                        credentials: "include",
-                        body: JSON.stringify({ role_id: newRoleId })
-                    });
-                    const data = await res.json();
-                    if (res.ok) {
-                        showToast(data.message || `Role updated to ${roleName} for ${memberName}`, "success");
-                        select.setAttribute("data-current-role", newRoleId);
-                        await fetchOrganizationAndMembers();
-                    } else {
-                        showToast(data.detail || "Failed to update role", "error");
-                        select.value = oldRoleId;
-                    }
-                } catch (err) {
-                    showToast("Network error updating role", "error");
-                    select.value = oldRoleId;
-                } finally {
-                    select.disabled = false;
-                }
-            });
-        });
-
         // Button to Change Role (opens modal)
         document.querySelectorAll(".btn-edit-role").forEach(btn => {
             btn.addEventListener("click", () => {
                 const memberId = btn.getAttribute("data-id");
                 const name = btn.getAttribute("data-name");
-                const roleId = parseInt(btn.getAttribute("data-role"));
+                const roleIdRaw = btn.getAttribute("data-role");
+                const roleId = roleIdRaw ? parseInt(roleIdRaw) : null;
+                const isCustom = btn.getAttribute("data-is-custom") === "true";
+                const customName = btn.getAttribute("data-custom-name") || "";
+                let customPerms = [];
+                try {
+                    customPerms = JSON.parse(btn.getAttribute("data-custom-perms") || "[]");
+                } catch(e) {}
 
                 document.getElementById("edit-member-id").value = memberId;
                 document.getElementById("edit-member-info").textContent = `Editing access for ${name}`;
-                document.getElementById("edit-role-select").value = roleId;
-                updateEditRolePreview(roleId);
+
+                const editSelect = document.getElementById("edit-role-select");
+                const previewBox = document.getElementById("edit-role-preview-box");
+                const customBuilder = document.getElementById("custom-role-builder");
+
+                if (isCustom || !roleId) {
+                    editSelect.value = "custom";
+                    if (previewBox) previewBox.style.display = "none";
+                    if (customBuilder) customBuilder.style.display = "block";
+                    document.getElementById("custom-role-name").value = customName;
+                    document.getElementById("custom-save-role-checkbox").checked = false;
+                    renderCustomPermissionsList(customPerms);
+                } else {
+                    editSelect.value = roleId;
+                    if (customBuilder) customBuilder.style.display = "none";
+                    updateEditRolePreview(roleId);
+                }
                 document.getElementById("edit-member-modal").style.display = "flex";
             });
         });
@@ -606,11 +706,37 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("edit-member-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         const memberId = document.getElementById("edit-member-id").value;
-        const roleId = parseInt(document.getElementById("edit-role-select").value);
+        const editSelectVal = document.getElementById("edit-role-select").value;
 
-        if (!roleId) {
-            showToast("Please choose a role", "warning");
+        if (!editSelectVal) {
+            showToast("Please choose a role or select Custom Role", "warning");
             return;
+        }
+
+        const isCustom = editSelectVal === "custom";
+        let payload = {};
+
+        if (isCustom) {
+            const customName = document.getElementById("custom-role-name").value.trim();
+            const checkedPerms = Array.from(document.querySelectorAll('#custom-role-permissions-list input[type="checkbox"]:checked')).map(cb => cb.value);
+
+            if (checkedPerms.length === 0) {
+                showToast("Please select at least one permission for the custom role", "warning");
+                return;
+            }
+
+            const saveRole = document.getElementById("custom-save-role-checkbox").checked;
+            payload = {
+                role_id: null,
+                role_name: customName || "Custom Role",
+                custom_permissions: checkedPerms,
+                save_role: saveRole
+            };
+        } else {
+            payload = {
+                role_id: parseInt(editSelectVal),
+                save_role: false
+            };
         }
 
         const saveBtn = document.getElementById("btn-save-member-role");
@@ -624,14 +750,17 @@ document.addEventListener("DOMContentLoaded", () => {
                 method: "PATCH",
                 headers: getHeaders({ "Content-Type": "application/json" }),
                 credentials: "include",
-                body: JSON.stringify({ role_id: roleId })
+                body: JSON.stringify(payload)
             });
 
             const data = await res.json();
             if (res.ok) {
                 showToast(data.message || "Role updated successfully", "success");
                 editModal.style.display = "none";
-                fetchOrganizationAndMembers();
+                await fetchOrganizationAndMembers();
+                if (payload.save_role) {
+                    await fetchRolesCatalog();
+                }
             } else {
                 showToast(data.detail || "Failed to update role", "error");
             }

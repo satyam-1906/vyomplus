@@ -335,8 +335,10 @@ class ResendInviteSchema(BaseModel):
     invitation_id: int
 
 class UpdateMemberRoleSchema(BaseModel):
-    role_id: int
-    custom_permissions: Optional[List[str]] = None
+    role_id: Optional[int] = None
+    role_name: Optional[str] = None           # Used when save_role=True or for custom label
+    custom_permissions: Optional[List[str]] = None  # Ad-hoc permission keys
+    save_role: Optional[bool] = False         # If True, persist as reusable role in DB
 
 class SuspendMemberSchema(BaseModel):
     reason: Optional[str] = None

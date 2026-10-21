@@ -13,6 +13,7 @@ import jwt
 from fastapi import Request, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from database import Users, BusinessProfile, OrganizationMembers, Roles, Permissions, RolePermissions, AuditLogs
+from typing import Optional
 
 SECRET = os.getenv("SECRET")
 
@@ -115,6 +116,40 @@ def get_active_organization(
     )
 
 
+def get_org_unique_id(request: Request, db: Session = Depends(get_db)) -> str:
+    """
+    Resolves the unique_id that scopes org data for the current request.
+    - Business owners  → their own unique_id  (unchanged behaviour)
+    - Invited members  → the org owner's unique_id (so they see org data)
+    This is used on all data endpoints as a drop-in replacement for
+    get_current_unique_id so members automatically see the right data.
+    """
+    try:
+        user = get_current_user(request, db)
+    except Exception:
+        return ""
+
+    # Owner path: user directly owns a business
+    owned_org = db.query(BusinessProfile).filter(BusinessProfile.user_id == user.id).first()
+    if owned_org:
+        return user.unique_id or ""
+
+    # Member path: resolve through active membership → org → owner unique_id
+    membership = db.query(OrganizationMembers).filter(
+        OrganizationMembers.user_id == user.id,
+        OrganizationMembers.status == "active"
+    ).first()
+    if membership:
+        org = db.query(BusinessProfile).filter(BusinessProfile.id == membership.organization_id).first()
+        if org:
+            owner = db.query(Users).filter(Users.id == org.user_id).first()
+            if owner and owner.unique_id:
+                return owner.unique_id
+
+    # Fallback: return the user's own unique_id (guest / unconfigured)
+    return user.unique_id or ""
+
+
 def require_permission(permission_key: str):
     """
     Dependency factory returning an active member validation function
@@ -178,7 +213,17 @@ def require_permission(permission_key: str):
         if member.status == "revoked":
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Your membership in this organization has been revoked")
 
-        # Resolve role
+        # ── Custom (ad-hoc) permissions path ──────────────────────────────
+        if member.custom_permissions is not None:
+            # Member has hand-picked permissions stored as a JSONB list
+            if permission_key in (member.custom_permissions or []):
+                return member
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Access denied: missing required permission '{permission_key}'"
+            )
+
+        # ── Role-based permissions path ────────────────────────────────────
         role = db.query(Roles).filter(Roles.id == member.role_id).first()
         if not role:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Assigned role not found")

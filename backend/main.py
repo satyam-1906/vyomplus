@@ -160,38 +160,59 @@ def chek():
     return {"status": "Running"}
 
 def get_current_unique_id(request: Request, response: Response = None, db: Session = Depends(get_db)) -> str:
-    """Dependency to retrieve or establish the current user's unique_id from query params, cookies, headers, or token."""
-    # 1. Check query parameter
-    query_uid = request.query_params.get("unique_id")
-    if query_uid:
-        return query_uid
+    """Dependency to retrieve or establish the current user's unique_id from sharing tokens, session, query params, cookies, or headers."""
+    secret = os.getenv("SECRET")
 
-    # 2. Check cookie
-    cookie_uid = request.cookies.get("unique_id")
-    if cookie_uid:
-        return cookie_uid
+    # 1. Check sharing token (header, cookie, or query param)
+    sharing_token = request.headers.get("X-Sharing-Token") or request.cookies.get("sharing_token") or request.query_params.get("sharing_token")
+    if sharing_token:
+        try:
+            payload = jwt.decode(sharing_token, secret or '', algorithms=["HS256"])
+            owner_uid = payload.get("owner_unique_id")
+            if owner_uid:
+                return owner_uid
+        except Exception:
+            pass
 
-    # 3. Check X-Unique-ID header
-    hdr_uid = request.headers.get("X-Unique-ID")
-    if hdr_uid:
-        return hdr_uid
-
-    # 4. Check JWT token
+    # 2. Check JWT session token
     token = request.cookies.get("session_token")
     if not token:
         auth_header = request.headers.get("Authorization")
         if auth_header and auth_header.startswith("Bearer "):
             token = auth_header.split(" ")[1]
+
     if token:
         try:
-            secret = os.getenv("SECRET")
             payload = jwt.decode(token, secret or '', algorithms=["HS256"])
-            pay_uid = payload.get("unique_id")
-            if pay_uid:
-                return pay_uid
+            if payload.get("owner_unique_id"):
+                return payload.get("owner_unique_id")
+
             username = payload.get("sub")
-            user = db.query(Users).filter(Users.username == username).first()
+            user_id = payload.get("user_id")
+            user = None
+            if user_id:
+                user = db.query(Users).filter(Users.id == user_id).first()
+            if not user and username:
+                user = db.query(Users).filter(Users.username == username).first()
+
             if user:
+                # If active member of an organization, return org owner's unique_id
+                membership = db.query(OrganizationMembers).filter(
+                    OrganizationMembers.user_id == user.id,
+                    OrganizationMembers.status == "active"
+                ).first()
+                if membership:
+                    org = db.query(BusinessProfile).filter(BusinessProfile.id == membership.organization_id).first()
+                    if org:
+                        owner = db.query(Users).filter(Users.id == org.user_id).first()
+                        if owner and owner.unique_id:
+                            return owner.unique_id
+
+                # If direct business owner
+                owned_org = db.query(BusinessProfile).filter(BusinessProfile.user_id == user.id).first()
+                if owned_org and user.unique_id:
+                    return user.unique_id
+
                 if not user.unique_id:
                     user.unique_id = str(uuid.uuid4())
                     db.commit()
@@ -201,7 +222,22 @@ def get_current_unique_id(request: Request, response: Response = None, db: Sessi
         except Exception:
             pass
 
-    # 5. Check if there's a primary registered user in DB as default fallback
+    # 3. Check query parameter
+    query_uid = request.query_params.get("unique_id")
+    if query_uid:
+        return query_uid
+
+    # 4. Check cookie
+    cookie_uid = request.cookies.get("unique_id")
+    if cookie_uid:
+        return cookie_uid
+
+    # 5. Check X-Unique-ID header
+    hdr_uid = request.headers.get("X-Unique-ID")
+    if hdr_uid:
+        return hdr_uid
+
+    # 6. Check if there's a primary registered user in DB as default fallback
     primary_user = db.query(Users).filter(Users.unique_id.isnot(None)).first()
     if primary_user and primary_user.unique_id:
         return primary_user.unique_id
@@ -388,9 +424,17 @@ def get_current_user_from_token(request: Request, response: Response = None, db:
     raise HTTPException(status_code=401, detail="Not authenticated")
 
 @app.get("/onboarding/status")
-def get_onboarding_status(user: Users = Depends(get_current_user_from_token)):
+def get_onboarding_status(user: Users = Depends(get_current_user_from_token), db: Session = Depends(get_db)):
+    is_complete = user.onboarding_complete
+    if not is_complete:
+        membership = db.query(OrganizationMembers).filter(
+            OrganizationMembers.user_id == user.id,
+            OrganizationMembers.status == "active"
+        ).first()
+        if membership:
+            is_complete = True
     return {
-        "onboarding_complete": user.onboarding_complete,
+        "onboarding_complete": is_complete,
         "full_name": user.full_name,
         "email": user.email,
         "mobile": user.mobile
@@ -2054,21 +2098,25 @@ def get_organization_members(
     members_query = (
         db.query(OrganizationMembers, Users, Roles)
         .join(Users, OrganizationMembers.user_id == Users.id)
-        .join(Roles, OrganizationMembers.role_id == Roles.id)
+        .outerjoin(Roles, OrganizationMembers.role_id == Roles.id)
         .filter(OrganizationMembers.organization_id == org.id)
         .all()
     )
 
     member_list = []
     for member, user, role in members_query:
+        role_name = role.name if role else (member.custom_role_name or "Custom Role")
         member_list.append({
             "id": member.id,
             "user_id": user.id,
             "name": user.full_name or user.username,
             "email": user.email,
-            "role_id": role.id,
-            "role_name": role.name,
-            "is_system_role": role.is_system,
+            "role_id": role.id if role else None,
+            "role_name": role_name,
+            "is_system_role": role.is_system if role else False,
+            "is_custom": member.role_id is None,
+            "custom_role_name": member.custom_role_name,
+            "custom_permissions": member.custom_permissions or [],
             "status": member.status,
             "joined_at": member.joined_at.isoformat() if member.joined_at else None
         })
@@ -2307,12 +2355,89 @@ def update_organization_member_role(
     if owner_role and member.role_id == owner_role.id and payload.role_id != owner_role.id:
         check_not_last_owner(db, org.id, member.user_id)
 
+    old_role_id = member.role_id
+
+    # Check if this is a custom role assignment
+    is_custom = (payload.role_id is None) or (payload.custom_permissions is not None and len(payload.custom_permissions) > 0 and payload.role_id is None)
+
+    if is_custom:
+        custom_name = (payload.role_name or "Custom Role").strip()
+        custom_perms = payload.custom_permissions or []
+
+        if payload.save_role:
+            # Check if role with this name already exists in this org
+            existing_role = db.query(Roles).filter(
+                Roles.organization_id == org.id,
+                func.lower(Roles.name) == custom_name.lower()
+            ).first()
+
+            if not existing_role:
+                new_role = Roles(
+                    name=custom_name,
+                    description=f"Custom role: {custom_name}",
+                    is_system=False,
+                    organization_id=org.id
+                )
+                db.add(new_role)
+                db.flush()
+            else:
+                new_role = existing_role
+
+            # Sync permissions to role_permissions table
+            for perm_key in custom_perms:
+                p = db.query(Permissions).filter(Permissions.permission_key == perm_key).first()
+                if p:
+                    already = db.query(RolePermissions).filter(
+                        RolePermissions.role_id == new_role.id,
+                        RolePermissions.permission_id == p.id
+                    ).first()
+                    if not already:
+                        db.add(RolePermissions(role_id=new_role.id, permission_id=p.id))
+            db.flush()
+
+            member.role_id = new_role.id
+            member.custom_role_name = None
+            member.custom_permissions = None
+            db.commit()
+
+            log_audit_event(
+                db=db,
+                org_id=org.id,
+                action="team.member_role_updated",
+                actor_user_id=current_user.id,
+                target_type="member",
+                target_id=str(member.id),
+                metadata={"old_role_id": old_role_id, "new_role_id": new_role.id, "saved_role": True, "role_name": custom_name}
+            )
+
+            return {"message": f"Custom role '{custom_name}' saved to database and assigned to member"}
+        else:
+            # Set ad-hoc custom access without adding role to roles table
+            member.role_id = None
+            member.custom_role_name = custom_name
+            member.custom_permissions = custom_perms
+            db.commit()
+
+            log_audit_event(
+                db=db,
+                org_id=org.id,
+                action="team.member_custom_access_updated",
+                actor_user_id=current_user.id,
+                target_type="member",
+                target_id=str(member.id),
+                metadata={"old_role_id": old_role_id, "custom_name": custom_name, "permissions_count": len(custom_perms)}
+            )
+
+            return {"message": f"Custom access ({custom_name}) set for member successfully"}
+
+    # Standard predefined role assignment
     new_role = db.query(Roles).filter(Roles.id == payload.role_id).first()
     if not new_role:
         raise HTTPException(status_code=404, detail="New role not found")
 
-    old_role_id = member.role_id
     member.role_id = new_role.id
+    member.custom_role_name = None
+    member.custom_permissions = None
     db.commit()
 
     log_audit_event(
@@ -2574,13 +2699,29 @@ def accept_organization_invitation(
     # Mark invitation accepted
     invite.accepted_at = now_utc
 
-    # Create session token
+    # Create session token and sharing token
     secret = os.getenv("SECRET")
+    org = db.query(BusinessProfile).filter(BusinessProfile.id == invite.organization_id).first()
+    owner = db.query(Users).filter(Users.id == org.user_id).first() if org else None
+    owner_uid = owner.unique_id if owner else None
+
+    sharing_payload = {
+        "sub": user.username,
+        "user_id": user.id,
+        "org_id": invite.organization_id,
+        "owner_unique_id": owner_uid,
+        "type": "org_sharing",
+        "exp": datetime.now(timezone.utc) + timedelta(days=30)
+    }
+    sharing_token = jwt.encode(sharing_payload, secret or "", algorithm="HS256")
+
     token_payload = {
         "sub": user.username,
         "user_id": user.id,
         "unique_id": user.unique_id,
         "org_id": invite.organization_id,
+        "owner_unique_id": owner_uid,
+        "sharing_token": sharing_token,
         "exp": datetime.now(timezone.utc) + timedelta(days=7)
     }
     jwt_token = jwt.encode(token_payload, secret or "", algorithm="HS256")
@@ -2590,6 +2731,14 @@ def accept_organization_invitation(
         value=jwt_token,
         httponly=True,
         max_age=604800,
+        samesite="lax",
+        secure=False
+    )
+    response.set_cookie(
+        key="sharing_token",
+        value=sharing_token,
+        httponly=False,
+        max_age=2592000,
         samesite="lax",
         secure=False
     )
@@ -2623,6 +2772,7 @@ def accept_organization_invitation(
     return {
         "message": "Invitation accepted successfully! Welcome to the team.",
         "session_token": jwt_token,
+        "sharing_token": sharing_token,
         "org_id": invite.organization_id,
         "redirect_url": "/frontend/console/overview/overview.html"
     }
@@ -2657,6 +2807,17 @@ def get_current_user_effective_permissions(
             "is_owner": False,
             "role_name": "None",
             "permissions": []
+        }
+
+    # Custom permissions check
+    if membership.custom_permissions is not None:
+        return {
+            "organization_id": org.id,
+            "organization_name": org.legal_name or org.trade_name or "My Business",
+            "is_owner": False,
+            "role_name": membership.custom_role_name or "Custom Role",
+            "is_custom": True,
+            "permissions": membership.custom_permissions or []
         }
 
     role = db.query(Roles).filter(Roles.id == membership.role_id).first()

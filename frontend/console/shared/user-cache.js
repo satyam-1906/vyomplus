@@ -54,10 +54,13 @@ window.VyomUser = (function () {
         localStorage.removeItem(CACHE_KEY);
         localStorage.removeItem('unique_id');
         localStorage.removeItem('session_token');
+        localStorage.removeItem('sharing_token');
+        localStorage.removeItem('active_org_id');
         localStorage.removeItem('email');
         localStorage.removeItem('onboarding_complete');
         localStorage.removeItem('sidebar_collapsed');
         document.cookie = 'session_token=; path=/; max-age=0; SameSite=Lax';
+        document.cookie = 'sharing_token=; path=/; max-age=0; SameSite=Lax';
         document.cookie = 'unique_id=; path=/; max-age=0; SameSite=Lax';
     }
 
@@ -110,6 +113,7 @@ window.VyomUser = (function () {
     function getRole() {
         var profile = get();
         if (!profile) return '';
+        if (profile.role_name) return profile.role_name;
         var biz = profile.business || {};
         return biz.display_name || biz.trade_name || biz.legal_name || profile.email || '';
     }
@@ -141,6 +145,13 @@ window.VyomUser = (function () {
         return match ? match[1] : '';
     }
 
+    function getSharingToken() {
+        var loc = localStorage.getItem('sharing_token');
+        if (loc) return loc;
+        var match = document.cookie.match(/sharing_token=([^;]+)/);
+        return match ? match[1] : '';
+    }
+
     function getCookieToken() {
         return getToken();
     }
@@ -151,6 +162,10 @@ window.VyomUser = (function () {
         if (uid) headers['X-Unique-ID'] = uid;
         var token = getToken();
         if (token) headers['Authorization'] = 'Bearer ' + token;
+        var sharingToken = getSharingToken();
+        if (sharingToken) headers['X-Sharing-Token'] = sharingToken;
+        var activeOrgId = localStorage.getItem('active_org_id');
+        if (activeOrgId) headers['X-Organization-ID'] = activeOrgId;
         return headers;
     }
 
@@ -165,6 +180,22 @@ window.VyomUser = (function () {
             if (!res.ok) return null;
             var data = await res.json();
             var merged = Object.assign({}, data.user, { business: data.business });
+
+            // Also fetch permissions & role_name for org context
+            try {
+                var permRes = await fetch(window.API_BASE + '/api/v1/me/permissions', {
+                    method: 'GET',
+                    credentials: 'include',
+                    headers: headers
+                });
+                if (permRes.ok) {
+                    var permData = await permRes.json();
+                    if (permData.role_name) merged.role_name = permData.role_name;
+                    if (permData.permissions) merged.permissions = permData.permissions;
+                    if (permData.organization_id) merged.organization_id = permData.organization_id;
+                }
+            } catch (pe) {}
+
             set(merged);
             return merged;
         } catch (e) {
@@ -172,5 +203,5 @@ window.VyomUser = (function () {
         }
     }
 
-    return { get, set, clear, logout, getInitials, getDisplayName, getRole, populateSidebar, refreshFromAPI, getUniqueId, getToken, getCookieToken, getAuthHeaders };
+    return { get, set, clear, logout, getInitials, getDisplayName, getRole, populateSidebar, refreshFromAPI, getUniqueId, getToken, getSharingToken, getCookieToken, getAuthHeaders };
 })();

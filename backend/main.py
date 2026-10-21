@@ -2125,7 +2125,7 @@ def get_organization_members(
     now = datetime.utcnow()
     pending_invites = (
         db.query(Invitations, Roles)
-        .join(Roles, Invitations.role_id == Roles.id)
+        .outerjoin(Roles, Invitations.role_id == Roles.id)
         .filter(
             Invitations.organization_id == org.id,
             Invitations.accepted_at.is_(None),
@@ -2137,12 +2137,16 @@ def get_organization_members(
 
     invitation_list = []
     for invite, role in pending_invites:
+        role_name = role.name if role else (invite.custom_role_name or "Custom Role")
         invitation_list.append({
             "id": invite.id,
             "email": invite.normalized_email,
             "invitee_name": invite.invitee_name,
-            "role_id": role.id,
-            "role_name": role.name,
+            "role_id": role.id if role else None,
+            "role_name": role_name,
+            "is_custom": invite.role_id is None,
+            "custom_role_name": invite.custom_role_name,
+            "custom_permissions": invite.custom_permissions or [],
             "status": "pending",
             "expires_at": invite.expires_at.isoformat(),
             "created_at": invite.created_at.isoformat() if invite.created_at else None
@@ -2167,10 +2171,58 @@ def create_organization_invitation(
     """Invites a new member by email with a predefined or custom role."""
     normalized_email = payload.email.strip().lower()
 
-    # Verify role exists
-    role = db.query(Roles).filter(Roles.id == payload.role_id).first()
-    if not role:
-        raise HTTPException(status_code=404, detail="Selected role not found")
+    # Determine role assignment (preset or custom)
+    is_custom = (payload.role_id is None) or (payload.custom_permissions is not None and len(payload.custom_permissions) > 0 and payload.role_id is None)
+
+    assigned_role_id = None
+    custom_role_name = None
+    custom_perms = None
+    role_name_for_email = "Member"
+
+    if is_custom:
+        custom_name = (payload.role_name or "Custom Role").strip()
+        custom_perms = payload.custom_permissions or []
+        role_name_for_email = custom_name
+
+        if payload.save_role:
+            # Persist custom role to DB
+            existing_role = db.query(Roles).filter(
+                Roles.organization_id == org.id,
+                func.lower(Roles.name) == custom_name.lower()
+            ).first()
+            if not existing_role:
+                new_role = Roles(
+                    name=custom_name,
+                    description=f"Custom role: {custom_name}",
+                    is_system=False,
+                    organization_id=org.id
+                )
+                db.add(new_role)
+                db.flush()
+            else:
+                new_role = existing_role
+
+            for perm_key in custom_perms:
+                p = db.query(Permissions).filter(Permissions.permission_key == perm_key).first()
+                if p:
+                    already = db.query(RolePermissions).filter(
+                        RolePermissions.role_id == new_role.id,
+                        RolePermissions.permission_id == p.id
+                    ).first()
+                    if not already:
+                        db.add(RolePermissions(role_id=new_role.id, permission_id=p.id))
+            db.flush()
+            assigned_role_id = new_role.id
+        else:
+            # Ad-hoc custom access on the invite itself without adding to roles table
+            assigned_role_id = None
+            custom_role_name = custom_name
+    else:
+        role = db.query(Roles).filter(Roles.id == payload.role_id).first()
+        if not role:
+            raise HTTPException(status_code=404, detail="Selected role not found")
+        assigned_role_id = role.id
+        role_name_for_email = role.name
 
     # Check if target is already an active member of this org
     existing_user = db.query(Users).filter(func.lower(Users.email) == normalized_email).first()
@@ -2202,7 +2254,9 @@ def create_organization_invitation(
         organization_id=org.id,
         invitee_name=payload.name,
         normalized_email=normalized_email,
-        role_id=role.id,
+        role_id=assigned_role_id,
+        custom_role_name=custom_role_name,
+        custom_permissions=custom_perms,
         token_hash=token_hash,
         expires_at=expires_at,
         invited_by=current_user.id
@@ -2220,7 +2274,7 @@ def create_organization_invitation(
         email=normalized_email,
         invitee_name=payload.name,
         business_name=org_name,
-        role_name=role.name,
+        role_name=role_name_for_email,
         invite_url=invite_url
     )
 
@@ -2610,19 +2664,23 @@ def verify_invitation_token(payload: VerifyTokenSchema, db: Session = Depends(ge
         raise HTTPException(status_code=400, detail="This invitation has expired")
 
     org = db.query(BusinessProfile).filter(BusinessProfile.id == invite.organization_id).first()
-    role = db.query(Roles).filter(Roles.id == invite.role_id).first()
+    role = db.query(Roles).filter(Roles.id == invite.role_id).first() if invite.role_id else None
     existing_user = db.query(Users).filter(func.lower(Users.email) == invite.normalized_email).first()
 
     org_name = "VyomPlus Organization"
     if org:
         org_name = org.legal_name or org.trade_name or org.display_name or "VyomPlus Organization"
 
+    role_name = role.name if role else (invite.custom_role_name or "Custom Role")
+
     return {
         "valid": True,
         "email": invite.normalized_email,
         "invitee_name": invite.invitee_name,
         "organization_name": org_name,
-        "role_name": role.name if role else "Member",
+        "role_name": role_name,
+        "is_custom": invite.role_id is None,
+        "custom_permissions": invite.custom_permissions or [],
         "user_exists": existing_user is not None
     }
 
@@ -2686,6 +2744,8 @@ def accept_organization_invitation(
             organization_id=invite.organization_id,
             user_id=user.id,
             role_id=invite.role_id,
+            custom_role_name=invite.custom_role_name,
+            custom_permissions=invite.custom_permissions,
             status="active",
             invited_by=invite.invited_by,
             joined_at=now_utc
@@ -2694,6 +2754,8 @@ def accept_organization_invitation(
         db.flush()
     else:
         membership.role_id = invite.role_id
+        membership.custom_role_name = invite.custom_role_name
+        membership.custom_permissions = invite.custom_permissions
         membership.status = "active"
 
     # Mark invitation accepted

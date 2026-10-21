@@ -425,15 +425,34 @@ html.light-mode .btn-revoke:hover {
     border-radius: 16px;
     width: 100%;
     max-width: 520px;
+    max-height: calc(100vh - 40px);
+    display: flex;
+    flex-direction: column;
     box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
+    overflow: hidden;
+    position: relative;
+}
+
+.modal-card.modal-card-wide {
+    max-width: 620px;
+    max-height: min(92vh, 850px);
+}
+
+.modal-card form {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    flex: 1;
+    overflow: hidden;
 }
 
 .modal-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 20px 24px;
+    padding: 18px 24px;
     border-bottom: 1px solid var(--color-border);
+    flex-shrink: 0;
 }
 
 .modal-close {
@@ -449,7 +468,25 @@ html.light-mode .btn-revoke:hover {
 }
 
 .modal-body {
-    padding: 24px;
+    padding: 20px 24px;
+    overflow-y: auto;
+    min-height: 0;
+    flex: 1;
+}
+
+.modal-body::-webkit-scrollbar {
+    width: 6px;
+}
+.modal-body::-webkit-scrollbar-track {
+    background: rgba(0, 0, 0, 0.1);
+    border-radius: 4px;
+}
+.modal-body::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 4px;
+}
+.modal-body::-webkit-scrollbar-thumb:hover {
+    background: var(--color-accent);
 }
 
 .modal-footer {
@@ -457,8 +494,11 @@ html.light-mode .btn-revoke:hover {
     align-items: center;
     justify-content: flex-end;
     gap: 12px;
-    padding: 16px 24px;
+    padding: 14px 24px;
     border-top: 1px solid var(--color-border);
+    background: var(--color-bg-surface);
+    flex-shrink: 0;
+    z-index: 2;
 }
 
 .form-group {
@@ -535,18 +575,7 @@ html.light-mode .btn-revoke:hover {
     font-size: 13px;
 }
 
-/* Modal Card Wide */
-.modal-card.modal-card-wide {
-    max-width: 600px;
-    max-height: 90vh;
-    display: flex;
-    flex-direction: column;
-}
 
-.modal-card.modal-card-wide .modal-body {
-    overflow-y: auto;
-    padding-right: 6px;
-}
 
 /* Custom Role Badge */
 .badge-custom {
@@ -663,7 +692,7 @@ html.light-mode .badge-custom {
 }
 
 .custom-role-permissions-list {
-    max-height: 280px;
+    max-height: 220px;
     overflow-y: auto;
     border: 1px solid var(--color-border);
     border-radius: 10px;
@@ -672,6 +701,21 @@ html.light-mode .badge-custom {
     display: flex;
     flex-direction: column;
     gap: 12px;
+}
+
+.custom-role-permissions-list::-webkit-scrollbar {
+    width: 6px;
+}
+.custom-role-permissions-list::-webkit-scrollbar-track {
+    background: rgba(0, 0, 0, 0.1);
+    border-radius: 4px;
+}
+.custom-role-permissions-list::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 4px;
+}
+.custom-role-permissions-list::-webkit-scrollbar-thumb:hover {
+    background: var(--color-accent);
 }
 
 .custom-perm-module-group {

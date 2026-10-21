@@ -138,7 +138,7 @@
 
 <!-- Invite Member Modal -->
 <div class="modal-overlay" id="invite-modal" style="display:none;">
-    <div class="modal-card">
+    <div class="modal-card modal-card-wide">
         <div class="modal-header">
             <h3><i class="ti ti-user-plus"></i> Invite Team Member</h3>
             <button class="modal-close" id="btn-close-invite-modal">&times;</button>
@@ -154,7 +154,7 @@
                     <input type="email" id="invite-email" class="form-control" placeholder="colleague@example.com" required>
                 </div>
                 <div class="form-group">
-                    <label>Assign Role Preset</label>
+                    <label>Assign Role Preset or Custom</label>
                     <select id="invite-role-select" class="form-control" required>
                         <option value="">Loading roles...</option>
                     </select>
@@ -163,6 +163,44 @@
                     <div class="role-desc" id="role-desc-text"></div>
                     <div class="role-perms-title">Granted Permissions:</div>
                     <div class="role-tags-wrap" id="role-tags-wrap"></div>
+                </div>
+
+                <!-- Custom Role Builder Section for Invite Modal -->
+                <div class="custom-role-builder" id="invite-custom-role-builder" style="display:none;">
+                    <div class="form-group">
+                        <label>Custom Role Name <span style="color:var(--color-accent);">*</span></label>
+                        <input type="text" id="invite-custom-role-name" class="form-control" placeholder="e.g. Inventory Manager, Auditor, Junior Accountant">
+                    </div>
+
+                    <div class="custom-save-role-option">
+                        <label class="custom-checkbox-label">
+                            <input type="checkbox" id="invite-custom-save-role-checkbox">
+                            <span class="custom-checkbox-text">
+                                <strong>Save this role to organisation roles</strong>
+                                <span class="custom-checkbox-sub">Persists role to database with selected permissions so it can be reused later</span>
+                            </span>
+                        </label>
+                    </div>
+
+                    <div class="custom-perms-header">
+                        <div>
+                            <label style="margin-bottom:2px; display:block; font-weight:600;">Custom Access Levels</label>
+                            <span style="font-size:12px; color:var(--color-text-muted);">Select granular access checkboxes for this user</span>
+                        </div>
+                        <div class="custom-perms-quick-actions">
+                            <button type="button" class="btn btn-xs btn-ghost" id="btn-invite-select-all-perms">Select All</button>
+                            <button type="button" class="btn btn-xs btn-ghost" id="btn-invite-clear-all-perms">Clear All</button>
+                        </div>
+                    </div>
+
+                    <div class="custom-perms-search-bar">
+                        <i class="ti ti-search"></i>
+                        <input type="text" id="invite-custom-perms-search" placeholder="Filter permissions (e.g. voucher, stock, statement)...">
+                    </div>
+
+                    <div class="custom-role-permissions-list" id="invite-custom-role-permissions-list">
+                        <!-- Grouped module permission checkboxes injected dynamically -->
+                    </div>
                 </div>
             </div>
             <div class="modal-footer">

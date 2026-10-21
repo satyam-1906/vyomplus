@@ -172,35 +172,52 @@ document.addEventListener("DOMContentLoaded", () => {
             editSelect.appendChild(opt2);
         });
 
-        // Add custom role option
-        const customOpt = document.createElement("option");
-        customOpt.value = "custom";
-        customOpt.textContent = "+ Custom Role (Custom Access)...";
-        editSelect.appendChild(customOpt);
+        // Add custom role option to invite and edit selects
+        const customOpt1 = document.createElement("option");
+        customOpt1.value = "custom";
+        customOpt1.textContent = "+ Custom Role (Custom Access)...";
+        inviteSelect.appendChild(customOpt1);
+
+        const customOpt2 = document.createElement("option");
+        customOpt2.value = "custom";
+        customOpt2.textContent = "+ Custom Role (Custom Access)...";
+        editSelect.appendChild(customOpt2);
 
         inviteSelect.addEventListener("change", (e) => {
-            const selectedRoleId = parseInt(e.target.value);
-            const role = catalogRoles.find(r => r.id === selectedRoleId);
+            const val = e.target.value;
             const previewBox = document.getElementById("role-preview-box");
-            if (role) {
-                previewBox.style.display = "block";
-                document.getElementById("role-desc-text").textContent = role.description || "";
-                const tagsWrap = document.getElementById("role-tags-wrap");
-                tagsWrap.innerHTML = "";
-                (role.permissions || []).slice(0, 15).forEach(p => {
-                    const span = document.createElement("span");
-                    span.className = "perm-tag";
-                    span.textContent = p;
-                    tagsWrap.appendChild(span);
-                });
-                if ((role.permissions || []).length > 15) {
-                    const more = document.createElement("span");
-                    more.className = "perm-tag";
-                    more.textContent = `+${role.permissions.length - 15} more`;
-                    tagsWrap.appendChild(more);
+            const customBuilder = document.getElementById("invite-custom-role-builder");
+
+            if (val === "custom") {
+                if (previewBox) previewBox.style.display = "none";
+                if (customBuilder) {
+                    customBuilder.style.display = "block";
+                    renderCustomPermissionsList([], "invite-custom-role-permissions-list");
                 }
             } else {
-                previewBox.style.display = "none";
+                if (customBuilder) customBuilder.style.display = "none";
+                const selectedRoleId = val ? parseInt(val) : null;
+                const role = catalogRoles.find(r => r.id === selectedRoleId);
+                if (role) {
+                    previewBox.style.display = "block";
+                    document.getElementById("role-desc-text").textContent = role.description || "";
+                    const tagsWrap = document.getElementById("role-tags-wrap");
+                    tagsWrap.innerHTML = "";
+                    (role.permissions || []).slice(0, 15).forEach(p => {
+                        const span = document.createElement("span");
+                        span.className = "perm-tag";
+                        span.textContent = p;
+                        tagsWrap.appendChild(span);
+                    });
+                    if ((role.permissions || []).length > 15) {
+                        const more = document.createElement("span");
+                        more.className = "perm-tag";
+                        more.textContent = `+${role.permissions.length - 15} more`;
+                        tagsWrap.appendChild(more);
+                    }
+                } else {
+                    previewBox.style.display = "none";
+                }
             }
         });
 
@@ -213,7 +230,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 if (previewBox) previewBox.style.display = "none";
                 if (customBuilder) {
                     customBuilder.style.display = "block";
-                    renderCustomPermissionsList([]);
+                    renderCustomPermissionsList([], "custom-role-permissions-list");
                 }
             } else {
                 if (customBuilder) customBuilder.style.display = "none";
@@ -225,8 +242,8 @@ document.addEventListener("DOMContentLoaded", () => {
         setupCustomPermissionsControls();
     }
 
-    function renderCustomPermissionsList(selectedPermKeys = []) {
-        const listContainer = document.getElementById("custom-role-permissions-list");
+    function renderCustomPermissionsList(selectedPermKeys = [], containerId = "custom-role-permissions-list") {
+        const listContainer = document.getElementById(containerId);
         if (!listContainer) return;
 
         if (!catalogPerms || catalogPerms.length === 0) {
@@ -297,43 +314,55 @@ document.addEventListener("DOMContentLoaded", () => {
         if (customControlsInitialized) return;
         customControlsInitialized = true;
 
-        const searchInput = document.getElementById("custom-perms-search");
-        if (searchInput) {
-            searchInput.addEventListener("input", (e) => {
-                const q = e.target.value.toLowerCase().trim();
-                document.querySelectorAll(".custom-perm-item").forEach(item => {
-                    const key = (item.getAttribute("data-key") || "").toLowerCase();
-                    const desc = (item.getAttribute("data-desc") || "").toLowerCase();
-                    const match = !q || key.includes(q) || desc.includes(q);
-                    item.style.display = match ? "flex" : "none";
+        function bindControls(searchId, selectAllId, clearAllId, containerId) {
+            const searchInput = document.getElementById(searchId);
+            if (searchInput) {
+                searchInput.addEventListener("input", (e) => {
+                    const q = e.target.value.toLowerCase().trim();
+                    const container = document.getElementById(containerId);
+                    if (!container) return;
+                    container.querySelectorAll(".custom-perm-item").forEach(item => {
+                        const key = (item.getAttribute("data-key") || "").toLowerCase();
+                        const desc = (item.getAttribute("data-desc") || "").toLowerCase();
+                        const match = !q || key.includes(q) || desc.includes(q);
+                        item.style.display = match ? "flex" : "none";
+                    });
+                    container.querySelectorAll(".custom-perm-module-group").forEach(group => {
+                        const visibleItems = group.querySelectorAll('.custom-perm-item:not([style*="display: none"])');
+                        group.style.display = visibleItems.length > 0 ? "block" : "none";
+                    });
                 });
-                // Hide empty groups
-                document.querySelectorAll(".custom-perm-module-group").forEach(group => {
-                    const visibleItems = group.querySelectorAll('.custom-perm-item:not([style*="display: none"])');
-                    group.style.display = visibleItems.length > 0 ? "block" : "none";
+            }
+
+            const selectAllBtn = document.getElementById(selectAllId);
+            if (selectAllBtn) {
+                selectAllBtn.addEventListener("click", () => {
+                    const container = document.getElementById(containerId);
+                    if (!container) return;
+                    container.querySelectorAll('.custom-perm-item:not([style*="display: none"]) input[type="checkbox"]').forEach(cb => {
+                        cb.checked = true;
+                        cb.closest(".custom-perm-item").classList.add("selected");
+                    });
                 });
-            });
+            }
+
+            const clearAllBtn = document.getElementById(clearAllId);
+            if (clearAllBtn) {
+                clearAllBtn.addEventListener("click", () => {
+                    const container = document.getElementById(containerId);
+                    if (!container) return;
+                    container.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+                        cb.checked = false;
+                        cb.closest(".custom-perm-item").classList.remove("selected");
+                    });
+                });
+            }
         }
 
-        const selectAllBtn = document.getElementById("btn-select-all-perms");
-        if (selectAllBtn) {
-            selectAllBtn.addEventListener("click", () => {
-                document.querySelectorAll('#custom-role-permissions-list .custom-perm-item:not([style*="display: none"]) input[type="checkbox"]').forEach(cb => {
-                    cb.checked = true;
-                    cb.closest(".custom-perm-item").classList.add("selected");
-                });
-            });
-        }
-
-        const clearAllBtn = document.getElementById("btn-clear-all-perms");
-        if (clearAllBtn) {
-            clearAllBtn.addEventListener("click", () => {
-                document.querySelectorAll('#custom-role-permissions-list input[type="checkbox"]').forEach(cb => {
-                    cb.checked = false;
-                    cb.closest(".custom-perm-item").classList.remove("selected");
-                });
-            });
-        }
+        // Bind controls for edit modal
+        bindControls("custom-perms-search", "btn-select-all-perms", "btn-clear-all-perms", "custom-role-permissions-list");
+        // Bind controls for invite modal
+        bindControls("invite-custom-perms-search", "btn-invite-select-all-perms", "btn-invite-clear-all-perms", "invite-custom-role-permissions-list");
     }
 
     function updateEditRolePreview(roleId) {
@@ -666,11 +695,41 @@ document.addEventListener("DOMContentLoaded", () => {
         e.preventDefault();
         const name = document.getElementById("invite-name").value.trim();
         const email = document.getElementById("invite-email").value.trim();
-        const roleId = parseInt(document.getElementById("invite-role-select").value);
+        const roleVal = document.getElementById("invite-role-select").value;
 
-        if (!roleId) {
-            showToast("Please choose a role for the invitee", "warning");
+        if (!roleVal) {
+            showToast("Please choose a role or select Custom Role for the invitee", "warning");
             return;
+        }
+
+        const isCustom = roleVal === "custom";
+        let payload = {};
+
+        if (isCustom) {
+            const customName = document.getElementById("invite-custom-role-name").value.trim();
+            const checkedPerms = Array.from(document.querySelectorAll('#invite-custom-role-permissions-list input[type="checkbox"]:checked')).map(cb => cb.value);
+
+            if (checkedPerms.length === 0) {
+                showToast("Please select at least one permission for the custom role", "warning");
+                return;
+            }
+
+            const saveRole = document.getElementById("invite-custom-save-role-checkbox").checked;
+            payload = {
+                name,
+                email,
+                role_id: null,
+                role_name: customName || "Custom Role",
+                custom_permissions: checkedPerms,
+                save_role: saveRole
+            };
+        } else {
+            payload = {
+                name,
+                email,
+                role_id: parseInt(roleVal),
+                save_role: false
+            };
         }
 
         const submitBtn = document.getElementById("btn-submit-invite");
@@ -682,7 +741,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 method: "POST",
                 headers: getHeaders({ "Content-Type": "application/json" }),
                 credentials: "include",
-                body: JSON.stringify({ name, email, role_id: roleId })
+                body: JSON.stringify(payload)
             });
 
             const data = await res.json();
@@ -691,7 +750,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 inviteModal.style.display = "none";
                 document.getElementById("invite-form").reset();
                 document.getElementById("role-preview-box").style.display = "none";
-                fetchOrganizationAndMembers();
+                const inviteBuilder = document.getElementById("invite-custom-role-builder");
+                if (inviteBuilder) inviteBuilder.style.display = "none";
+                await fetchOrganizationAndMembers();
+                if (payload.save_role) {
+                    await fetchRolesCatalog();
+                }
             } else {
                 showToast(data.detail || "Failed to send invitation", "error");
             }

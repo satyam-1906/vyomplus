@@ -328,8 +328,10 @@ class UpdateCommunicationPrefsSchema(BaseModel):
 class InviteMemberSchema(BaseModel):
     name: str
     email: str
-    role_id: int
+    role_id: Optional[int] = None
+    role_name: Optional[str] = None
     custom_permissions: Optional[List[str]] = None
+    save_role: Optional[bool] = False
 
 class ResendInviteSchema(BaseModel):
     invitation_id: int

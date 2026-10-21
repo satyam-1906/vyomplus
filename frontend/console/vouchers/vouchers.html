@@ -270,6 +270,78 @@
             box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
         }
 
+        /* Export Modal Styles */
+        .export-format-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-top: 4px;
+        }
+        .export-format-card {
+            border: 1.5px solid var(--color-border);
+            background: rgba(15, 23, 42, 0.45);
+            border-radius: 12px;
+            padding: 12px 14px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+            user-select: none;
+            position: relative;
+        }
+        .export-format-card:hover {
+            border-color: rgba(37, 99, 235, 0.6);
+            background: rgba(37, 99, 235, 0.08);
+            transform: translateY(-1px);
+        }
+        .export-format-card.active {
+            border-color: #2563EB;
+            background: rgba(37, 99, 235, 0.15);
+            box-shadow: 0 0 0 1px #2563EB, 0 4px 16px rgba(37, 99, 235, 0.2);
+        }
+        .export-format-icon {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.05);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            color: var(--color-text-secondary);
+            transition: all 0.2s ease;
+            flex-shrink: 0;
+        }
+        .export-format-card.active .export-format-icon {
+            background: #2563EB;
+            color: #ffffff;
+            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.4);
+        }
+        .export-format-info {
+            flex: 1;
+            min-width: 0;
+        }
+        .export-format-title {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--color-text-primary);
+        }
+        .export-format-desc {
+            font-size: 11px;
+            color: var(--color-text-muted);
+            margin-top: 2px;
+        }
+        .export-format-radio {
+            font-size: 18px;
+            color: var(--color-text-muted);
+            display: flex;
+            align-items: center;
+        }
+        .export-format-card.active .export-format-radio {
+            color: #2563EB;
+        }
+
         .action-dropdown {
             position: absolute;
             right: 20px;
@@ -431,6 +503,9 @@
                 <div class="topbar-breadcrumb"><span>Console</span><i class="ti ti-chevron-right" style="font-size:11px;"></i><span>Vouchers</span></div>
             </div>
             <div class="topbar-right">
+                <button class="topbar-btn topbar-btn-outline" id="export-vouchers-btn">
+                    <i class="ti ti-download"></i> Export
+                </button>
                 <button class="topbar-btn topbar-btn-primary" id="new-voucher-btn">
                     <i class="ti ti-plus"></i> New Voucher
                 </button>
@@ -617,16 +692,144 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn-modal-cancel" id="btn-modal-cancel">Cancel</button>
+                 <button type="button" class="btn-modal-cancel" id="btn-modal-cancel">Cancel</button>
                 <button type="submit" class="btn-modal-submit">Create Voucher</button>
             </div>
         </form>
     </div>
 </div>
 
+<!-- EXPORT VOUCHERS MODAL OVERLAY -->
+<div class="modal-overlay" id="export-vouchers-modal">
+    <div class="modal-card" style="width: 540px;">
+        <div class="modal-header">
+            <h3><i class="ti ti-download" style="color: #2563EB;"></i> Export Vouchers</h3>
+            <button class="modal-close-btn" id="export-modal-close-btn" aria-label="Close">&times;</button>
+        </div>
+        <div class="modal-body">
+            <!-- Format Choice Section -->
+            <div class="form-group">
+                <label>Select Export Format</label>
+                <div class="export-format-grid">
+                    <div class="export-format-card active" data-format="csv" id="format-card-csv">
+                        <div class="export-format-icon">
+                            <i class="ti ti-file-spreadsheet"></i>
+                        </div>
+                        <div class="export-format-info">
+                            <div class="export-format-title">CSV Spreadsheet</div>
+                            <div class="export-format-desc">Excel & Sheets compatible (.csv)</div>
+                        </div>
+                        <div class="export-format-radio">
+                            <i class="ti ti-circle-check-filled"></i>
+                        </div>
+                    </div>
+                    <div class="export-format-card" data-format="pdf" id="format-card-pdf">
+                        <div class="export-format-icon">
+                            <i class="ti ti-file-text"></i>
+                        </div>
+                        <div class="export-format-info">
+                            <div class="export-format-title">PDF Document</div>
+                            <div class="export-format-desc">Printable ledger with totals (.pdf)</div>
+                        </div>
+                        <div class="export-format-radio">
+                            <i class="ti ti-circle"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Filter Section -->
+            <div style="margin-top: 6px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, 0.08);">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                    <span style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--color-text-secondary); display: flex; align-items: center; gap: 6px;">
+                        <i class="ti ti-filter"></i> Filter Data Before Export
+                    </span>
+                    <button type="button" id="export-reset-filters-btn" style="background: none; border: none; color: #2563EB; font-size: 11.5px; cursor: pointer; font-weight: 600; padding: 2px 6px;">
+                        Reset Filters
+                    </button>
+                </div>
+
+                <!-- Date Range -->
+                <div class="form-row-2">
+                    <div class="form-group">
+                        <label for="export-filter-date-from">From Date</label>
+                        <input type="date" id="export-filter-date-from">
+                    </div>
+                    <div class="form-group">
+                        <label for="export-filter-date-to">To Date</label>
+                        <input type="date" id="export-filter-date-to">
+                    </div>
+                </div>
+
+                <!-- Party Name -->
+                <div class="form-group" style="margin-top: 10px;">
+                    <label for="export-filter-party">Party / Customer / Vendor Name</label>
+                    <input type="text" id="export-filter-party" placeholder="Filter by party name or voucher no...">
+                </div>
+
+                <!-- Price Range -->
+                <div class="form-row-2" style="margin-top: 10px;">
+                    <div class="form-group">
+                        <label for="export-filter-amount-min">Min Amount (₹)</label>
+                        <input type="number" id="export-filter-amount-min" placeholder="0" min="0" step="any">
+                    </div>
+                    <div class="form-group">
+                        <label for="export-filter-amount-max">Max Amount (₹)</label>
+                        <input type="number" id="export-filter-amount-max" placeholder="No limit" min="0" step="any">
+                    </div>
+                </div>
+
+                <!-- Voucher Type & Status -->
+                <div class="form-row-2" style="margin-top: 10px;">
+                    <div class="form-group">
+                        <label for="export-filter-type">Voucher Type</label>
+                        <select id="export-filter-type">
+                            <option value="All">All Types</option>
+                            <option value="Sales">Sales</option>
+                            <option value="Purchase">Purchase</option>
+                            <option value="Journal">Journal</option>
+                            <option value="Payment">Payment</option>
+                            <option value="Receipt">Receipt</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="export-filter-status">Status</label>
+                        <select id="export-filter-status">
+                            <option value="All">All Statuses</option>
+                            <option value="verified">Verified</option>
+                            <option value="pending">Pending</option>
+                            <option value="cleared">Cleared</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Live Matches Preview Summary -->
+            <div id="export-preview-box" style="margin-top: 12px; background: rgba(37, 99, 235, 0.08); border: 1px solid rgba(37, 99, 235, 0.2); border-radius: 10px; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between;">
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <i class="ti ti-info-circle" style="color: #2563EB; font-size: 20px;"></i>
+                    <div>
+                        <div id="export-preview-count" style="font-size: 13px; font-weight: 700; color: var(--color-text-primary);">0 vouchers selected</div>
+                        <div id="export-preview-amount" style="font-size: 11.5px; color: var(--color-text-secondary); margin-top: 2px;">Total Value: ₹0.00</div>
+                    </div>
+                </div>
+                <span id="export-format-badge" style="background: rgba(37, 99, 235, 0.2); color: #2563EB; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; text-transform: uppercase;">CSV</span>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn-modal-cancel" id="export-modal-cancel-btn">Cancel</button>
+            <button type="button" class="btn-modal-submit" id="export-modal-confirm-btn" style="display: inline-flex; align-items: center; gap: 6px;">
+                <i class="ti ti-download"></i> Download Export
+            </button>
+        </div>
+    </div>
+</div>
+
 <script src="../shared/theme.js"></script>
 <script src="../shared/user-cache.js"></script><script src="../shared/sidebar.js"></script>
 <script src="../shared/notifications.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script src="vouchers.js"></script>
 </body>
 </html>

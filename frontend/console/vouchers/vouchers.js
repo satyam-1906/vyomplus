@@ -1032,3 +1032,578 @@ window.triggerRemoveVoucher = async function(id) {
 document.addEventListener('click', function() {
     document.querySelectorAll('.action-dropdown').forEach(d => d.classList.remove('show'));
 });
+
+/* ================================================================== */
+/*  Voucher Export Feature (CSV & PDF with multi-field filtering)     */
+/* ================================================================== */
+
+let selectedExportFormat = 'csv';
+
+const exportModal = document.getElementById('export-vouchers-modal');
+const exportBtn = document.getElementById('export-vouchers-btn');
+const exportCloseBtn = document.getElementById('export-modal-close-btn');
+const exportCancelBtn = document.getElementById('export-modal-cancel-btn');
+const exportConfirmBtn = document.getElementById('export-modal-confirm-btn');
+const exportResetBtn = document.getElementById('export-reset-filters-btn');
+
+const formatCardCsv = document.getElementById('format-card-csv');
+const formatCardPdf = document.getElementById('format-card-pdf');
+const exportFormatBadge = document.getElementById('export-format-badge');
+
+const exportFilterDateFrom = document.getElementById('export-filter-date-from');
+const exportFilterDateTo = document.getElementById('export-filter-date-to');
+const exportFilterParty = document.getElementById('export-filter-party');
+const exportFilterMin = document.getElementById('export-filter-amount-min');
+const exportFilterMax = document.getElementById('export-filter-amount-max');
+const exportFilterType = document.getElementById('export-filter-type');
+const exportFilterStatus = document.getElementById('export-filter-status');
+
+function setExportFormat(format) {
+    selectedExportFormat = format;
+    if (format === 'csv') {
+        if (formatCardCsv) {
+            formatCardCsv.classList.add('active');
+            const radio = formatCardCsv.querySelector('.export-format-radio');
+            if (radio) radio.innerHTML = '<i class="ti ti-circle-check-filled"></i>';
+        }
+        if (formatCardPdf) {
+            formatCardPdf.classList.remove('active');
+            const radio = formatCardPdf.querySelector('.export-format-radio');
+            if (radio) radio.innerHTML = '<i class="ti ti-circle"></i>';
+        }
+        if (exportFormatBadge) {
+            exportFormatBadge.textContent = 'CSV';
+            exportFormatBadge.style.background = 'rgba(37, 99, 235, 0.2)';
+            exportFormatBadge.style.color = '#2563EB';
+        }
+    } else {
+        if (formatCardPdf) {
+            formatCardPdf.classList.add('active');
+            const radio = formatCardPdf.querySelector('.export-format-radio');
+            if (radio) radio.innerHTML = '<i class="ti ti-circle-check-filled"></i>';
+        }
+        if (formatCardCsv) {
+            formatCardCsv.classList.remove('active');
+            const radio = formatCardCsv.querySelector('.export-format-radio');
+            if (radio) radio.innerHTML = '<i class="ti ti-circle"></i>';
+        }
+        if (exportFormatBadge) {
+            exportFormatBadge.textContent = 'PDF';
+            exportFormatBadge.style.background = 'rgba(239, 68, 68, 0.2)';
+            exportFormatBadge.style.color = '#EF4444';
+        }
+    }
+}
+
+if (formatCardCsv) {
+    formatCardCsv.addEventListener('click', () => setExportFormat('csv'));
+}
+if (formatCardPdf) {
+    formatCardPdf.addEventListener('click', () => setExportFormat('pdf'));
+}
+
+function getFilteredExportRecords() {
+    const dateFrom = exportFilterDateFrom ? exportFilterDateFrom.value : '';
+    const dateTo = exportFilterDateTo ? exportFilterDateTo.value : '';
+    const partyQuery = exportFilterParty ? (exportFilterParty.value || '').trim().toLowerCase() : '';
+    const minVal = exportFilterMin ? exportFilterMin.value.trim() : '';
+    const maxVal = exportFilterMax ? exportFilterMax.value.trim() : '';
+    const typeVal = exportFilterType ? exportFilterType.value : 'All';
+    const statusVal = exportFilterStatus ? exportFilterStatus.value : 'All';
+
+    return vouchers.filter(function(v) {
+        // Date range
+        const rowDate = toInputDate(v.date);
+        if (dateFrom && rowDate < dateFrom) return false;
+        if (dateTo && rowDate > dateTo) return false;
+
+        // Party / Voucher No / Search Target
+        if (partyQuery) {
+            const target = ((v.party || '') + ' ' + (v.voucher_no || '')).toLowerCase();
+            if (!target.includes(partyQuery)) return false;
+        }
+
+        // Price / Amount Range
+        const amt = parseFloat(v.amount) || 0;
+        if (minVal !== '' && !isNaN(minVal) && amt < parseFloat(minVal)) return false;
+        if (maxVal !== '' && !isNaN(maxVal) && amt > parseFloat(maxVal)) return false;
+
+        // Type
+        if (typeVal && typeVal !== 'All') {
+            if ((v.voucher_type || '').toLowerCase() !== typeVal.toLowerCase()) return false;
+        }
+
+        // Status
+        if (statusVal && statusVal !== 'All') {
+            if ((v.status || '').toLowerCase() !== statusVal.toLowerCase()) return false;
+        }
+
+        return true;
+    });
+}
+
+function updateExportPreview() {
+    const filtered = getFilteredExportRecords();
+    const countEl = document.getElementById('export-preview-count');
+    const amountEl = document.getElementById('export-preview-amount');
+
+    const totalVal = filtered.reduce((acc, v) => {
+        return acc + (parseFloat(v.amount) || 0) + (parseFloat(v.gst_amount) || 0);
+    }, 0);
+
+    if (countEl) {
+        countEl.textContent = `${filtered.length} voucher${filtered.length === 1 ? '' : 's'} selected`;
+    }
+    if (amountEl) {
+        amountEl.textContent = `Total Value: ${formatCurrency(totalVal)}`;
+    }
+
+    if (exportConfirmBtn) {
+        if (filtered.length === 0) {
+            exportConfirmBtn.disabled = true;
+            exportConfirmBtn.style.opacity = '0.5';
+            exportConfirmBtn.style.cursor = 'not-allowed';
+        } else {
+            exportConfirmBtn.disabled = false;
+            exportConfirmBtn.style.opacity = '1';
+            exportConfirmBtn.style.cursor = 'pointer';
+        }
+    }
+}
+
+function getAppliedFilterSummary() {
+    const parts = [];
+    const dateFrom = exportFilterDateFrom?.value;
+    const dateTo = exportFilterDateTo?.value;
+    const party = exportFilterParty?.value?.trim();
+    const minVal = exportFilterMin?.value?.trim();
+    const maxVal = exportFilterMax?.value?.trim();
+    const typeVal = exportFilterType?.value;
+    const statusVal = exportFilterStatus?.value;
+
+    if (dateFrom || dateTo) parts.push(`Date: ${dateFrom || 'Start'} to ${dateTo || 'Present'}`);
+    if (party) parts.push(`Search: "${party}"`);
+    if (minVal !== '' || maxVal !== '') parts.push(`Amount: ₹${minVal || '0'} – ₹${maxVal || '∞'}`);
+    if (typeVal && typeVal !== 'All') parts.push(`Type: ${typeVal}`);
+    if (statusVal && statusVal !== 'All') parts.push(`Status: ${statusVal}`);
+
+    return parts.length > 0 ? parts.join(' | ') : 'All Vouchers';
+}
+
+function openExportModal() {
+    if (!exportModal) return;
+
+    // Pre-populate with current table filters if active
+    const currentSearch = (document.getElementById('search-input')?.value || '').trim();
+    const currentType = document.getElementById('filter-type')?.value || 'All Types';
+
+    if (exportFilterParty && currentSearch) {
+        exportFilterParty.value = currentSearch;
+    }
+    if (exportFilterType && currentType !== 'All Types') {
+        exportFilterType.value = currentType;
+    }
+
+    updateExportPreview();
+    exportModal.classList.add('show');
+}
+
+function closeExportModal() {
+    if (exportModal) exportModal.classList.remove('show');
+}
+
+function resetExportFilters() {
+    if (exportFilterDateFrom) exportFilterDateFrom.value = '';
+    if (exportFilterDateTo) exportFilterDateTo.value = '';
+    if (exportFilterParty) exportFilterParty.value = '';
+    if (exportFilterMin) exportFilterMin.value = '';
+    if (exportFilterMax) exportFilterMax.value = '';
+    if (exportFilterType) exportFilterType.value = 'All';
+    if (exportFilterStatus) exportFilterStatus.value = 'All';
+    updateExportPreview();
+}
+
+// Bind input change events for live preview
+[
+    exportFilterDateFrom,
+    exportFilterDateTo,
+    exportFilterParty,
+    exportFilterMin,
+    exportFilterMax,
+    exportFilterType,
+    exportFilterStatus
+].forEach(input => {
+    if (input) {
+        input.addEventListener('input', updateExportPreview);
+        input.addEventListener('change', updateExportPreview);
+    }
+});
+
+if (exportBtn) exportBtn.addEventListener('click', openExportModal);
+if (exportCloseBtn) exportCloseBtn.addEventListener('click', closeExportModal);
+if (exportCancelBtn) exportCancelBtn.addEventListener('click', closeExportModal);
+if (exportResetBtn) exportResetBtn.addEventListener('click', resetExportFilters);
+
+if (exportModal) {
+    exportModal.addEventListener('click', function(e) {
+        if (e.target === exportModal) closeExportModal();
+    });
+}
+
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && exportModal && exportModal.classList.contains('show')) {
+        closeExportModal();
+    }
+});
+
+/* ------------------------------------------------------------------ */
+/*  Export Generators (CSV & PDF with automatic download)              */
+/* ------------------------------------------------------------------ */
+
+function triggerBrowserDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.style.display = 'none';
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportVouchersToCSV(records, filterSummary) {
+    const escapeCsv = (val) => {
+        if (val === null || val === undefined) return '""';
+        const s = String(val);
+        if (s.includes('"') || s.includes(',') || s.includes('\n') || s.includes('\r')) {
+            return `"${s.replace(/"/g, '""')}"`;
+        }
+        return `"${s}"`;
+    };
+
+    const headers = [
+        'Voucher No',
+        'Date',
+        'Type',
+        'Party Name',
+        'Base Amount (INR)',
+        'GST Amount (INR)',
+        'Discount (INR)',
+        'Total Amount (INR)',
+        'Status',
+        'Items Detail'
+    ];
+
+    const lines = [];
+    lines.push(escapeCsv('VYOM+ VOUCHERS LEDGER EXPORT'));
+    lines.push(escapeCsv('Generated: ' + new Date().toLocaleString('en-IN') + ' | ' + filterSummary));
+    lines.push('');
+    lines.push(headers.map(escapeCsv).join(','));
+
+    let totalBase = 0;
+    let totalGst = 0;
+    let totalDiscount = 0;
+    let totalOverall = 0;
+
+    records.forEach(v => {
+        const base = parseFloat(v.amount) || 0;
+        const gst = parseFloat(v.gst_amount) || 0;
+        const disc = parseFloat(v.discount) || 0;
+        const total = base + gst;
+
+        totalBase += base;
+        totalGst += gst;
+        totalDiscount += disc;
+        totalOverall += total;
+
+        let itemsSummary = '';
+        if (Array.isArray(v.items) && v.items.length > 0) {
+            itemsSummary = v.items.map(it => {
+                const name = it.item_name || it.name || 'Item';
+                const qty = it.qty !== undefined ? it.qty : (it.quantity || 1);
+                const rate = it.rate !== undefined ? it.rate : (it.price || 0);
+                return `${name} (Qty ${qty} @ ${rate})`;
+            }).join('; ');
+        }
+
+        lines.push([
+            escapeCsv(v.voucher_no || ''),
+            escapeCsv(v.date || ''),
+            escapeCsv(v.voucher_type || ''),
+            escapeCsv(v.party || ''),
+            escapeCsv(base.toFixed(2)),
+            escapeCsv(gst.toFixed(2)),
+            escapeCsv(disc.toFixed(2)),
+            escapeCsv(total.toFixed(2)),
+            escapeCsv(v.status || ''),
+            escapeCsv(itemsSummary)
+        ].join(','));
+    });
+
+    // Total row
+    lines.push([
+        escapeCsv(`Total (${records.length} vouchers)`),
+        escapeCsv(''),
+        escapeCsv(''),
+        escapeCsv(''),
+        escapeCsv(totalBase.toFixed(2)),
+        escapeCsv(totalGst.toFixed(2)),
+        escapeCsv(totalDiscount.toFixed(2)),
+        escapeCsv(totalOverall.toFixed(2)),
+        escapeCsv(''),
+        escapeCsv('')
+    ].join(','));
+
+    const csvContent = '\uFEFF' + lines.join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const nowStr = new Date().toISOString().slice(0, 10);
+    triggerBrowserDownload(blob, `vouchers_export_${nowStr}.csv`);
+}
+
+function exportVouchersToPDF(records, filterSummary) {
+    try {
+        if (!window.jspdf || !window.jspdf.jsPDF) {
+            throw new Error('jsPDF library is not loaded');
+        }
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({
+            orientation: 'landscape',
+            unit: 'mm',
+            format: 'a4'
+        });
+
+        const tableCols = [
+            { header: 'Voucher No', dataKey: 'no' },
+            { header: 'Date', dataKey: 'date' },
+            { header: 'Type', dataKey: 'type' },
+            { header: 'Party Name', dataKey: 'party' },
+            { header: 'Status', dataKey: 'status' },
+            { header: 'Amount (INR)', dataKey: 'amount' },
+            { header: 'GST (INR)', dataKey: 'gst' },
+            { header: 'Total (INR)', dataKey: 'total' }
+        ];
+
+        let sumBase = 0;
+        let sumGst = 0;
+        let sumTotal = 0;
+
+        const tableRows = records.map(v => {
+            const b = parseFloat(v.amount) || 0;
+            const g = parseFloat(v.gst_amount) || 0;
+            const t = b + g;
+            sumBase += b;
+            sumGst += g;
+            sumTotal += t;
+
+            return {
+                no: v.voucher_no || '—',
+                date: displayDate(v.date),
+                type: v.voucher_type || '—',
+                party: v.party || '—',
+                status: (v.status || 'pending').toUpperCase(),
+                amount: b.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+                gst: g.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+                total: t.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+            };
+        });
+
+        // Document Title & Metadata
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(16);
+        doc.setTextColor(37, 99, 235);
+        doc.text('VYOM+ VOUCHERS LEDGER REPORT', 14, 15);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9);
+        doc.setTextColor(100, 116, 139);
+        const genTime = new Date().toLocaleString('en-IN');
+        doc.text(`Generated: ${genTime} | Total Records: ${records.length}`, 14, 21);
+        doc.text(`Applied Filters: ${filterSummary}`, 14, 26);
+
+        // Render Table via autoTable
+        doc.autoTable({
+            columns: tableCols,
+            body: tableRows,
+            startY: 30,
+            theme: 'grid',
+            styles: {
+                fontSize: 8.5,
+                cellPadding: 2.8,
+                overflow: 'linebreak',
+                lineColor: [226, 232, 240],
+                lineWidth: 0.1
+            },
+            headStyles: {
+                fillColor: [37, 99, 235],
+                textColor: [255, 255, 255],
+                fontStyle: 'bold',
+                fontSize: 9
+            },
+            alternateRowStyles: {
+                fillColor: [248, 250, 252]
+            },
+            columnStyles: {
+                no: { fontStyle: 'bold', textColor: [37, 99, 235], cellWidth: 35 },
+                date: { cellWidth: 26 },
+                type: { cellWidth: 24 },
+                party: { cellWidth: 'auto' },
+                status: { cellWidth: 24, halign: 'center' },
+                amount: { halign: 'right', cellWidth: 32 },
+                gst: { halign: 'right', cellWidth: 28 },
+                total: { halign: 'right', fontStyle: 'bold', cellWidth: 34 }
+            },
+            foot: [[
+                `Total (${records.length} vouchers)`,
+                '',
+                '',
+                '',
+                '',
+                sumBase.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+                sumGst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+                sumTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+            ]],
+            footStyles: {
+                fillColor: [15, 23, 42],
+                textColor: [255, 255, 255],
+                fontStyle: 'bold',
+                fontSize: 9
+            },
+            didDrawPage: function(data) {
+                const pageCount = doc.internal.getNumberOfPages();
+                doc.setFontSize(8);
+                doc.setTextColor(148, 163, 184);
+                doc.text(
+                    `Page ${data.pageNumber} of ${pageCount} — VYOM+ Enterprise Accounting`,
+                    doc.internal.pageSize.width / 2,
+                    doc.internal.pageSize.height - 8,
+                    { align: 'center' }
+                );
+            }
+        });
+
+        const nowStr = new Date().toISOString().slice(0, 10);
+        doc.save(`vouchers_export_${nowStr}.pdf`);
+    } catch (err) {
+        console.error('PDF export failed with jsPDF, attempting fallback:', err);
+        fallbackPrintableReport(records, filterSummary);
+    }
+}
+
+function fallbackPrintableReport(records, filterSummary) {
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+        alert('Please allow popups to download or print the PDF report.');
+        return;
+    }
+
+    let rowsHtml = '';
+    let sumBase = 0, sumGst = 0, sumTotal = 0;
+
+    records.forEach(v => {
+        const b = parseFloat(v.amount) || 0;
+        const g = parseFloat(v.gst_amount) || 0;
+        const t = b + g;
+        sumBase += b; sumGst += g; sumTotal += t;
+        rowsHtml += `
+            <tr>
+                <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;font-weight:600;color:#2563EB;">${v.voucher_no || '—'}</td>
+                <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;">${displayDate(v.date)}</td>
+                <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;">${v.voucher_type || '—'}</td>
+                <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;">${v.party || '—'}</td>
+                <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;text-align:right;">₹${b.toLocaleString('en-IN', {minimumFractionDigits:2})}</td>
+                <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;text-align:right;">₹${g.toLocaleString('en-IN', {minimumFractionDigits:2})}</td>
+                <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:600;">₹${t.toLocaleString('en-IN', {minimumFractionDigits:2})}</td>
+                <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;text-align:center;text-transform:capitalize;">${v.status || 'pending'}</td>
+            </tr>
+        `;
+    });
+
+    const html = `
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>VYOM+ Vouchers Ledger Report</title>
+            <style>
+                body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 24px; color: #1e293b; }
+                table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 13px; }
+                th { background: #2563EB; color: white; padding: 10px; text-align: left; font-size: 11px; text-transform: uppercase; }
+                tfoot tr { background: #0f172a; color: white; font-weight: bold; }
+                tfoot td { padding: 10px; }
+                @media print { button { display: none; } }
+            </style>
+        </head>
+        <body>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+                <div>
+                    <h2 style="color:#2563EB;margin:0 0 4px 0;">VYOM+ VOUCHERS LEDGER REPORT</h2>
+                    <div style="font-size:12px;color:#64748b;">Generated: ${new Date().toLocaleString('en-IN')} | Filters: ${filterSummary}</div>
+                </div>
+                <button onclick="window.print()" style="background:#2563EB;color:white;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;font-weight:600;">Print / Save as PDF</button>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Voucher No</th>
+                        <th>Date</th>
+                        <th>Type</th>
+                        <th>Party</th>
+                        <th style="text-align:right;">Amount</th>
+                        <th style="text-align:right;">GST</th>
+                        <th style="text-align:right;">Total</th>
+                        <th style="text-align:center;">Status</th>
+                    </tr>
+                </thead>
+                <tbody>${rowsHtml}</tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="4">Total (${records.length} vouchers)</td>
+                        <td style="text-align:right;">₹${sumBase.toLocaleString('en-IN', {minimumFractionDigits:2})}</td>
+                        <td style="text-align:right;">₹${sumGst.toLocaleString('en-IN', {minimumFractionDigits:2})}</td>
+                        <td style="text-align:right;">₹${sumTotal.toLocaleString('en-IN', {minimumFractionDigits:2})}</td>
+                        <td></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </body>
+        </html>
+    `;
+
+    printWindow.document.open();
+    printWindow.document.write(html);
+    printWindow.document.close();
+    setTimeout(() => {
+        printWindow.print();
+    }, 500);
+}
+
+if (exportConfirmBtn) {
+    exportConfirmBtn.addEventListener('click', function() {
+        const records = getFilteredExportRecords();
+        if (records.length === 0) {
+            if (typeof showToast === 'function') {
+                showToast('No vouchers match the selected export filters.', 'warning');
+            } else {
+                alert('No vouchers match the selected export filters.');
+            }
+            return;
+        }
+
+        const filterSummary = getAppliedFilterSummary();
+
+        if (selectedExportFormat === 'csv') {
+            exportVouchersToCSV(records, filterSummary);
+            if (typeof showToast === 'function') {
+                showToast(`Exported ${records.length} voucher${records.length === 1 ? '' : 's'} as CSV`, 'success');
+            }
+        } else {
+            exportVouchersToPDF(records, filterSummary);
+            if (typeof showToast === 'function') {
+                showToast(`Exported ${records.length} voucher${records.length === 1 ? '' : 's'} as PDF`, 'success');
+            }
+        }
+
+        closeExportModal();
+    });
+}
+

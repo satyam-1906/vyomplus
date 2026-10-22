@@ -1,5 +1,4 @@
-# Technical Documentation: VyomPlus (Upgraded Palm Tree)
-
+# Technical Documentation: VyomPlus
 ## 1. System Overview & Architecture
 
 VyomPlus is an enterprise-grade financial accounting, invoice extraction, and inventory management platform. The repository is structured into both a Feature-Rich Monolithic Backend (`backend/`) and an Event-Driven Distributed Microservices Architecture (`v2/`), complemented by dual frontend implementations (`frontend/` and `uploadfront/`).

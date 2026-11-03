@@ -1,281 +1,729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <link rel="icon" href="../favicon.ico" type="image/x-icon">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Upload Invoice – VYOM+</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kumbh+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../console/shared/sidebar.css">
+    <!-- Theme: apply before paint to prevent flash -->
+    <script>
+        (function() {
+            var t = localStorage.getItem("gst_theme") || "dark";
+            if (t === "light") document.documentElement.classList.add("light-mode");
+        })();
+    </script>
+    <script src="../console/shared/onboarding-guard.js"></script>
+    <style>
+    /* ── Upload Page Styles ── */
+    .upload-page-content {
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+    }
 
-<style>
-body,.page{
-background:var(--color-bg-deep, #06140f) !important;
-color:var(--color-text-primary, #eae9fc) !important;
-}
-.card{
-background:var(--color-bg-surface, #0a1c17) !important;
-border: 1px solid var(--color-border, rgba(213,240,246,0.14)) !important;
-}
-.card-body,.card-footer,.result-wrap,.progress-wrap{
-background:var(--color-bg-surface, #0a1c17) !important;
-}
-.stat-card,.file-row,.result-box,.drop-zone{
-background:var(--color-bg-card, #0f2620) !important;
-color:var(--color-text-primary) !important;
-border-color:var(--color-border) !important;
-}
-html.light-mode body, html.light-mode .page {
-background:#ebf9f4 !important;
-color:#040316 !important;
-}
-html.light-mode .card, html.light-mode .card-body, html.light-mode .card-footer, html.light-mode .result-wrap, html.light-mode .progress-wrap {
-background:#ffffff !important;
-border-color:rgba(9, 36, 42, 0.14) !important;
-}
-html.light-mode .stat-card, html.light-mode .file-row, html.light-mode .result-box, html.light-mode .drop-zone {
-background:#f0fbf6 !important;
-color:#040316 !important;
-border-color:rgba(9, 36, 42, 0.14) !important;
-}
-.file-name,.result-title,.card-title,.dz-title{
-color:var(--color-text-primary) !important;
-}
-.file-meta,.dz-hint,.card-sub{
-color:var(--color-text-secondary) !important;
-}
-.add-btn{
-display:flex !important;
-align-items:center;
-justify-content:center;
-height:48px !important;
-padding:0 18px !important;
-border:none !important;
-border-radius:12px !important;
-background:var(--color-accent, #7cd5b1) !important;
-color:var(--color-primary-btn-text, #06140f) !important;
-font-weight:600 !important;
-box-shadow:0 4px 14px rgba(0,0,0,.15);
-}
-.add-btn:hover{
-transform:translateY(-2px);
-}
-</style>
+    /* Stats Row */
+    .upload-stats-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 16px;
+    }
+    .upload-stat-card {
+        background: var(--color-bg-card);
+        border: 1px solid var(--color-border);
+        border-radius: var(--border-radius-md);
+        padding: 20px;
+        transition: border-color var(--transition-speed), box-shadow var(--transition-speed);
+    }
+    .upload-stat-card:hover {
+        border-color: var(--color-border-hover);
+        box-shadow: var(--shadow-hover);
+    }
+    .upload-stat-card .stat-label {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--color-text-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+    .upload-stat-card .stat-value {
+        font-size: 26px;
+        font-weight: 700;
+        color: var(--color-text-primary);
+        margin-top: 8px;
+        display: block;
+    }
 
-<style>
-*{box-sizing:border-box;margin:0;padding:0;font-family:var(--font-sans)}
-.page{min-height:600px;background:var(--color-background-tertiary);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2rem 1rem}
-.card{background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-xl);width:100%;max-width:560px;overflow:hidden}
-.card-header{padding:2rem 2rem 1.5rem;border-bottom:0.5px solid var(--color-border-tertiary)}
-.card-header-top{display:flex;align-items:center;gap:12px;margin-bottom:6px}
-.logo-mark{width:36px;height:36px;background:#EEEDFE;border-radius:10px;display:flex;align-items:center;justify-content:center}
-.logo-mark i{font-size:18px;color:#3C3489}
-.card-title{font-size:18px;font-weight:500;color:var(--color-text-primary)}
-.card-sub{font-size:13px;color:var(--color-text-secondary);line-height:1.5}
-.card-body{padding:1.75rem 2rem}
-.drop-zone{border:1.5px dashed var(--color-border-secondary);border-radius:var(--border-radius-lg);padding:2.25rem 1rem;display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;transition:background 0.15s,border-color 0.15s;position:relative;text-align:center}
-.drop-zone.drag-over{background:var(--color-background-secondary);border-color:#7F77DD}
-.drop-zone input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
-.dz-icon{width:48px;height:48px;background:#EEEDFE;border-radius:12px;display:flex;align-items:center;justify-content:center;margin-bottom:4px}
-.dz-icon i{font-size:22px;color:#534AB7}
-.dz-title{font-size:14px;font-weight:500;color:var(--color-text-primary)}
-.dz-hint{font-size:12px;color:var(--color-text-tertiary)}
-.pill{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:500;padding:3px 8px;border-radius:20px}
-.pill-purple{background:#EEEDFE;color:#3C3489}
-.pill-green{background:#EAF3DE;color:#27500A}
-.pill-amber{background:#FAEEDA;color:#633806}
-.pill-blue{background:#E6F1FB;color:#0C447C}
-.pill-gray{background:var(--color-background-secondary);color:var(--color-text-secondary)}
-.formats{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:2px}
-.divider{height:0.5px;background:var(--color-border-tertiary);margin:1.25rem 0}
-.section-label{font-size:11px;font-weight:500;color:var(--color-text-tertiary);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between}
-.counter-badge{font-size:11px;font-weight:500;background:#EEEDFE;color:#534AB7;padding:2px 8px;border-radius:20px}
-.counter-badge.at-limit{background:#FAEEDA;color:#633806}
-.file-list{display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto}
-.file-row{display:flex;align-items:center;gap:10px;padding:9px 12px;background:var(--color-background-secondary);border-radius:var(--border-radius-md);border:0.5px solid var(--color-border-tertiary)}
-.file-icon-wrap{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.fi-pdf{background:#E6F1FB} .fi-pdf i{color:#185FA5}
-.fi-img{background:#EAF3DE} .fi-img i{color:#3B6D11}
-.fi-csv{background:#FAEEDA} .fi-csv i{color:#854F0B}
-.fi-doc{background:#EEEDFE} .fi-doc i{color:#534AB7}
-.fi-other{background:var(--color-background-tertiary)} .fi-other i{color:var(--color-text-secondary)}
-.file-info{flex:1;min-width:0}
-.file-name{font-size:13px;font-weight:500;color:var(--color-text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.file-meta{font-size:11px;color:var(--color-text-tertiary);margin-top:1px}
-.file-status-icon{font-size:14px;flex-shrink:0}
-.remove-btn{background:none;border:none;cursor:pointer;color:var(--color-text-tertiary);font-size:15px;padding:2px 4px;border-radius:4px;flex-shrink:0;line-height:1;display:flex;align-items:center}
-.remove-btn:hover{color:var(--color-text-danger);background:var(--color-background-danger)}
-.card-footer{padding:1.25rem 2rem 1.75rem;display:flex;align-items:center;gap:10px;border-top:0.5px solid var(--color-border-tertiary)}
-.add-btn{padding:0 16px;height:40px;border-radius:var(--border-radius-md);border:0.5px solid var(--color-border-secondary);background:var(--color-background-primary);color:var(--color-text-primary);font-size:13px;cursor:pointer;display:flex;align-items:center;gap:6px;white-space:nowrap;position:relative;overflow:hidden}
-.add-btn input{position:absolute;inset:0;opacity:0;cursor:pointer}
-.add-btn:hover{background:var(--color-background-secondary)}
-.extract-btn{flex:1;height:40px;border-radius:var(--border-radius-md);border:none;background:#534AB7;color:#fff;font-size:13px;font-weight:500;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;transition:opacity 0.15s}
-.extract-btn:disabled{opacity:0.4;cursor:not-allowed}
-.extract-btn:not(:disabled):hover{opacity:0.88}
-.extract-btn i{font-size:15px}
-.warn-bar{margin:0 2rem 1rem;background:#FAEEDA;border:0.5px solid #EF9F27;border-radius:var(--border-radius-md);padding:8px 12px;font-size:12px;color:#633806;display:flex;align-items:center;gap:6px}
-.progress-wrap{padding:0 2rem 1.5rem}
-.prog-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
-.prog-label{font-size:13px;color:var(--color-text-secondary)}
-.prog-pct{font-size:13px;font-weight:500;color:var(--color-text-primary)}
-.prog-track{height:4px;background:var(--color-background-secondary);border-radius:4px;overflow:hidden}
-.prog-fill{height:100%;background:#534AB7;border-radius:4px;transition:width 0.25s}
-.result-wrap{padding:0 2rem 1.75rem}
-.result-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
-.result-title{font-size:13px;font-weight:500;color:var(--color-text-primary)}
-.result-actions{display:flex;gap:6px}
-.icon-btn{background:none;border:0.5px solid var(--color-border-secondary);border-radius:var(--border-radius-md);padding:5px 10px;font-size:12px;color:var(--color-text-secondary);cursor:pointer;display:flex;align-items:center;gap:4px}
-.icon-btn:hover{background:var(--color-background-secondary);color:var(--color-text-primary)}
-.result-box{background:var(--color-background-secondary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-md);padding:1rem;font-size:13px;color:var(--color-text-primary);font-family:var(--font-mono);line-height:1.6;max-height:200px;overflow-y:auto;white-space:pre-wrap;word-break:break-word}
-.restart-row{display:flex;justify-content:center;margin-top:12px}
-.restart-btn{background:none;border:none;font-size:12px;color:var(--color-text-tertiary);cursor:pointer;display:flex;align-items:center;gap:4px}
-.restart-btn:hover{color:var(--color-text-primary)}
-.empty-state{text-align:center;padding:1rem 0}
-.empty-state i{font-size:28px;color:var(--color-text-tertiary);margin-bottom:6px;display:block}
-.empty-state p{font-size:13px;color:var(--color-text-tertiary)}
-</style>
-<!-- GST SaaS Professional Theme Patch -->
-<style>
-.page{
-min-height:100vh!important;
-background:
-radial-gradient(circle at top right, rgba(79,70,229,.15), transparent 30%),
-linear-gradient(135deg,#f8fafc,#eef2ff)!important;
-padding:40px 20px!important;
-}
-.card{
-max-width:1100px!important;
-box-shadow:0 20px 60px rgba(15,23,42,.08)!important;
-border:none!important;
-}
-.card-header{
-background:linear-gradient(135deg,#4f46e5,#7c3aed)!important;
-color:white!important;
-}
-.card-title,.card-sub{color:white!important;}
-.logo-mark{
-background:rgba(255,255,255,.15)!important;
-backdrop-filter:blur(10px);
-}
-.logo-mark i{color:white!important;}
-.drop-zone{
-min-height:220px!important;
-border:2px dashed #6d5efc!important;
-background:white!important;
-}
-.drop-zone:hover{
-transform:translateY(-3px);
-box-shadow:0 12px 30px rgba(83,74,183,.12);
-}
-.file-row{
-box-shadow:0 2px 8px rgba(0,0,0,.05);
-}
-.extract-btn{
-height:52px!important;
-font-size:15px!important;
-font-weight:700!important;
-background:linear-gradient(135deg,#4f46e5,#7c3aed)!important;
-box-shadow:0 10px 25px rgba(79,70,229,.25);
-}
-.stats-grid{
-display:grid;
-grid-template-columns:repeat(4,1fr);
-gap:16px;
-padding:24px 32px 0;
-}
-.stat-card{
-background:white;
-border-radius:16px;
-padding:18px;
-box-shadow:0 4px 15px rgba(0,0,0,.05);
-}
-.stat-card span{font-size:12px;color:var(--color-text-muted);}
-.stat-card h3{margin-top:8px;font-size:24px;color:var(--color-text-primary);}
-@media(max-width:768px){
-.stats-grid{grid-template-columns:repeat(2,1fr);}
-}
-</style>
+    /* Upload Card (Glass-card style) */
+    .upload-card {
+        background: var(--color-bg-surface);
+        border: 1.5px solid var(--color-border);
+        border-radius: var(--border-radius-lg);
+        overflow: hidden;
+        box-shadow: var(--shadow-depth);
+        transition: border-color var(--transition-speed);
+    }
+    .upload-card-header {
+        padding: 24px 28px 20px;
+        border-bottom: 1px solid var(--color-border);
+        display: flex;
+        align-items: center;
+        gap: 14px;
+    }
+    .upload-card-header-icon {
+        width: 40px;
+        height: 40px;
+        background: rgba(124, 213, 177, 0.15);
+        border-radius: var(--border-radius-sm);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+    .upload-card-header-icon i {
+        font-size: 20px;
+        color: var(--color-accent);
+    }
+    .upload-card-header-text h2 {
+        font-size: 17px;
+        font-weight: 600;
+        color: var(--color-text-primary);
+    }
+    .upload-card-header-text p {
+        font-size: 13px;
+        color: var(--color-text-secondary);
+        margin-top: 2px;
+        line-height: 1.5;
+    }
+    .upload-card-body {
+        padding: 24px 28px;
+    }
+    .upload-card-footer {
+        padding: 16px 28px 22px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        border-top: 1px solid var(--color-border);
+    }
 
-<div class="stats-grid">
-<div class="stat-card"><span>Total Documents</span><h3>0</h3></div>
-<div class="stat-card"><span>Invoices</span><h3>0</h3></div>
-<div class="stat-card"><span>Extracted Records</span><h3>0</h3></div>
-<div class="stat-card"><span>GST Amount</span><h3>₹0</h3></div>
-</div>
+    /* Drop Zone */
+    .drop-zone {
+        border: 2px dashed var(--color-border-hover);
+        border-radius: var(--border-radius-md);
+        padding: 40px 20px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        cursor: pointer;
+        transition: background var(--transition-speed), border-color var(--transition-speed), box-shadow var(--transition-speed);
+        position: relative;
+        text-align: center;
+        background: var(--color-bg-card);
+    }
+    .drop-zone:hover {
+        border-color: var(--color-accent);
+        box-shadow: 0 0 0 4px rgba(124, 213, 177, 0.08);
+    }
+    .drop-zone.drag-over {
+        background: rgba(124, 213, 177, 0.06);
+        border-color: var(--color-accent);
+        box-shadow: 0 0 0 4px rgba(124, 213, 177, 0.12);
+    }
+    .drop-zone input[type="file"] {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        cursor: pointer;
+        width: 100%;
+        height: 100%;
+    }
+    .dz-icon {
+        width: 52px;
+        height: 52px;
+        background: rgba(124, 213, 177, 0.15);
+        border-radius: var(--border-radius-md);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 4px;
+    }
+    .dz-icon i {
+        font-size: 24px;
+        color: var(--color-accent);
+    }
+    .dz-title {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--color-text-primary);
+    }
+    .dz-hint {
+        font-size: 12px;
+        color: var(--color-text-muted);
+    }
 
+    /* Format pills */
+    .formats {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        justify-content: center;
+        margin-top: 4px;
+    }
+    .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 11px;
+        font-weight: 500;
+        padding: 3px 10px;
+        border-radius: 20px;
+        border: 1px solid var(--color-border);
+        background: var(--color-bg-surface);
+        color: var(--color-text-secondary);
+    }
 
-<h2 class="sr-only">Document upload and data extraction</h2>
+    /* Divider, section label */
+    .divider {
+        height: 1px;
+        background: var(--color-border);
+        margin: 20px 0;
+    }
+    .section-label {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--color-text-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        margin-bottom: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+    .counter-badge {
+        font-size: 11px;
+        font-weight: 600;
+        background: rgba(124, 213, 177, 0.15);
+        color: var(--color-accent);
+        padding: 2px 10px;
+        border-radius: 20px;
+    }
+    .counter-badge.at-limit {
+        background: rgba(245, 158, 11, 0.15);
+        color: var(--color-warning);
+    }
 
-<div class="page">
-  <div class="card">
+    /* File List */
+    .file-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        max-height: 240px;
+        overflow-y: auto;
+    }
+    .file-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 14px;
+        background: var(--color-bg-card);
+        border-radius: var(--border-radius-sm);
+        border: 1px solid var(--color-border);
+        transition: border-color var(--transition-speed);
+    }
+    .file-row:hover {
+        border-color: var(--color-border-hover);
+    }
+    .file-icon-wrap {
+        width: 34px;
+        height: 34px;
+        border-radius: var(--border-radius-sm);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+    .fi-pdf { background: rgba(37, 99, 235, 0.12); }
+    .fi-pdf i { color: #60a5fa; }
+    .fi-img { background: rgba(124, 213, 177, 0.12); }
+    .fi-img i { color: var(--color-accent); }
+    .fi-csv { background: rgba(245, 158, 11, 0.12); }
+    .fi-csv i { color: var(--color-warning); }
+    .fi-doc { background: rgba(171, 237, 232, 0.12); }
+    .fi-doc i { color: var(--color-secondary); }
+    .fi-other { background: var(--color-bg-card); }
+    .fi-other i { color: var(--color-text-muted); }
 
-    <div class="card-header">
-      <div class="card-header-top">
-        <div class="logo-mark"><i class="ti ti-sparkles" aria-hidden="true"></i></div>
-        <span class="card-title">Extract data</span>
-      </div>
-      <div class="card-sub">Upload up to 20 documents. We'll read and extract structured data from all of them.</div>
-    </div>
+    .file-info { flex: 1; min-width: 0; }
+    .file-name {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--color-text-primary);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .file-meta {
+        font-size: 11px;
+        color: var(--color-text-muted);
+        margin-top: 2px;
+    }
+    .file-status-icon {
+        font-size: 15px;
+        flex-shrink: 0;
+    }
+    .remove-btn {
+        background: none;
+        border: none;
+        cursor: pointer;
+        color: var(--color-text-muted);
+        font-size: 15px;
+        padding: 4px;
+        border-radius: 6px;
+        flex-shrink: 0;
+        line-height: 1;
+        display: flex;
+        align-items: center;
+        transition: color var(--transition-speed), background var(--transition-speed);
+    }
+    .remove-btn:hover {
+        color: var(--color-error);
+        background: rgba(239, 68, 68, 0.1);
+    }
 
-    <div class="card-body">
-      <div class="drop-zone" id="drop-zone">
-        <input type="file" id="file-input" multiple accept=".pdf,.png,.jpg,.jpeg,.csv,.doc,.docx,.txt" />
-        <div class="dz-icon"><i class="ti ti-cloud-upload" aria-hidden="true"></i></div>
-        <div class="dz-title">Drop files here or click to browse</div>
-        <div class="dz-hint">Drag multiple files at once, or add one by one</div>
-        <div class="formats">
-          <span class="pill pill-blue"><i class="ti ti-file-type-pdf" style="font-size:11px"></i> PDF</span>
-          <span class="pill pill-green"><i class="ti ti-photo" style="font-size:11px"></i> Image</span>
-          <span class="pill pill-amber"><i class="ti ti-table" style="font-size:11px"></i> CSV</span>
-          <span class="pill pill-purple"><i class="ti ti-file-word" style="font-size:11px"></i> Word</span>
+    /* Add more button */
+    .add-btn {
+        padding: 0 16px;
+        height: 42px;
+        border-radius: var(--border-radius-sm);
+        border: 1px solid var(--color-border);
+        background: var(--color-bg-card);
+        color: var(--color-text-primary);
+        font-family: var(--font-family);
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+        position: relative;
+        overflow: hidden;
+        transition: border-color var(--transition-speed), background var(--transition-speed);
+    }
+    .add-btn input[type="file"] {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        cursor: pointer;
+    }
+    .add-btn:hover {
+        border-color: var(--color-border-hover);
+        background: var(--color-bg-surface);
+    }
+
+    /* Extract button */
+    .extract-btn {
+        flex: 1;
+        height: 44px;
+        border-radius: var(--border-radius-sm);
+        border: none;
+        background: var(--color-accent);
+        color: var(--color-primary-btn-text);
+        font-family: var(--font-family);
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        transition: opacity var(--transition-speed), box-shadow var(--transition-speed);
+        box-shadow: 0 4px 14px rgba(124, 213, 177, 0.2);
+    }
+    .extract-btn:disabled {
+        opacity: 0.35;
+        cursor: not-allowed;
+        box-shadow: none;
+    }
+    .extract-btn:not(:disabled):hover {
+        opacity: 0.9;
+        box-shadow: 0 6px 20px rgba(124, 213, 177, 0.3);
+    }
+    .extract-btn i { font-size: 16px; }
+
+    /* Warning bar */
+    .warn-bar {
+        margin: 0 28px 16px;
+        background: rgba(245, 158, 11, 0.1);
+        border: 1px solid rgba(245, 158, 11, 0.3);
+        border-radius: var(--border-radius-sm);
+        padding: 10px 14px;
+        font-size: 12px;
+        color: var(--color-warning);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    /* Progress */
+    .progress-wrap { padding: 0 28px 20px; }
+    .prog-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 8px;
+    }
+    .prog-label { font-size: 13px; color: var(--color-text-secondary); }
+    .prog-pct { font-size: 13px; font-weight: 600; color: var(--color-text-primary); }
+    .prog-track {
+        height: 4px;
+        background: var(--color-bg-card);
+        border-radius: 4px;
+        overflow: hidden;
+    }
+    .prog-fill {
+        height: 100%;
+        background: var(--color-accent);
+        border-radius: 4px;
+        transition: width 0.3s ease;
+    }
+
+    /* Result area */
+    .result-wrap { padding: 0 28px 24px; }
+    .result-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 10px;
+    }
+    .result-title {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--color-text-primary);
+    }
+    .result-actions { display: flex; gap: 6px; }
+    .icon-btn {
+        background: var(--color-bg-card);
+        border: 1px solid var(--color-border);
+        border-radius: var(--border-radius-sm);
+        padding: 6px 12px;
+        font-size: 12px;
+        font-family: var(--font-family);
+        color: var(--color-text-secondary);
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        transition: border-color var(--transition-speed), color var(--transition-speed);
+    }
+    .icon-btn:hover {
+        border-color: var(--color-border-hover);
+        color: var(--color-text-primary);
+    }
+    .result-box {
+        background: var(--color-bg-card);
+        border: 1px solid var(--color-border);
+        border-radius: var(--border-radius-sm);
+        padding: 16px;
+        font-size: 13px;
+        color: var(--color-text-primary);
+        font-family: 'Kumbh Sans', monospace;
+        line-height: 1.7;
+        max-height: 220px;
+        overflow-y: auto;
+        white-space: pre-wrap;
+        word-break: break-word;
+    }
+    .restart-row { display: flex; justify-content: center; margin-top: 14px; }
+    .restart-btn {
+        background: none;
+        border: none;
+        font-size: 12px;
+        font-family: var(--font-family);
+        color: var(--color-text-muted);
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        transition: color var(--transition-speed);
+    }
+    .restart-btn:hover { color: var(--color-text-primary); }
+
+    .empty-state { text-align: center; padding: 16px 0; }
+    .empty-state i {
+        font-size: 28px;
+        color: var(--color-text-muted);
+        margin-bottom: 6px;
+        display: block;
+    }
+    .empty-state p { font-size: 13px; color: var(--color-text-muted); }
+
+    /* Responsive */
+    @media (max-width: 900px) {
+        .upload-stats-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 500px) {
+        .upload-stats-grid { grid-template-columns: 1fr; }
+        .upload-card-body, .upload-card-header, .upload-card-footer { padding-left: 20px; padding-right: 20px; }
+        .warn-bar, .progress-wrap, .result-wrap { padding-left: 20px; padding-right: 20px; }
+    }
+    </style>
+</head>
+<body>
+
+<canvas id="bg-canvas"></canvas>
+
+<div class="console-shell">
+
+    <!-- ========================= SIDEBAR ========================= -->
+    <nav class="sidebar" id="sidebar">
+
+        <!-- Logo / Brand -->
+        <div class="sidebar-header">
+            <div class="sidebar-logo-icon"><img src="../web-logo.png" alt="VYOM+"></div>
+            <div class="sidebar-brand-text">
+                <h2>VYOM+</h2>
+                <p>Financial Analytics Suite</p>
+            </div>
         </div>
-      </div>
 
-      <div id="list-section" style="display:none">
-        <div class="divider"></div>
-        <div class="section-label">
-          <span>Selected files</span>
-          <span class="counter-badge" id="counter">0 / 20</span>
+        <!-- Navigation Links -->
+        <div class="sidebar-nav">
+
+            <!-- PROFILE Section -->
+            <div class="nav-section-label">Account</div>
+
+            <a href="../console/profile/profile.html" class="nav-item" data-tooltip="My Profile">
+                <i class="ti ti-user-circle nav-icon"></i>
+                <span class="nav-label">My Profile</span>
+            </a>
+
+            <div class="nav-sub-group">
+                <a href="../console/profile/personal-info.html" class="nav-sub-item">
+                    <i class="ti ti-id-badge"></i> Personal Info
+                </a>
+                <a href="../console/profile/account-info.html" class="nav-sub-item">
+                    <i class="ti ti-building"></i> Account &amp; Business
+                </a>
+                <a href="../console/profile/security.html" class="nav-sub-item">
+                    <i class="ti ti-shield-lock"></i> Security &amp; Password
+                </a>
+            </div>
+
+            <div class="nav-section-label" style="margin-top:8px;">Console</div>
+
+            <a href="../console/overview/overview.html" class="nav-item" data-tooltip="Overview">
+                <i class="ti ti-layout-dashboard nav-icon"></i>
+                <span class="nav-label">Overview</span>
+            </a>
+
+            <a href="../console/vouchers/vouchers.html" class="nav-item" data-tooltip="Vouchers">
+                <i class="ti ti-receipt-2 nav-icon"></i>
+                <span class="nav-label">Vouchers</span>
+            </a>
+
+            <a href="../console/review/review.html" class="nav-item" data-tooltip="Review Queue">
+                <i class="ti ti-clipboard-check nav-icon"></i>
+                <span class="nav-label">Review Queue</span>
+            </a>
+
+            <a href="../console/bank-statements/bank-statements.html" class="nav-item" data-tooltip="Bank Statements">
+                <i class="ti ti-building-bank nav-icon"></i>
+                <span class="nav-label">Bank Statements</span>
+            </a>
+
+            <a href="../console/inventory/inventory.html" class="nav-item" data-tooltip="Inventory">
+                <i class="ti ti-package nav-icon"></i>
+                <span class="nav-label">Inventory</span>
+            </a>
+
+            <a href="../console/billingNInvoicing/billing.html" class="nav-item" data-tooltip="Billing &amp; Invoicing">
+                <i class="ti ti-file-invoice nav-icon"></i>
+                <span class="nav-label">Billing &amp; Invoicing</span>
+            </a>
+
+            <a href="../console/reconciliations/reconciliations.html" class="nav-item" data-tooltip="Reconciliations">
+                <i class="ti ti-arrows-exchange nav-icon"></i>
+                <span class="nav-label">Reconciliations</span>
+            </a>
+
+            <a href="../console/reports/reports.html" class="nav-item" data-tooltip="Reports">
+                <i class="ti ti-chart-bar nav-icon"></i>
+                <span class="nav-label">Reports</span>
+            </a>
+
+            <div class="nav-section-label" style="margin-top:8px;">Tools</div>
+
+            <a href="preview.html" class="nav-item active" data-tooltip="Upload Invoice">
+                <i class="ti ti-cloud-upload nav-icon"></i>
+                <span class="nav-label">Upload Invoice</span>
+            </a>
+
+            <a href="../console/settings/settings.html" class="nav-item" data-tooltip="Settings">
+                <i class="ti ti-settings nav-icon"></i>
+                <span class="nav-label">Settings</span>
+            </a>
+
         </div>
-        <div class="file-list" id="file-list"></div>
-      </div>
 
-      <div id="empty-hint" style="display:none" class="empty-state" style="margin-top:1rem">
-        <i class="ti ti-inbox" aria-hidden="true"></i>
-        <p>No files selected yet</p>
-      </div>
-    </div>
-
-    <div id="warn-bar" class="warn-bar" style="display:none">
-      <i class="ti ti-alert-triangle" style="font-size:14px" aria-hidden="true"></i>
-      20-file limit reached. Remove a file to add more.
-    </div>
-
-    <div id="progress-wrap" class="progress-wrap" style="display:none">
-      <div class="prog-row">
-        <span class="prog-label" id="prog-label">Uploading…</span>
-        <span class="prog-pct" id="prog-pct">0%</span>
-      </div>
-      <div class="prog-track"><div class="prog-fill" id="prog-fill" style="width:0%"></div></div>
-    </div>
-
-    <div id="result-wrap" class="result-wrap" style="display:none">
-      <div class="result-header">
-        <span class="result-title">Extracted data</span>
-        <div class="result-actions">
-          <button class="icon-btn" onclick="copyResult()"><i class="ti ti-copy" style="font-size:12px"></i> Copy</button>
-          <button class="icon-btn" onclick="downloadCSV()"><i class="ti ti-download" style="font-size:12px"></i> CSV</button>
+        <!-- User Footer -->
+        <div class="sidebar-footer">
+            <a href="../console/profile/profile.html" class="sidebar-user">
+                <div class="sidebar-avatar" id="sidebar-avatar-initials">?</div>
+                <div class="sidebar-user-info">
+                    <div class="sidebar-user-name" id="sidebar-user-name-text">Loading...</div>
+                    <div class="sidebar-user-role" id="sidebar-user-role-text"></div>
+                </div>
+            </a>
         </div>
-      </div>
-      <div class="result-box" id="result-box"></div>
-      <div class="restart-row">
-        <button class="restart-btn" onclick="resetAll()"><i class="ti ti-refresh" style="font-size:12px"></i> Start over</button>
-      </div>
-    </div>
+    </nav>
 
-    <div class="card-footer">
-      <div class="add-btn" id="add-btn" style="display:none">
-        <i class="ti ti-plus" style="font-size:14px" aria-hidden="true"></i> Add more
-        <input type="file" id="add-input" multiple accept=".pdf,.png,.jpg,.jpeg,.csv,.doc,.docx,.txt" />
-      </div>
-      <button class="extract-btn" id="extract-btn" disabled onclick="startExtraction()">
-        <i class="ti ti-wand" style="font-size:15px"></i> Extract data
-      </button>
-    </div>
+    <!-- Sidebar Toggle Button -->
+    <button class="sidebar-toggle" id="sidebar-toggle" aria-label="Toggle Sidebar">
+        <i class="ti ti-chevron-left"></i>
+    </button>
 
-  </div>
-</div>
+    <!-- ========================= MAIN CONTENT ========================= -->
+    <main class="console-main">
+
+        <!-- Top Bar -->
+        <div class="console-topbar">
+            <div class="topbar-left">
+                <div class="topbar-page-title">Upload Invoice</div>
+                <div class="topbar-breadcrumb">
+                    <span>Tools</span>
+                    <i class="ti ti-chevron-right" style="font-size:11px;"></i>
+                    <span>Upload Invoice</span>
+                </div>
+            </div>
+            <div class="topbar-right">
+                <a href="../console/overview/overview.html" class="topbar-btn topbar-btn-outline">
+                    <i class="ti ti-layout-dashboard"></i> Dashboard
+                </a>
+            </div>
+        </div>
+
+        <!-- Page Content -->
+        <div class="console-content">
+            <div class="upload-page-content">
+
+                <!-- Stats Grid -->
+                <div class="upload-stats-grid">
+                    <div class="upload-stat-card">
+                        <span class="stat-label">Total Documents</span>
+                        <span class="stat-value">0</span>
+                    </div>
+                    <div class="upload-stat-card">
+                        <span class="stat-label">Invoices</span>
+                        <span class="stat-value">0</span>
+                    </div>
+                    <div class="upload-stat-card">
+                        <span class="stat-label">Extracted Records</span>
+                        <span class="stat-value">0</span>
+                    </div>
+                    <div class="upload-stat-card">
+                        <span class="stat-label">GST Amount</span>
+                        <span class="stat-value">₹0</span>
+                    </div>
+                </div>
+
+                <!-- Upload Card -->
+                <div class="upload-card">
+
+                    <div class="upload-card-header">
+                        <div class="upload-card-header-icon">
+                            <i class="ti ti-sparkles" aria-hidden="true"></i>
+                        </div>
+                        <div class="upload-card-header-text">
+                            <h2>Extract data</h2>
+                            <p>Upload up to 20 documents. We'll read and extract structured data from all of them.</p>
+                        </div>
+                    </div>
+
+                    <div class="upload-card-body">
+                        <div class="drop-zone" id="drop-zone">
+                            <input type="file" id="file-input" multiple accept=".pdf,.png,.jpg,.jpeg,.csv,.doc,.docx,.txt" />
+                            <div class="dz-icon"><i class="ti ti-cloud-upload" aria-hidden="true"></i></div>
+                            <div class="dz-title">Drop files here or click to browse</div>
+                            <div class="dz-hint">Drag multiple files at once, or add one by one</div>
+                            <div class="formats">
+                                <span class="pill"><i class="ti ti-file-type-pdf" style="font-size:11px"></i> PDF</span>
+                                <span class="pill"><i class="ti ti-photo" style="font-size:11px"></i> Image</span>
+                                <span class="pill"><i class="ti ti-table" style="font-size:11px"></i> CSV</span>
+                                <span class="pill"><i class="ti ti-file-word" style="font-size:11px"></i> Word</span>
+                            </div>
+                        </div>
+
+                        <div id="list-section" style="display:none">
+                            <div class="divider"></div>
+                            <div class="section-label">
+                                <span>Selected files</span>
+                                <span class="counter-badge" id="counter">0 / 20</span>
+                            </div>
+                            <div class="file-list" id="file-list"></div>
+                        </div>
+
+                        <div id="empty-hint" style="display:none" class="empty-state">
+                            <i class="ti ti-inbox" aria-hidden="true"></i>
+                            <p>No files selected yet</p>
+                        </div>
+                    </div>
+
+                    <div id="warn-bar" class="warn-bar" style="display:none">
+                        <i class="ti ti-alert-triangle" style="font-size:14px" aria-hidden="true"></i>
+                        20-file limit reached. Remove a file to add more.
+                    </div>
+
+                    <div id="progress-wrap" class="progress-wrap" style="display:none">
+                        <div class="prog-row">
+                            <span class="prog-label" id="prog-label">Uploading…</span>
+                            <span class="prog-pct" id="prog-pct">0%</span>
+                        </div>
+                        <div class="prog-track"><div class="prog-fill" id="prog-fill" style="width:0%"></div></div>
+                    </div>
+
+                    <div id="result-wrap" class="result-wrap" style="display:none">
+                        <div class="result-header">
+                            <span class="result-title">Extracted data</span>
+                            <div class="result-actions">
+                                <button class="icon-btn" onclick="copyResult()"><i class="ti ti-copy" style="font-size:12px"></i> Copy</button>
+                                <button class="icon-btn" onclick="downloadCSV()"><i class="ti ti-download" style="font-size:12px"></i> CSV</button>
+                            </div>
+                        </div>
+                        <div class="result-box" id="result-box"></div>
+                        <div class="restart-row">
+                            <button class="restart-btn" onclick="resetAll()"><i class="ti ti-refresh" style="font-size:12px"></i> Start over</button>
+                        </div>
+                    </div>
+
+                    <div class="upload-card-footer">
+                        <div class="add-btn" id="add-btn" style="display:none">
+                            <i class="ti ti-plus" style="font-size:14px" aria-hidden="true"></i> Add more
+                            <input type="file" id="add-input" multiple accept=".pdf,.png,.jpg,.jpeg,.csv,.doc,.docx,.txt" />
+                        </div>
+                        <button class="extract-btn" id="extract-btn" disabled onclick="startExtraction()">
+                            <i class="ti ti-wand" style="font-size:16px"></i> Extract data
+                        </button>
+                    </div>
+
+                </div>
+            </div>
+        </div><!-- /console-content -->
+
+    </main><!-- /console-main -->
+</div><!-- /console-shell -->
+
+<!-- Scripts -->
+<script src="../console/shared/theme.js"></script>
+<script src="../console/shared/canvas.js"></script>
+<script src="../console/shared/user-cache.js"></script>
+<script src="../console/shared/sidebar.js"></script>
+<script src="../console/shared/notifications.js"></script>
 
 <script>
 const MAX=20,BASE="http://localhost:8000";
@@ -292,7 +740,7 @@ function typeOf(n){
 function iconFor(t){
   return {pdf:'ti-file-type-pdf',img:'ti-photo',csv:'ti-table',doc:'ti-file-word',other:'ti-file'}[t];
 }
-function fmtSize(b){return b<1048576?(b/1024).toFixed(1)+'  KB':(b/1048576).toFixed(1)+' MB';}
+function fmtSize(b){return b<1048576?(b/1024).toFixed(1)+' KB':(b/1048576).toFixed(1)+' MB';}
 function fmtType(t){return {pdf:'PDF',img:'Image',csv:'CSV',doc:'Word',other:'File'}[t];}
 
 function render(){
@@ -368,10 +816,10 @@ function setRowStatus(i,state){
   const ic=document.createElement('span');
   ic.className='file-status-icon';
   ic.innerHTML=state==='done'
-    ?'<i class="ti ti-circle-check" style="color:var(--color-text-success)"></i>'
+    ?'<i class="ti ti-circle-check" style="color:var(--color-success)"></i>'
     :state==='err'
-    ?'<i class="ti ti-circle-x" style="color:var(--color-text-danger)"></i>'
-    :'<i class="ti ti-loader" style="color:var(--color-text-tertiary)"></i>';
+    ?'<i class="ti ti-circle-x" style="color:var(--color-error)"></i>'
+    :'<i class="ti ti-loader" style="color:var(--color-text-muted)"></i>';
   row.querySelector('.remove-btn').replaceWith(ic);
 }
 
@@ -420,4 +868,5 @@ function downloadCSV(){
   a.download='extracted.csv';a.click();
 }
 </script>
-
+</body>
+</html>

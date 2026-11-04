@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Dict, Any, Optional, Tuple
 from sqlalchemy.orm import Session
 import boto3
-from database import WhatsAppAccount, Users, PendingVouchers, Vouchers, BusinessProfile, OrganizationMembers
+from database import WhatsAppAccount, Users, Vouchers, BusinessProfile, OrganizationMembers
 from utils.otp_gen import otp_generator
 from utils.send_email import email_send
 from utils.report_gen import generate_inventory_report, generate_reconciliation_report, generate_summary_report
@@ -365,7 +365,7 @@ def resolve_whatsapp_unique_id(account: Optional[WhatsAppAccount] = None, wa_id:
     return effective_uid
 
 
-def process_and_store_whatsapp_media(media_id: str, msg_type: str, mime_type: Optional[str], db: Session, user_unique_id: Optional[str] = None, wa_id: Optional[str] = None) -> Tuple[PendingVouchers, Vouchers]:
+def process_and_store_whatsapp_media(media_id: str, msg_type: str, mime_type: Optional[str], db: Session, user_unique_id: Optional[str] = None, wa_id: Optional[str] = None) -> Tuple[Vouchers, Vouchers]:
     """Downloads media from WhatsApp, uploads to AWS S3, runs OCR extraction via direct_ocr_extractor, and stores voucher records."""
     # 1. Download media bytes
     file_bytes = download_whatsapp_media(media_id)
@@ -484,24 +484,9 @@ def process_and_store_whatsapp_media(media_id: str, msg_type: str, mime_type: Op
     meta_type = report.get("meta_type")
     meta = report.get("meta")
 
-    # 5. Create PendingVouchers and Vouchers (ledger) records with unique_id
+    # 5. Create Vouchers record with pending status
     if not user_unique_id:
         user_unique_id = resolve_whatsapp_unique_id(account=None, wa_id=wa_id, db=db)
-
-    pv = PendingVouchers(
-        unique_id=user_unique_id,
-        voucher_type=voucher_type,
-        date=date_val,
-        voucher_no=voucher_no,
-        party=party,
-        items=items,
-        amount=amount,
-        gst_amount=gst_amount,
-        discount=discount,
-        file_key=s3_key,
-        status="pending"
-    )
-    db.add(pv)
 
     vch = Vouchers(
         unique_id=user_unique_id,
@@ -520,10 +505,28 @@ def process_and_store_whatsapp_media(media_id: str, msg_type: str, mime_type: Op
     )
     db.add(vch)
     db.commit()
-    db.refresh(pv)
     db.refresh(vch)
 
-    return pv, vch
+    # Fire thumbnail generation in a background thread (non-blocking)
+    try:
+        import threading as _threading
+        from utils.low_res_thumbnail import generate_and_store_thumbnail
+        from database import sessionLocal as _sessionLocal
+        _t = _threading.Thread(
+            target=generate_and_store_thumbnail,
+            kwargs={
+                "voucher_id": vch.id,
+                "file_bytes": file_bytes,
+                "mime_type": content_type,
+                "db_session_factory": _sessionLocal,
+            },
+            daemon=True,
+        )
+        _t.start()
+    except Exception as _te:
+        print(f"[thumbnail] Could not start thumbnail thread: {_te}")
+
+    return vch, vch
 
 # ── Webhook Event Processing State Engine ──────────────────────────────────────
 def process_whatsapp_event(body: Dict[str, Any], db: Session):
@@ -726,10 +729,10 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
                     account.verified_at = datetime.utcnow()
                 db.commit()
 
-                # Retroactively assign any orphan pending vouchers to this user
+                # Retroactively assign any orphan vouchers to this user
                 if effective_uid:
-                    orphans = db.query(PendingVouchers).filter(
-                        (PendingVouchers.unique_id.is_(None)) | (PendingVouchers.unique_id == "")
+                    orphans = db.query(Vouchers).filter(
+                        (Vouchers.unique_id.is_(None)) | (Vouchers.unique_id == "")
                     ).all()
                     for oph in orphans:
                         oph.unique_id = effective_uid

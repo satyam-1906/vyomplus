@@ -1,6 +1,6 @@
 import stat
 from utils import keepalive
-from fastapi import FastAPI, HTTPException, Depends, Response, Request
+from fastapi import FastAPI, HTTPException, Depends, Response, Request, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
@@ -37,7 +37,7 @@ from schema import (
     UpdatePersonalInfoSchema, UpdateBusinessInfoSchema, ChangePasswordSchema, UpdateCommunicationPrefsSchema
 )
 from database import (
-    Vouchers, BankStatements, BRS, godown, units, stock, notificationLogs, PendingVouchers, WhatsAppAccount
+    Vouchers, BankStatements, BRS, godown, units, stock, notificationLogs, WhatsAppAccount
 )
 from utils.invoice_gen import generate_invoice, generate_voucher_pdf, clear
 from utils.whatsapp import (
@@ -47,6 +47,7 @@ from utils.whatsapp import (
 from utils.report_gen import (
     generate_inventory_report, generate_reconciliation_report, generate_summary_report
 )
+from utils.low_res_thumbnail import generate_and_store_thumbnail
 
 
 
@@ -154,6 +155,19 @@ def startup_rbac_seed():
         db.close()
     except Exception as e:
         print(f"[RBAC Startup Warning] Could not seed RBAC catalogue: {e}")
+
+@app.on_event("startup")
+def startup_db_cleanup():
+    """Drop legacy pending_vouchers table if it still exists in the DB."""
+    try:
+        from sqlalchemy import text
+        db = sessionLocal()
+        db.execute(text("DROP TABLE IF EXISTS pending_vouchers CASCADE;"))
+        db.execute(text("ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS thumbnail VARCHAR;"))
+        db.commit()
+        db.close()
+    except Exception as e:
+        print(f"[DB Cleanup Warning] Could not drop pending_vouchers: {e}")
 
 def get_db():
     db=sessionLocal()
@@ -1003,11 +1017,11 @@ def get_file(file_key: str):
 
 
 @app.post("/pending-vouchers")
-def create_pending_voucher(payload: PendingVoucherInputSchema, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
+def create_pending_voucher(payload: PendingVoucherInputSchema, background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
     file_key = payload.file_key or redis_client.get(f"file_key:{current_uid}")
     if isinstance(file_key, bytes):
         file_key = file_key.decode("utf-8")
-    db_item = PendingVouchers(
+    db_item = Vouchers(
         unique_id=current_uid,
         voucher_type=payload.voucher_type,
         date=payload.date,
@@ -1029,6 +1043,29 @@ def create_pending_voucher(payload: PendingVoucherInputSchema, db: Session = Dep
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+    # Enqueue async thumbnail generation (non-blocking)
+    if file_key:
+        try:
+            import boto3 as _boto3
+            _s3 = _boto3.client(
+                "s3",
+                region_name=os.getenv("S3_REGION"),
+                aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
+                aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
+            )
+            _obj = _s3.get_object(Bucket=os.getenv("S3_BUCKET_NAME"), Key=file_key)
+            _raw = _obj["Body"].read()
+            _mime = _obj.get("ContentType", "application/octet-stream")
+            background_tasks.add_task(
+                generate_and_store_thumbnail,
+                voucher_id=db_item.id,
+                file_bytes=_raw,
+                mime_type=_mime,
+                db_session_factory=sessionLocal,
+            )
+        except Exception as _te:
+            import logging as _log
+            _log.getLogger(__name__).warning("Could not fetch file for thumbnail: %s", _te)
     return _pv_to_dict(db_item)
 
 def _pv_to_dict(pv):
@@ -1044,27 +1081,28 @@ def _pv_to_dict(pv):
         "discount": pv.discount,
         "file_key": pv.file_key,
         "status": pv.status,
+        "thumbnail": getattr(pv, "thumbnail", None),
     }
 
 @app.get("/pending-vouchers")
 def get_pending_vouchers(db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
-    query = db.query(PendingVouchers).filter(PendingVouchers.status == "pending")
+    query = db.query(Vouchers).filter(Vouchers.status == "pending")
     if current_uid:
-        query = query.filter(or_(PendingVouchers.unique_id == current_uid, PendingVouchers.unique_id.is_(None), PendingVouchers.unique_id == ""))
-    rows = query.order_by(PendingVouchers.id.asc()).all()
+        query = query.filter(or_(Vouchers.unique_id == current_uid, Vouchers.unique_id.is_(None), Vouchers.unique_id == ""))
+    rows = query.order_by(Vouchers.id.asc()).all()
     return [_pv_to_dict(r) for r in rows]
 
 @app.get("/pending-vouchers/stats")
 def get_pending_stats(db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
     if current_uid:
-        uid_filter = or_(PendingVouchers.unique_id == current_uid, PendingVouchers.unique_id.is_(None), PendingVouchers.unique_id == "")
-        pending_count = db.query(PendingVouchers).filter(PendingVouchers.status == "pending", uid_filter).count()
-        done_count = db.query(PendingVouchers).filter(PendingVouchers.status.in_(["accepted", "rejected"]), uid_filter).count()
-        total_count = db.query(PendingVouchers).filter(uid_filter).count()
+        uid_filter = or_(Vouchers.unique_id == current_uid, Vouchers.unique_id.is_(None), Vouchers.unique_id == "")
+        pending_count = db.query(Vouchers).filter(Vouchers.status == "pending", uid_filter).count()
+        done_count = db.query(Vouchers).filter(Vouchers.status == "accepted", uid_filter).count()
+        total_count = db.query(Vouchers).filter(uid_filter).count()
     else:
-        pending_count = db.query(PendingVouchers).filter(PendingVouchers.status == "pending").count()
-        done_count = db.query(PendingVouchers).filter(PendingVouchers.status.in_(["accepted", "rejected"])).count()
-        total_count = db.query(PendingVouchers).count()
+        pending_count = db.query(Vouchers).filter(Vouchers.status == "pending").count()
+        done_count = db.query(Vouchers).filter(Vouchers.status == "accepted").count()
+        total_count = db.query(Vouchers).count()
     return {
         "pending": pending_count,
         "done": done_count,
@@ -1073,69 +1111,31 @@ def get_pending_stats(db: Session = Depends(get_db), current_uid: str = Depends(
 
 @app.post("/pending-vouchers/{item_id}/accept")
 def accept_pending_voucher(item_id: int, payload: VoucherSchema, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
-    query = db.query(PendingVouchers).filter(PendingVouchers.id == item_id)
+    query = db.query(Vouchers).filter(Vouchers.id == item_id, Vouchers.status == "pending")
     if current_uid:
-        query = query.filter(or_(PendingVouchers.unique_id == current_uid, PendingVouchers.unique_id.is_(None), PendingVouchers.unique_id == ""))
-    pending = query.first()
-    if not pending:
+        query = query.filter(or_(Vouchers.unique_id == current_uid, Vouchers.unique_id.is_(None), Vouchers.unique_id == ""))
+    voucher = query.first()
+    if not voucher:
         raise HTTPException(status_code=404, detail="Pending voucher not found")
-    
-    # Check if a Voucher record with this file_key or voucher_no already exists in Vouchers table
-    existing_v = None
-    target_uid = current_uid or pending.unique_id
-    if pending.file_key:
-        query_v = db.query(Vouchers).filter(Vouchers.file_key == pending.file_key)
-        if target_uid:
-            query_v = query_v.filter(or_(Vouchers.unique_id == target_uid, Vouchers.unique_id.is_(None), Vouchers.unique_id == ""))
-        existing_v = query_v.first()
-    if not existing_v and (payload.voucher_no or pending.voucher_no):
-        v_no = payload.voucher_no or pending.voucher_no
-        query_v = db.query(Vouchers).filter(Vouchers.voucher_no == v_no)
-        if target_uid:
-            query_v = query_v.filter(or_(Vouchers.unique_id == target_uid, Vouchers.unique_id.is_(None), Vouchers.unique_id == ""))
-        existing_v = query_v.first()
 
-    if existing_v:
-        existing_v.voucher_type = payload.voucher_type
-        existing_v.date = payload.date
-        existing_v.voucher_no = payload.voucher_no
-        existing_v.party = payload.party
-        existing_v.items = payload.items
-        existing_v.amount = payload.amount
-        existing_v.gst_amount = payload.gst_amount
-        existing_v.discount = payload.discount
-        existing_v.status = "accepted"
-        existing_v.meta_type = payload.meta_type
-        existing_v.meta = payload.meta
-        if target_uid and not existing_v.unique_id:
-            existing_v.unique_id = target_uid
-        voucher = existing_v
-    else:
-        # Add to Vouchers table
-        voucher = Vouchers(
-            unique_id=target_uid,
-            voucher_type=payload.voucher_type,
-            date=payload.date,
-            voucher_no=payload.voucher_no,
-            party=payload.party,
-            items=payload.items,
-            amount=payload.amount,
-            gst_amount=payload.gst_amount,
-            discount=payload.discount,
-            status="accepted",
-            file_key=pending.file_key,
-            meta_type=payload.meta_type,
-            meta=payload.meta
-        )
-        db.add(voucher)
-    pending.status = "accepted"
-    if target_uid and not pending.unique_id:
-        pending.unique_id = target_uid
-    
+    target_uid = current_uid or voucher.unique_id
+    voucher.voucher_type = payload.voucher_type
+    voucher.date = payload.date
+    voucher.voucher_no = payload.voucher_no
+    voucher.party = payload.party
+    voucher.items = payload.items
+    voucher.amount = payload.amount
+    voucher.gst_amount = payload.gst_amount
+    voucher.discount = payload.discount
+    voucher.meta_type = payload.meta_type
+    voucher.meta = payload.meta
+    voucher.status = "accepted"
+    if target_uid and not voucher.unique_id:
+        voucher.unique_id = target_uid
+
     try:
         db.commit()
         db.refresh(voucher)
-        db.refresh(pending)
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
@@ -1143,21 +1143,19 @@ def accept_pending_voucher(item_id: int, payload: VoucherSchema, db: Session = D
 
 @app.post("/pending-vouchers/{item_id}/reject")
 def reject_pending_voucher(item_id: int, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
-    query = db.query(PendingVouchers).filter(PendingVouchers.id == item_id)
+    query = db.query(Vouchers).filter(Vouchers.id == item_id, Vouchers.status == "pending")
     if current_uid:
-        query = query.filter(or_(PendingVouchers.unique_id == current_uid, PendingVouchers.unique_id.is_(None), PendingVouchers.unique_id == ""))
-    pending = query.first()
-    if not pending:
+        query = query.filter(or_(Vouchers.unique_id == current_uid, Vouchers.unique_id.is_(None), Vouchers.unique_id == ""))
+    voucher = query.first()
+    if not voucher:
         raise HTTPException(status_code=404, detail="Pending voucher not found")
-    pending.status = "rejected"
-    if current_uid and not pending.unique_id:
-        pending.unique_id = current_uid
     try:
+        db.delete(voucher)
         db.commit()
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
-    return {"message": "Voucher rejected"}
+    return {"message": "Voucher rejected and deleted"}
 
 def _bs_to_dict(bs):
     return {
@@ -1845,7 +1843,7 @@ def reset_whatsapp_session(payload: WhatsAppResetSessionSchema):
     return {"message": f"Session for wa_id '{payload.wa_id}' reset to MAIN_MENU"}
 
 @app.post("/invoices/ingest")
-def ingest_invoice(payload: WhatsAppIngestInvoiceSchema, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
+def ingest_invoice(payload: WhatsAppIngestInvoiceSchema, background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
     """Accepts file/file_key + business_id/user_id + source=whatsapp, performs OCR extraction, and creates voucher records."""
     target_uid = None
     if payload.user_id:
@@ -1945,21 +1943,6 @@ def ingest_invoice(payload: WhatsAppIngestInvoiceSchema, db: Session = Depends(g
     discount = _to_float(report.get("discount"))
     items = report.get("items") or []
 
-    pv = PendingVouchers(
-        unique_id=target_uid,
-        voucher_type=voucher_type,
-        voucher_no=voucher_no,
-        date=date_val,
-        party=party,
-        items=items,
-        amount=amount,
-        gst_amount=gst_amount,
-        discount=discount,
-        file_key=file_key,
-        status="pending"
-    )
-    db.add(pv)
-
     vch = Vouchers(
         unique_id=target_uid,
         voucher_type=voucher_type,
@@ -1977,14 +1960,35 @@ def ingest_invoice(payload: WhatsAppIngestInvoiceSchema, db: Session = Depends(g
 
     try:
         db.commit()
-        db.refresh(pv)
         db.refresh(vch)
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+    # Enqueue async thumbnail generation (non-blocking)
+    if file_key:
+        try:
+            import boto3 as _boto3
+            _s3 = _boto3.client(
+                "s3",
+                region_name=os.getenv("S3_REGION"),
+                aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
+                aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
+            )
+            _obj = _s3.get_object(Bucket=os.getenv("S3_BUCKET_NAME"), Key=file_key)
+            _raw = _obj["Body"].read()
+            _mime = _obj.get("ContentType", "application/octet-stream")
+            background_tasks.add_task(
+                generate_and_store_thumbnail,
+                voucher_id=vch.id,
+                file_bytes=_raw,
+                mime_type=_mime,
+                db_session_factory=sessionLocal,
+            )
+        except Exception as _te:
+            import logging as _log
+            _log.getLogger(__name__).warning("Could not fetch file for thumbnail (ingest): %s", _te)
     return {
-        "message": "Invoice ingested successfully into processing queue and voucher ledger",
-        "pending_voucher_id": pv.id,
+        "message": "Invoice ingested successfully into processing queue",
         "voucher_id": vch.id,
         "file_key": file_key,
         "source": payload.source,
@@ -1997,7 +2001,7 @@ def ingest_invoice(payload: WhatsAppIngestInvoiceSchema, db: Session = Depends(g
 def get_batch_status(batch_id: str, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
     """Poll/aggregate batch processing results for summary message."""
     pattern = f"%{batch_id}%"
-    pending_items = db.query(PendingVouchers).filter(PendingVouchers.file_key.like(pattern), PendingVouchers.unique_id == current_uid).all()
+    pending_items = db.query(Vouchers).filter(Vouchers.file_key.like(pattern), Vouchers.unique_id == current_uid).all()
     total_received = len(pending_items)
     processed_count = sum(1 for item in pending_items if item.status == "accepted")
     rejected_count = sum(1 for item in pending_items if item.status == "rejected")
@@ -2121,9 +2125,9 @@ def link_whatsapp_account(payload: WhatsAppLinkSchema, db: Session = Depends(get
         acc.status = "active"
         acc.verified_at = datetime.utcnow()
 
-    # Backfill any existing orphan pending vouchers or vouchers without unique_id
-    orphans = db.query(PendingVouchers).filter(
-        (PendingVouchers.unique_id.is_(None)) | (PendingVouchers.unique_id == "")
+    # Backfill any existing orphan vouchers without unique_id
+    orphans = db.query(Vouchers).filter(
+        (Vouchers.unique_id.is_(None)) | (Vouchers.unique_id == "")
     ).all()
     for oph in orphans:
         oph.unique_id = effective_uid

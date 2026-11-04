@@ -4,7 +4,7 @@ from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
 from sqlalchemy.orm import Session
-from database import stock, godown, BankStatements, BRS, Vouchers, PendingVouchers
+from database import stock, godown, BankStatements, BRS, Vouchers
 
 _REPORTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Reports")
 os.makedirs(_REPORTS_DIR, exist_ok=True)
@@ -202,13 +202,13 @@ def generate_summary_report(db: Session, user_id: int, period: str, unique_id: O
     file_path = os.path.normpath(os.path.join(_REPORTS_DIR, filename))
 
     vch_q = db.query(Vouchers)
-    pv_q = db.query(PendingVouchers).filter(PendingVouchers.status == 'pending')
+    pv_q = db.query(Vouchers).filter(Vouchers.status == 'pending')
     stmt_q = db.query(BankStatements)
     stock_q = db.query(stock)
 
     if unique_id:
         vch_q = vch_q.filter(Vouchers.unique_id == unique_id)
-        pv_q = pv_q.filter(PendingVouchers.unique_id == unique_id)
+        pv_q = pv_q.filter(Vouchers.unique_id == unique_id)
         stmt_q = stmt_q.filter(BankStatements.unique_id == unique_id)
         stock_q = stock_q.filter(stock.unique_id == unique_id)
 

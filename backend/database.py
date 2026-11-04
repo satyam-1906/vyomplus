@@ -109,25 +109,7 @@ class Vouchers(Base):
     __tablename__ = "vouchers"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     unique_id: Mapped[Optional[str]] = mapped_column(String, index=True, nullable=True)
-    voucher_type: Mapped[str] = mapped_column(String)
-    date: Mapped[str] = mapped_column(String)
-    voucher_no: Mapped[str] = mapped_column(String, unique=True, index=True)
-    party: Mapped[str] = mapped_column(String)
-    items: Mapped[List[Dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list)
-    amount: Mapped[float] = mapped_column(Float)
-    gst_amount: Mapped[float] = mapped_column(Float)
-    discount: Mapped[float] = mapped_column(Float)
-    status: Mapped[str] = mapped_column(String, default="pending")
-    file_key: Mapped[str] = mapped_column(String, nullable=True)
-    # NEW — voucher type tag + arbitrary type-specific data store
-    meta_type: Mapped[Optional[str]] = mapped_column(String, nullable=True)
-    meta: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSONB, nullable=True)
-
-class PendingVouchers(Base):
-    __tablename__ = "pending_vouchers"
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    unique_id: Mapped[Optional[str]] = mapped_column(String, index=True, nullable=True)
-    voucher_type: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    voucher_type: Mapped[Optional[str]] = mapped_column(String, nullable=True, default="Sales")
     date: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     voucher_no: Mapped[Optional[str]] = mapped_column(String, index=True, nullable=True)
     party: Mapped[Optional[str]] = mapped_column(String, nullable=True)
@@ -135,8 +117,13 @@ class PendingVouchers(Base):
     amount: Mapped[float] = mapped_column(Float, default=0.0)
     gst_amount: Mapped[float] = mapped_column(Float, default=0.0)
     discount: Mapped[float] = mapped_column(Float, default=0.0)
-    file_key: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     status: Mapped[str] = mapped_column(String, default="pending")
+    file_key: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    # NEW — voucher type tag + arbitrary type-specific data store
+    meta_type: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    meta: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSONB, nullable=True)
+    # Cloudinary low-res thumbnail URL (populated asynchronously)
+    thumbnail: Mapped[Optional[str]] = mapped_column(String, nullable=True)
 
 class History(Base):
     __tablename__ = "histories"

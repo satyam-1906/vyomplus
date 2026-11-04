@@ -79,19 +79,70 @@ function updateMetrics() {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Render table                                                        */
+/*  View switcher & HTML escape helper                                */
+/* ------------------------------------------------------------------ */
+function escHtml(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
+let currentViewMode = localStorage.getItem('voucher_view_mode') || 'ledger';
+
+function setViewMode(mode) {
+    currentViewMode = mode;
+    try {
+        localStorage.setItem('voucher_view_mode', mode);
+    } catch (_) {}
+
+    const ledgerBtn = document.getElementById('view-ledger-btn');
+    const galleryBtn = document.getElementById('view-gallery-btn');
+    const ledgerContainer = document.getElementById('ledger-view-container');
+    const galleryContainer = document.getElementById('gallery-view-container');
+
+    if (mode === 'gallery') {
+        if (ledgerBtn) ledgerBtn.classList.remove('active');
+        if (galleryBtn) galleryBtn.classList.add('active');
+        if (ledgerContainer) ledgerContainer.style.display = 'none';
+        if (galleryContainer) galleryContainer.style.display = 'block';
+    } else {
+        if (ledgerBtn) ledgerBtn.classList.add('active');
+        if (galleryBtn) galleryBtn.classList.remove('active');
+        if (ledgerContainer) ledgerContainer.style.display = 'block';
+        if (galleryContainer) galleryContainer.style.display = 'none';
+    }
+    renderVouchers();
+}
+
+/* ------------------------------------------------------------------ */
+/*  Render dispatcher                                                 */
 /* ------------------------------------------------------------------ */
 function renderVouchers() {
-    tbody.innerHTML = '';
-
     const query      = (document.getElementById('search-input')?.value ?? '').toLowerCase().trim();
     const typeFilter = document.getElementById('filter-type')?.value ?? 'All Types';
 
     const filtered = vouchers.filter(function(v) {
-        const matchesType  = typeFilter === 'All Types' || v.voucher_type.toLowerCase() === typeFilter.toLowerCase();
-        const searchTarget = (v.voucher_no + v.party + v.amount + v.gst_amount).toLowerCase();
+        const matchesType  = typeFilter === 'All Types' || (v.voucher_type && v.voucher_type.toLowerCase() === typeFilter.toLowerCase());
+        const searchTarget = ((v.voucher_no || '') + (v.party || '') + (v.amount || '') + (v.gst_amount || '')).toLowerCase();
         return matchesType && searchTarget.includes(query);
     });
+
+    if (currentViewMode === 'gallery') {
+        renderGalleryView(filtered);
+    } else {
+        renderLedgerView(filtered);
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Render Ledger (Table) View                                        */
+/* ------------------------------------------------------------------ */
+function renderLedgerView(filtered) {
+    tbody.innerHTML = '';
 
     if (filtered.length === 0) {
         const tr = document.createElement('tr');
@@ -110,14 +161,14 @@ function renderVouchers() {
         tr.innerHTML =
             '<td style="padding:14px 20px;color:#2563EB;font-weight:600;font-family:monospace;">' +
                 '<span class="expansion-chevron" id="chevron-' + recordId + '" style="margin-right:8px;"><i class="ti ti-chevron-right"></i></span>' +
-                v.voucher_no +
+                escHtml(v.voucher_no) +
             '</td>' +
             '<td style="padding:14px 20px;color:var(--color-text-secondary);">' + displayDate(v.date) + '</td>' +
-            '<td style="padding:14px 20px;"><span style="background:rgba(37,99,235,.1);color:#2563EB;border-radius:6px;padding:3px 10px;font-size:12px;font-weight:600;">' + v.voucher_type + '</span></td>' +
-            '<td style="padding:14px 20px;color:var(--color-text-primary);">' + v.party + '</td>' +
+            '<td style="padding:14px 20px;"><span style="background:rgba(37,99,235,.1);color:#2563EB;border-radius:6px;padding:3px 10px;font-size:12px;font-weight:600;">' + escHtml(v.voucher_type) + '</span></td>' +
+            '<td style="padding:14px 20px;color:var(--color-text-primary);">' + escHtml(v.party) + '</td>' +
             '<td style="padding:14px 20px;text-align:right;font-weight:700;color:var(--color-text-primary);">' + formatCurrency(v.amount) + '</td>' +
             '<td style="padding:14px 20px;text-align:right;color:var(--color-text-secondary);">' + formatCurrency(v.gst_amount) + '</td>' +
-            '<td style="padding:14px 20px;"><span style="color:' + (statusColor[v.status.toLowerCase()] || '#94a3b8') + ';font-weight:600;font-size:12px;text-transform:capitalize;">' + v.status + '</span></td>' +
+            '<td style="padding:14px 20px;"><span style="color:' + (statusColor[(v.status || '').toLowerCase()] || '#94a3b8') + ';font-weight:600;font-size:12px;text-transform:capitalize;">' + escHtml(v.status) + '</span></td>' +
             '<td style="padding:14px 20px;text-align:right;position:relative;">' +
                 '<button class="action-btn" style="background:none;border:none;color:var(--color-text-secondary);cursor:pointer;font-size:16px;padding:4px;" onclick="event.stopPropagation(); toggleDropdown(event, \'' + recordId + '\')"><i class="ti ti-dots-vertical"></i></button>' +
                 '<div class="action-dropdown" id="dropdown-' + recordId + '">' +
@@ -138,11 +189,11 @@ function renderVouchers() {
                 const qty = item.qty !== undefined ? item.qty : (item.quantity || 1);
                 const rate = item.rate !== undefined ? item.rate : (item.price || 0);
                 const godownCell = item.godown
-                    ? `<td style="color:#2563EB;padding:8px 12px;text-align:left;">${item.godown}</td>`
+                    ? `<td style="color:#2563EB;padding:8px 12px;text-align:left;">${escHtml(item.godown)}</td>`
                     : `<td style="color:var(--color-text-muted);padding:8px 12px;text-align:left;">—</td>`;
                 return `
                     <tr>
-                        <td style="color:var(--color-text-secondary);padding:8px 12px;text-align:left;">${itemName}</td>
+                        <td style="color:var(--color-text-secondary);padding:8px 12px;text-align:left;">${escHtml(itemName)}</td>
                         ${godownCell}
                         <td style="color:var(--color-text-secondary);padding:8px 12px;text-align:right;">${qty}</td>
                         <td style="color:var(--color-text-secondary);padding:8px 12px;text-align:right;">${formatCurrency(rate)}</td>
@@ -216,14 +267,12 @@ function renderVouchers() {
             
             if (isClosed) {
                 detailTr.style.display = 'table-row';
-                // Trigger layout reflow to ensure the transition runs
                 detailTr.offsetHeight;
                 detailTr.classList.add('open');
                 if (chevron) chevron.style.transform = 'rotate(90deg)';
             } else {
                 detailTr.classList.remove('open');
                 if (chevron) chevron.style.transform = 'rotate(0deg)';
-                // Wait for CSS transition (0.35s / 350ms) to complete before setting display to none
                 setTimeout(() => {
                     if (!detailTr.classList.contains('open')) {
                         detailTr.style.display = 'none';
@@ -238,10 +287,235 @@ function renderVouchers() {
 }
 
 /* ------------------------------------------------------------------ */
+/*  Render Gallery (Cards) View                                       */
+/* ------------------------------------------------------------------ */
+function renderGalleryView(filtered) {
+    const grid = document.getElementById('voucher-gallery-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+
+    if (filtered.length === 0) {
+        grid.innerHTML = `
+            <div style="grid-column: 1 / -1; padding: 48px 20px; text-align: center; color: var(--color-text-muted);">
+                <i class="ti ti-file-search" style="font-size: 36px; display: block; margin-bottom: 10px; opacity: 0.6;"></i>
+                <div style="font-size: 14px; font-weight: 600; color: var(--color-text-secondary);">No vouchers found</div>
+                <div style="font-size: 12px; margin-top: 4px;">Try adjusting your search terms or filter criteria.</div>
+            </div>`;
+        return;
+    }
+
+    filtered.forEach(function(v) {
+        const recordId = v.id || v.voucher_no;
+        const card = document.createElement('div');
+        card.className = 'gallery-card';
+        card.setAttribute('data-id', recordId);
+
+        const statusLower = (v.status || 'pending').toLowerCase();
+        const statColor = statusColor[statusLower] || '#94a3b8';
+
+        // Thumbnail or fallback
+        const thumbContent = v.thumbnail
+            ? `<img src="${v.thumbnail}" alt="Voucher ${escHtml(v.voucher_no || '')}" class="gallery-card-thumb" loading="lazy">`
+            : `<div class="gallery-card-fallback-icon">
+                <i class="ti ti-receipt-2" style="font-size: 38px; color: rgba(118,159,205,0.45);"></i>
+                <span style="font-size: 10.5px; font-weight: 600; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.05em;">${escHtml(v.voucher_type || 'Voucher')}</span>
+               </div>`;
+
+        const itemCount = Array.isArray(v.items) ? v.items.length : 0;
+        const itemText = itemCount > 0 ? `${itemCount} item${itemCount > 1 ? 's' : ''}` : 'No items';
+
+        card.innerHTML = `
+            <div class="gallery-card-thumb-wrap">
+                ${thumbContent}
+                <div class="gallery-card-badges">
+                    <span class="gallery-type-pill">${escHtml(v.voucher_type || 'Sales')}</span>
+                    <span class="gallery-status-pill" style="color: ${statColor};">
+                        <span style="width:6px; height:6px; border-radius:50%; background:${statColor}; display:inline-block;"></span>
+                        ${escHtml(v.status || 'pending')}
+                    </span>
+                </div>
+                <div class="gallery-card-overlay-hint">
+                    <i class="ti ti-maximize"></i> Details
+                </div>
+            </div>
+            <div class="gallery-card-body">
+                <div class="gallery-card-meta-row">
+                    <span class="gallery-card-vno">${escHtml(v.voucher_no || '—')}</span>
+                    <span class="gallery-card-date">${displayDate(v.date)}</span>
+                </div>
+                <div class="gallery-card-party" title="${escHtml(v.party || '—')}">${escHtml(v.party || '—')}</div>
+                <div class="gallery-card-footer">
+                    <div>
+                        <div class="gallery-card-amount">${formatCurrency(v.amount)}</div>
+                        <div class="gallery-card-sub">${itemText} · GST ${formatCurrency(v.gst_amount)}</div>
+                    </div>
+                    <div style="position:relative;">
+                        <button class="action-btn" style="background:none;border:none;color:var(--color-text-secondary);cursor:pointer;font-size:16px;padding:4px;" onclick="event.stopPropagation(); toggleDropdown(event, 'gal-${recordId}')" title="More options">
+                            <i class="ti ti-dots-vertical"></i>
+                        </button>
+                        <div class="action-dropdown" id="dropdown-gal-${recordId}">
+                            <div class="action-dropdown-item" onclick="event.stopPropagation(); triggerEditVoucher('${recordId}')"><i class="ti ti-edit"></i> Edit</div>
+                            <div class="action-dropdown-item remove" onclick="event.stopPropagation(); triggerRemoveVoucher('${recordId}')"><i class="ti ti-trash"></i> Remove</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        card.addEventListener('click', function(e) {
+            if (e.target.closest('.action-btn') || e.target.closest('.action-dropdown')) return;
+            openGalleryDetailModal(recordId);
+        });
+
+        grid.appendChild(card);
+    });
+}
+
+/* ------------------------------------------------------------------ */
+/*  Gallery Detail Modal                                              */
+/* ------------------------------------------------------------------ */
+let currentDetailVoucherId = null;
+
+function openGalleryDetailModal(id) {
+    const v = vouchers.find(item => (item.id || item.voucher_no) == id);
+    if (!v) return;
+
+    currentDetailVoucherId = v.id || v.voucher_no;
+
+    const modal = document.getElementById('voucher-detail-modal');
+    if (!modal) return;
+
+    // Header info
+    const vnoEl = document.getElementById('modal-detail-vno');
+    const typeEl = document.getElementById('modal-detail-type');
+    const statusEl = document.getElementById('modal-detail-status');
+
+    if (vnoEl) vnoEl.innerHTML = `<i class="ti ti-receipt-2" style="color:#2563EB;"></i> ${escHtml(v.voucher_no || 'Voucher')}`;
+    if (typeEl) {
+        typeEl.textContent = v.voucher_type || 'Sales';
+    }
+    if (statusEl) {
+        const statLower = (v.status || 'pending').toLowerCase();
+        const statColor = statusColor[statLower] || '#94a3b8';
+        statusEl.innerHTML = `<span style="width:6px;height:6px;border-radius:50%;background:${statColor};display:inline-block;"></span> ${escHtml(v.status || 'pending')}`;
+        statusEl.style.color = statColor;
+    }
+
+    // Thumbnail / File Preview Box
+    const thumbBox = document.getElementById('modal-detail-thumb-container');
+    const actionsBox = document.getElementById('modal-detail-file-actions');
+    const fileUrl = v.file_key ? `${window.API_BASE}/get-file?file_key=${encodeURIComponent(v.file_key)}` : null;
+
+    if (thumbBox) {
+        if (v.thumbnail) {
+            thumbBox.innerHTML = `
+                <a href="${fileUrl || v.thumbnail}" target="_blank" style="display:block;width:100%;height:100%;" title="Click to view full resolution document">
+                    <img src="${v.thumbnail}" alt="Thumbnail" class="detail-modal-img" style="cursor:zoom-in;">
+                </a>`;
+        } else {
+            thumbBox.innerHTML = `
+                <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--color-text-muted);">
+                    <i class="ti ti-file-invoice" style="font-size:48px;opacity:0.4;"></i>
+                    <span style="font-size:11px;">No document preview available</span>
+                </div>`;
+        }
+    }
+
+    if (actionsBox) {
+        if (fileUrl) {
+            actionsBox.innerHTML = `
+                <a href="${fileUrl}" target="_blank" class="btn-modal-submit" style="text-decoration:none;display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 12px;font-size:12px;border-radius:7px;">
+                    <i class="ti ti-external-link"></i> View Full Document
+                </a>`;
+        } else if (v.thumbnail) {
+            actionsBox.innerHTML = `
+                <a href="${v.thumbnail}" target="_blank" class="btn-modal-submit" style="text-decoration:none;display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 12px;font-size:12px;border-radius:7px;">
+                    <i class="ti ti-external-link"></i> View CDN Image
+                </a>`;
+        } else {
+            actionsBox.innerHTML = '';
+        }
+    }
+
+    // Meta details
+    const dateEl = document.getElementById('modal-detail-date');
+    const partyEl = document.getElementById('modal-detail-party');
+    const amountEl = document.getElementById('modal-detail-amount');
+    const gstEl = document.getElementById('modal-detail-gst');
+    const discountEl = document.getElementById('modal-detail-discount');
+
+    if (dateEl) dateEl.textContent = displayDate(v.date);
+    if (partyEl) partyEl.textContent = v.party || '—';
+    if (amountEl) amountEl.textContent = formatCurrency(v.amount);
+    if (gstEl) gstEl.textContent = formatCurrency(v.gst_amount);
+
+    const discountAmount = parseFloat(v.discount) || 0;
+    if (discountEl) {
+        discountEl.textContent = discountAmount > 0 ? `Discount Applied: ${formatCurrency(discountAmount)}` : 'No discount applied';
+    }
+
+    // Line items table
+    const itemsTbody = document.getElementById('modal-detail-items-tbody');
+    if (itemsTbody) {
+        if (Array.isArray(v.items) && v.items.length > 0) {
+            itemsTbody.innerHTML = v.items.map(item => {
+                const itemName = item.item_name || item.name || item.itemName || 'Item';
+                const qty = item.qty !== undefined ? item.qty : (item.quantity || 1);
+                const rate = item.rate !== undefined ? item.rate : (item.price || 0);
+                const godownCell = item.godown
+                    ? `<td style="color:#2563EB;padding:8px 10px;">${escHtml(item.godown)}</td>`
+                    : `<td style="color:var(--color-text-muted);padding:8px 10px;">—</td>`;
+                return `
+                    <tr style="border-bottom:1px solid rgba(255,255,255,0.04);">
+                        <td style="color:var(--color-text-secondary);padding:8px 10px;">${escHtml(itemName)}</td>
+                        ${godownCell}
+                        <td style="color:var(--color-text-secondary);padding:8px 10px;text-align:right;">${qty}</td>
+                        <td style="color:var(--color-text-secondary);padding:8px 10px;text-align:right;">${formatCurrency(rate)}</td>
+                        <td style="color:var(--color-text-primary);padding:8px 10px;text-align:right;font-weight:600;">${formatCurrency(qty * rate)}</td>
+                    </tr>`;
+            }).join('');
+        } else {
+            itemsTbody.innerHTML = '<tr><td colspan="5" style="color:var(--color-text-muted);text-align:center;padding:16px;">No items itemized in this voucher.</td></tr>';
+        }
+    }
+
+    // Edit & Delete buttons inside modal
+    const editBtn = document.getElementById('modal-detail-edit-btn');
+    if (editBtn) {
+        editBtn.onclick = () => {
+            closeGalleryDetailModal();
+            triggerEditVoucher(currentDetailVoucherId);
+        };
+    }
+    const delBtn = document.getElementById('modal-detail-delete-btn');
+    if (delBtn) {
+        delBtn.onclick = () => {
+            closeGalleryDetailModal();
+            triggerRemoveVoucher(currentDetailVoucherId);
+        };
+    }
+
+    modal.classList.add('show');
+    document.body.style.overflow = 'hidden';
+}
+
+function closeGalleryDetailModal() {
+    const modal = document.getElementById('voucher-detail-modal');
+    if (modal) {
+        modal.classList.remove('show');
+    }
+    document.body.style.overflow = '';
+}
+
+/* ------------------------------------------------------------------ */
 /*  Fetch vouchers from the API on load                                 */
 /* ------------------------------------------------------------------ */
 async function loadVouchers() {
     tbody.innerHTML = '<tr><td colspan="8" style="padding:24px;text-align:center;color:var(--color-text-muted);">Loading vouchers…</td></tr>';
+    const grid = document.getElementById('voucher-gallery-grid');
+    if (grid) {
+        grid.innerHTML = '<div style="grid-column: 1 / -1; padding: 48px 20px; text-align: center; color: var(--color-text-muted);"><i class="ti ti-loader-2" style="font-size: 28px; animation: spin 1s linear infinite; display: inline-block; margin-bottom: 8px;"></i><div>Loading vouchers…</div></div>';
+    }
     try {
         const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
         const res = await fetch(window.API_BASE + '/vouchers', {
@@ -254,6 +528,9 @@ async function loadVouchers() {
     } catch (err) {
         console.error('[Vouchers] Load failed:', err);
         tbody.innerHTML = '<tr><td colspan="8" style="padding:24px;text-align:center;color:#f87171;">Failed to load vouchers. Is the backend running?</td></tr>';
+        if (grid) {
+            grid.innerHTML = '<div style="grid-column: 1 / -1; padding: 48px 20px; text-align: center; color: #f87171;">Failed to load vouchers. Is the backend running?</div>';
+        }
         updateMetrics();
         return;
     }
@@ -261,9 +538,34 @@ async function loadVouchers() {
     updateMetrics();
 }
 
+// View toggle listeners
+const viewLedgerBtn = document.getElementById('view-ledger-btn');
+const viewGalleryBtn = document.getElementById('view-gallery-btn');
+if (viewLedgerBtn) viewLedgerBtn.addEventListener('click', () => setViewMode('ledger'));
+if (viewGalleryBtn) viewGalleryBtn.addEventListener('click', () => setViewMode('gallery'));
+
+// Detail modal close listeners
+const modalDetailCloseBtn = document.getElementById('modal-detail-close-btn');
+const modalDetailCloseFooterBtn = document.getElementById('modal-detail-close-footer-btn');
+const voucherDetailModal = document.getElementById('voucher-detail-modal');
+
+if (modalDetailCloseBtn) modalDetailCloseBtn.addEventListener('click', closeGalleryDetailModal);
+if (modalDetailCloseFooterBtn) modalDetailCloseFooterBtn.addEventListener('click', closeGalleryDetailModal);
+if (voucherDetailModal) {
+    voucherDetailModal.addEventListener('click', function(e) {
+        if (e.target === voucherDetailModal) closeGalleryDetailModal();
+    });
+}
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') closeGalleryDetailModal();
+});
+
+// Initialize view mode state
+setViewMode(currentViewMode);
+
 loadVouchers();
-document.getElementById('search-input').addEventListener('input', renderVouchers);
-document.getElementById('filter-type').addEventListener('change', renderVouchers);
+document.getElementById('search-input')?.addEventListener('input', renderVouchers);
+document.getElementById('filter-type')?.addEventListener('change', renderVouchers);
 
 /* ------------------------------------------------------------------ */
 /*  Item row helpers for VoucherSchema alignment                      */

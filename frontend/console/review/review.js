@@ -113,12 +113,23 @@ async function renderCurrentVoucher() {
     }
 
     /* Load file preview — proxy through backend to avoid S3 CORS restrictions */
-    if (item.file_key) {
-        previewBody.innerHTML = `
-            <div style="display:flex;align-items:center;gap:12px;color:var(--color-text-muted);">
-                <div class="spinner"></div>
-                <span style="font-size:13px;">Loading preview…</span>
-            </div>`;
+    if (item.file_key || item.thumbnail) {
+        if (item.thumbnail) {
+            previewBody.innerHTML = `
+                <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;">
+                    <img src="${item.thumbnail}" alt="Thumbnail preview" style="max-width:280px;border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);">
+                    <div style="display:flex;align-items:center;gap:8px;color:var(--color-text-muted);font-size:12px;">
+                        <div class="spinner" style="width:14px;height:14px;"></div>
+                        <span>Loading full-resolution preview…</span>
+                    </div>
+                </div>`;
+        } else {
+            previewBody.innerHTML = `
+                <div style="display:flex;align-items:center;gap:12px;color:var(--color-text-muted);">
+                    <div class="spinner"></div>
+                    <span style="font-size:13px;">Loading preview…</span>
+                </div>`;
+        }
 
         // Revoke any previous blob URL to avoid memory leaks
         if (previewBody._blobUrl) {
@@ -126,7 +137,7 @@ async function renderCurrentVoucher() {
             previewBody._blobUrl = null;
         }
 
-        const ext = item.file_key.split('.').pop().toLowerCase();
+        const ext = (item.file_key || '').split('.').pop().toLowerCase();
 
         try {
             const fileAuthHeaders = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
@@ -165,11 +176,19 @@ async function renderCurrentVoucher() {
                     </div>`;
             }
         } catch (e) {
-            previewBody.innerHTML = `
-                <div class="empty-state">
-                    <i class="ti ti-alert-triangle" style="color:#ef4444;"></i>
-                    <p>${e.message}</p>
-                </div>`;
+            if (item.thumbnail) {
+                previewBody.innerHTML = `
+                    <div style="display:flex;flex-direction:column;align-items:center;gap:12px;padding:24px;">
+                        <img src="${item.thumbnail}" alt="Voucher thumbnail" style="max-width:320px;border-radius:8px;border:1px solid rgba(255,255,255,0.15);box-shadow:0 6px 16px rgba(0,0,0,0.4);">
+                        <span style="font-size:12px;color:var(--color-text-muted);">Displaying Cloudinary CDN thumbnail (full file could not be loaded).</span>
+                    </div>`;
+            } else {
+                previewBody.innerHTML = `
+                    <div class="empty-state">
+                        <i class="ti ti-alert-triangle" style="color:#ef4444;"></i>
+                        <p>${e.message}</p>
+                    </div>`;
+            }
         }
     } else {
         previewBody.innerHTML = `

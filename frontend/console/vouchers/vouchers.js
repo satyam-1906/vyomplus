@@ -157,28 +157,52 @@ function renderVouchers() {
         const discountAmount = parseFloat(v.discount) || 0;
         const discountText = discountAmount > 0 ? `Discount Applied: ${formatCurrency(discountAmount)}` : 'No discount applied';
 
+        const fileUrl = v.file_key ? `${window.API_BASE}/get-file?file_key=${encodeURIComponent(v.file_key)}` : '#';
+        const thumbHtml = v.thumbnail
+            ? `<div style="flex-shrink:0; display:flex; flex-direction:column; align-items:center; gap:8px; width:150px; padding-left:12px; border-left:1px solid rgba(255,255,255,0.08);">
+                <div style="font-weight:600; font-size:11px; color:var(--color-text-muted); text-transform:uppercase; letter-spacing:0.04em;">Document</div>
+                <a href="${fileUrl}" target="_blank" title="Click to view full document" style="display:block; text-decoration:none;">
+                    <img src="${v.thumbnail}" alt="Voucher thumbnail" style="width:130px; height:98px; object-fit:cover; border-radius:6px; border:1px solid rgba(255,255,255,0.15); box-shadow:0 4px 12px rgba(0,0,0,0.3); transition:transform 0.2s, border-color 0.2s; cursor:pointer;" onmouseenter="this.style.transform='scale(1.04)'; this.style.borderColor='#2563EB';" onmouseleave="this.style.transform='scale(1)'; this.style.borderColor='rgba(255,255,255,0.15)';">
+                </a>
+                <a href="${fileUrl}" target="_blank" style="font-size:11px; color:#2563EB; text-decoration:none; display:flex; align-items:center; gap:4px; font-weight:600;">
+                    <i class="ti ti-external-link"></i> Full View
+                </a>
+               </div>`
+            : (v.file_key ? `
+               <div style="flex-shrink:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; width:130px; padding:12px; border:1px dashed rgba(255,255,255,0.15); border-radius:6px;">
+                <i class="ti ti-file-text" style="font-size:24px; color:var(--color-text-muted);"></i>
+                <a href="${fileUrl}" target="_blank" style="font-size:11px; color:#2563EB; text-decoration:none; display:flex; align-items:center; gap:4px; font-weight:600;">
+                    <i class="ti ti-download"></i> View File
+                </a>
+               </div>` : '');
+
         detailTr.innerHTML = `
             <td colspan="8" style="padding:0;">
                 <div class="detail-wrapper">
                     <div class="detail-content" style="background: rgba(15, 23, 42, 0.45); border-left: 3px solid #2563EB; border-radius: 4px; padding: 16px 20px;">
-                        <div style="font-weight: 700; color: var(--color-text-primary); margin-bottom: 8px; font-size: 13px;">Voucher Itemization</div>
-                        <table class="detail-items-table" style="width:100%; border-collapse: collapse; font-size: 12px; color: var(--color-text-primary);">
-                            <thead>
-                                <tr style="border-bottom: 1px solid rgba(255,255,255,0.08); text-align: left;">
-                                    <th style="text-align:left;color:var(--color-text-muted);padding:6px 12px;font-size:11px;">Item Description</th>
-                                    <th style="text-align:left;color:var(--color-text-muted);padding:6px 12px;font-size:11px;">Godown</th>
-                                    <th style="text-align:right;color:var(--color-text-muted);padding:6px 12px;font-size:11px;width:80px;">Qty</th>
-                                    <th style="text-align:right;color:var(--color-text-muted);padding:6px 12px;font-size:11px;width:120px;">Rate</th>
-                                    <th style="text-align:right;color:var(--color-text-muted);padding:6px 12px;font-size:11px;width:120px;">Total</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                ${itemsHtml}
-                            </tbody>
-                        </table>
-                        <div class="detail-discount" style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.08); font-size:12px;">
-                            <span style="color:var(--color-text-muted);">* Prices are exclusive of GST</span>
-                            <span style="font-weight:700; color:#10B981; font-size:13px;">${discountText}</span>
+                        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:20px;">
+                            <div style="flex:1; min-width:0;">
+                                <div style="font-weight: 700; color: var(--color-text-primary); margin-bottom: 8px; font-size: 13px;">Voucher Itemization</div>
+                                <table class="detail-items-table" style="width:100%; border-collapse: collapse; font-size: 12px; color: var(--color-text-primary);">
+                                    <thead>
+                                        <tr style="border-bottom: 1px solid rgba(255,255,255,0.08); text-align: left;">
+                                            <th style="text-align:left;color:var(--color-text-muted);padding:6px 12px;font-size:11px;">Item Description</th>
+                                            <th style="text-align:left;color:var(--color-text-muted);padding:6px 12px;font-size:11px;">Godown</th>
+                                            <th style="text-align:right;color:var(--color-text-muted);padding:6px 12px;font-size:11px;width:80px;">Qty</th>
+                                            <th style="text-align:right;color:var(--color-text-muted);padding:6px 12px;font-size:11px;width:120px;">Rate</th>
+                                            <th style="text-align:right;color:var(--color-text-muted);padding:6px 12px;font-size:11px;width:120px;">Total</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        ${itemsHtml}
+                                    </tbody>
+                                </table>
+                                <div class="detail-discount" style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; padding-top:10px; border-top:1px solid rgba(255,255,255,0.08); font-size:12px;">
+                                    <span style="color:var(--color-text-muted);">* Prices are exclusive of GST</span>
+                                    <span style="font-weight:700; color:#10B981; font-size:13px;">${discountText}</span>
+                                </div>
+                            </div>
+                            ${thumbHtml}
                         </div>
                     </div>
                 </div>

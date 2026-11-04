@@ -19,7 +19,12 @@ from database import Users, BusinessProfile, sessionLocal, SessionTokens
 from botocore.config import Config
 import jwt
 import mimetypes
-load_dotenv()
+from pathlib import Path
+_env_path = Path(__file__).resolve().parent / ".env"
+if _env_path.exists():
+    load_dotenv(dotenv_path=_env_path)
+else:
+    load_dotenv()
 from utils.agent import lang_app, State
 from utils.extractor import extract, extract_ocr, extract_csv, hash_text
 import uuid
@@ -804,9 +809,15 @@ async def upload_to_AWS(request: Request, current_uid: str = Depends(get_current
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/add-voucher")
-def add_voucher(payload: List[VoucherSchema], db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
+def add_voucher(payload: List[VoucherSchema], background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
     # Use per-user namespaced key to avoid cross-user race conditions
     file_key = redis_client.get(f"file_key:{current_uid}")
+    if isinstance(file_key, bytes):
+        file_key = file_key.decode("utf-8")
+
+    cached_bytes = binary_redis_client.get('cached_file')
+    cached_mime = redis_client.get('cached_file_type') or ""
+
     vouchers_added = []
     for item in payload:
         voucher = Vouchers(
@@ -836,6 +847,15 @@ def add_voucher(payload: List[VoucherSchema], db: Session = Depends(get_db), cur
         
     for v in vouchers_added:
         db.refresh(v)
+        if file_key or cached_bytes:
+            background_tasks.add_task(
+                generate_and_store_thumbnail,
+                voucher_id=v.id,
+                file_bytes=cached_bytes,
+                mime_type=cached_mime,
+                file_key=file_key,
+                db_session_factory=sessionLocal,
+            )
         
     return [
         {
@@ -849,6 +869,8 @@ def add_voucher(payload: List[VoucherSchema], db: Session = Depends(get_db), cur
             "gst_amount": v.gst_amount,
             "discount": v.discount,
             "status": v.status,
+            "file_key": v.file_key,
+            "thumbnail": getattr(v, "thumbnail", None),
             "meta_type": v.meta_type,
             "meta": v.meta,
         }
@@ -873,6 +895,8 @@ def get_vouchers(db: Session = Depends(get_db), current_uid: str = Depends(get_c
             "gst_amount": v.gst_amount,
             "discount": v.discount,
             "status": v.status,
+            "file_key": v.file_key,
+            "thumbnail": getattr(v, "thumbnail", None),
             "meta_type": v.meta_type,
             "meta": v.meta,
         }
@@ -909,7 +933,11 @@ def update_voucher(voucher_id: int, payload: VoucherSchema, db: Session = Depend
         "amount": voucher.amount,
         "gst_amount": voucher.gst_amount,
         "discount": voucher.discount,
-        "status": voucher.status
+        "status": voucher.status,
+        "file_key": voucher.file_key,
+        "thumbnail": getattr(voucher, "thumbnail", None),
+        "meta_type": voucher.meta_type,
+        "meta": voucher.meta,
     }
 
 @app.get("/vouchers/{voucher_id}")
@@ -930,7 +958,11 @@ def get_single_voucher(voucher_id: int, db: Session = Depends(get_db), current_u
         "amount": voucher.amount,
         "gst_amount": voucher.gst_amount,
         "discount": voucher.discount,
-        "status": voucher.status
+        "status": voucher.status,
+        "file_key": voucher.file_key,
+        "thumbnail": getattr(voucher, "thumbnail", None),
+        "meta_type": voucher.meta_type,
+        "meta": voucher.meta,
     }
 
 @app.delete("/vouchers/{voucher_id}")
@@ -945,6 +977,13 @@ def delete_voucher(voucher_id: int, db: Session = Depends(get_db), current_uid: 
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
     return {"message": "Voucher deleted successfully"}
+
+@app.post("/vouchers/backfill-thumbnails")
+def backfill_thumbnails_endpoint(background_tasks: BackgroundTasks, limit: int = 100, db: Session = Depends(get_db)):
+    """Trigger background generation of missing thumbnails for existing vouchers with files."""
+    from utils.low_res_thumbnail import backfill_all_thumbnails
+    background_tasks.add_task(backfill_all_thumbnails, limit=limit)
+    return {"message": f"Thumbnail backfill scheduled for up to {limit} vouchers"}
 
 @app.get("/get-presigned-url")
 def get_presigned_url(file_key: str):
@@ -1045,27 +1084,16 @@ def create_pending_voucher(payload: PendingVoucherInputSchema, background_tasks:
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
     # Enqueue async thumbnail generation (non-blocking)
     if file_key:
-        try:
-            import boto3 as _boto3
-            _s3 = _boto3.client(
-                "s3",
-                region_name=os.getenv("S3_REGION"),
-                aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
-                aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
-            )
-            _obj = _s3.get_object(Bucket=os.getenv("S3_BUCKET_NAME"), Key=file_key)
-            _raw = _obj["Body"].read()
-            _mime = _obj.get("ContentType", "application/octet-stream")
-            background_tasks.add_task(
-                generate_and_store_thumbnail,
-                voucher_id=db_item.id,
-                file_bytes=_raw,
-                mime_type=_mime,
-                db_session_factory=sessionLocal,
-            )
-        except Exception as _te:
-            import logging as _log
-            _log.getLogger(__name__).warning("Could not fetch file for thumbnail: %s", _te)
+        cached_bytes = binary_redis_client.get('cached_file')
+        cached_mime = redis_client.get('cached_file_type') or ""
+        background_tasks.add_task(
+            generate_and_store_thumbnail,
+            voucher_id=db_item.id,
+            file_bytes=cached_bytes,
+            mime_type=cached_mime,
+            file_key=file_key,
+            db_session_factory=sessionLocal,
+        )
     return _pv_to_dict(db_item)
 
 def _pv_to_dict(pv):
@@ -1110,7 +1138,7 @@ def get_pending_stats(db: Session = Depends(get_db), current_uid: str = Depends(
     }
 
 @app.post("/pending-vouchers/{item_id}/accept")
-def accept_pending_voucher(item_id: int, payload: VoucherSchema, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
+def accept_pending_voucher(item_id: int, payload: VoucherSchema, background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
     query = db.query(Vouchers).filter(Vouchers.id == item_id, Vouchers.status == "pending")
     if current_uid:
         query = query.filter(or_(Vouchers.unique_id == current_uid, Vouchers.unique_id.is_(None), Vouchers.unique_id == ""))
@@ -1139,6 +1167,15 @@ def accept_pending_voucher(item_id: int, payload: VoucherSchema, db: Session = D
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+
+    if voucher.file_key and not voucher.thumbnail:
+        background_tasks.add_task(
+            generate_and_store_thumbnail,
+            voucher_id=voucher.id,
+            file_key=voucher.file_key,
+            db_session_factory=sessionLocal,
+        )
+
     return {"message": "Voucher approved and saved", "voucher_id": voucher.id}
 
 @app.post("/pending-vouchers/{item_id}/reject")
@@ -1966,27 +2003,12 @@ def ingest_invoice(payload: WhatsAppIngestInvoiceSchema, background_tasks: Backg
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
     # Enqueue async thumbnail generation (non-blocking)
     if file_key:
-        try:
-            import boto3 as _boto3
-            _s3 = _boto3.client(
-                "s3",
-                region_name=os.getenv("S3_REGION"),
-                aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
-                aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
-            )
-            _obj = _s3.get_object(Bucket=os.getenv("S3_BUCKET_NAME"), Key=file_key)
-            _raw = _obj["Body"].read()
-            _mime = _obj.get("ContentType", "application/octet-stream")
-            background_tasks.add_task(
-                generate_and_store_thumbnail,
-                voucher_id=vch.id,
-                file_bytes=_raw,
-                mime_type=_mime,
-                db_session_factory=sessionLocal,
-            )
-        except Exception as _te:
-            import logging as _log
-            _log.getLogger(__name__).warning("Could not fetch file for thumbnail (ingest): %s", _te)
+        background_tasks.add_task(
+            generate_and_store_thumbnail,
+            voucher_id=vch.id,
+            file_key=file_key,
+            db_session_factory=sessionLocal,
+        )
     return {
         "message": "Invoice ingested successfully into processing queue",
         "voucher_id": vch.id,

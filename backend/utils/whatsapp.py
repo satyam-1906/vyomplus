@@ -518,6 +518,7 @@ def process_and_store_whatsapp_media(media_id: str, msg_type: str, mime_type: Op
                 "voucher_id": vch.id,
                 "file_bytes": file_bytes,
                 "mime_type": content_type,
+                "file_key": s3_key,
                 "db_session_factory": _sessionLocal,
             },
             daemon=True,

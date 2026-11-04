@@ -4,9 +4,14 @@ from sqlalchemy.orm import declarative_base, sessionmaker, Mapped, mapped_column
 from typing import List, Any, Dict, Optional
 import os
 from datetime import datetime
+from pathlib import Path
 from dotenv import load_dotenv
 from sympy import false
-load_dotenv()
+_env_path = Path(__file__).resolve().parent / ".env"
+if _env_path.exists():
+    load_dotenv(dotenv_path=_env_path)
+else:
+    load_dotenv()
 DATABASE_URL = os.getenv("DATABASE_URL")
 if DATABASE_URL is None:
     raise RuntimeError("DATABASE_URL environment variable is required")

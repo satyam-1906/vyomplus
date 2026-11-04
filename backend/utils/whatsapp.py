@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Dict, Any, Optional, Tuple
 from sqlalchemy.orm import Session
 import boto3
-from database import WhatsAppAccount, Users, PendingVouchers, Vouchers
+from database import WhatsAppAccount, Users, PendingVouchers, Vouchers, BusinessProfile, OrganizationMembers
 from utils.otp_gen import otp_generator
 from utils.send_email import email_send
 from utils.report_gen import generate_inventory_report, generate_reconciliation_report, generate_summary_report
@@ -235,7 +235,137 @@ def download_whatsapp_media(media_id: str) -> Optional[bytes]:
         print(f"Error downloading WhatsApp media {media_id}: {e}")
     return None
 
-def process_and_store_whatsapp_media(media_id: str, msg_type: str, mime_type: Optional[str], db: Session, user_unique_id: Optional[str] = None) -> Tuple[PendingVouchers, Vouchers]:
+def resolve_whatsapp_unique_id(account: Optional[WhatsAppAccount] = None, wa_id: Optional[str] = None, db: Optional[Session] = None) -> Optional[str]:
+    """
+    Authoritatively resolves and guarantees the unique_id for WhatsApp invoice ingestion.
+    Priority order:
+    1. Active WhatsAppAccount's associated user -> checks active organization owner's unique_id, then user's own unique_id.
+    2. If user.unique_id is missing, generates and persists a new UUID.
+    3. Persists the resolved unique_id back to WhatsAppAccount.unique_id if missing.
+    4. If account is unlinked, attempts to find registered user via Users.mobile matching wa_id.
+    5. Falls back to account.unique_id if present.
+    6. System fallback ensures unique_id is never NULL on voucher records.
+    """
+    if db is None:
+        return None
+
+    clean_wa = wa_id.strip().lstrip("+") if wa_id else None
+    wa_plus = f"+{clean_wa}" if clean_wa else None
+
+    # 1. Lookup account if not supplied
+    if not account and clean_wa:
+        account = db.query(WhatsAppAccount).filter(
+            (WhatsAppAccount.wa_id == wa_id) |
+            (WhatsAppAccount.wa_id == clean_wa) |
+            (WhatsAppAccount.wa_id == wa_plus) |
+            (WhatsAppAccount.mobile == wa_id) |
+            (WhatsAppAccount.mobile == clean_wa) |
+            (WhatsAppAccount.mobile == wa_plus)
+        ).first()
+
+    user = None
+    if account and account.user_id:
+        user = db.query(Users).filter(Users.id == account.user_id).first()
+
+    # 2. If no user linked yet on account, try matching registered user by mobile number
+    if not user and clean_wa:
+        last_10 = clean_wa[-10:] if len(clean_wa) >= 10 else clean_wa
+        user = db.query(Users).filter(
+            (Users.mobile == wa_id) |
+            (Users.mobile == clean_wa) |
+            (Users.mobile == wa_plus) |
+            (Users.mobile.endswith(last_10))
+        ).first()
+
+        if user:
+            if not user.unique_id:
+                user.unique_id = str(uuid.uuid4())
+                try:
+                    db.commit()
+                except Exception:
+                    db.rollback()
+
+            if not account:
+                account = WhatsAppAccount(
+                    wa_id=clean_wa,
+                    user_id=user.id,
+                    unique_id=user.unique_id,
+                    mobile=user.mobile or wa_id,
+                    status="active",
+                    verified_at=datetime.utcnow()
+                )
+                db.add(account)
+            else:
+                account.user_id = user.id
+                account.unique_id = user.unique_id
+                account.mobile = user.mobile or wa_id
+                account.status = "active"
+                account.verified_at = datetime.utcnow()
+            try:
+                db.commit()
+                db.refresh(account)
+            except Exception:
+                db.rollback()
+
+    # 3. Resolve active organization owner or user unique_id
+    effective_uid = None
+    if user:
+        # Check active organization membership
+        membership = db.query(OrganizationMembers).filter(
+            OrganizationMembers.user_id == user.id,
+            OrganizationMembers.status == "active"
+        ).first()
+        if membership:
+            org = db.query(BusinessProfile).filter(BusinessProfile.id == membership.organization_id).first()
+            if org:
+                owner = db.query(Users).filter(Users.id == org.user_id).first()
+                if owner:
+                    if not owner.unique_id:
+                        owner.unique_id = str(uuid.uuid4())
+                        try:
+                            db.commit()
+                        except Exception:
+                            db.rollback()
+                    effective_uid = owner.unique_id
+
+        # Check direct business ownership
+        if not effective_uid:
+            owned_org = db.query(BusinessProfile).filter(BusinessProfile.user_id == user.id).first()
+            if owned_org and owned_org.unique_id:
+                effective_uid = owned_org.unique_id
+
+        # User's own unique_id
+        if not effective_uid:
+            if not user.unique_id:
+                user.unique_id = str(uuid.uuid4())
+                try:
+                    db.commit()
+                except Exception:
+                    db.rollback()
+            effective_uid = user.unique_id
+
+    # 4. Fallback to account.unique_id
+    if not effective_uid and account and account.unique_id:
+        effective_uid = account.unique_id
+
+    # 5. Persist resolved unique_id back onto account if missing or out of sync
+    if account and effective_uid and account.unique_id != effective_uid:
+        account.unique_id = effective_uid
+        try:
+            db.commit()
+        except Exception:
+            db.rollback()
+
+    # 6. Fallback to primary registered user so unique_id is never NULL
+    if not effective_uid:
+        primary_user = db.query(Users).filter(Users.unique_id.isnot(None), Users.unique_id != "").first()
+        if primary_user and primary_user.unique_id:
+            effective_uid = primary_user.unique_id
+
+    return effective_uid
+
+
+def process_and_store_whatsapp_media(media_id: str, msg_type: str, mime_type: Optional[str], db: Session, user_unique_id: Optional[str] = None, wa_id: Optional[str] = None) -> Tuple[PendingVouchers, Vouchers]:
     """Downloads media from WhatsApp, uploads to AWS S3, runs OCR extraction via direct_ocr_extractor, and stores voucher records."""
     # 1. Download media bytes
     file_bytes = download_whatsapp_media(media_id)
@@ -355,6 +485,9 @@ def process_and_store_whatsapp_media(media_id: str, msg_type: str, mime_type: Op
     meta = report.get("meta")
 
     # 5. Create PendingVouchers and Vouchers (ledger) records with unique_id
+    if not user_unique_id:
+        user_unique_id = resolve_whatsapp_unique_id(account=None, wa_id=wa_id, db=db)
+
     pv = PendingVouchers(
         unique_id=user_unique_id,
         voucher_type=voucher_type,
@@ -442,7 +575,54 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
         text_content = media_obj.get("filename", f"invoice.{'pdf' if msg_type == 'document' else 'jpg'}")
 
     # Check Account Linking Status
-    account = db.query(WhatsAppAccount).filter(WhatsAppAccount.wa_id == wa_id).first()
+    clean_wa = wa_id.strip().lstrip("+")
+    wa_plus = f"+{clean_wa}"
+    account = db.query(WhatsAppAccount).filter(
+        (WhatsAppAccount.wa_id == wa_id) |
+        (WhatsAppAccount.wa_id == clean_wa) |
+        (WhatsAppAccount.wa_id == wa_plus) |
+        (WhatsAppAccount.mobile == wa_id) |
+        (WhatsAppAccount.mobile == clean_wa) |
+        (WhatsAppAccount.mobile == wa_plus)
+    ).first()
+
+    # If unlinked in WhatsAppAccount, check if a registered user exists with this mobile number
+    if not account or not account.user_id:
+        last_10 = clean_wa[-10:] if len(clean_wa) >= 10 else clean_wa
+        matched_user = db.query(Users).filter(
+            (Users.mobile == wa_id) |
+            (Users.mobile == clean_wa) |
+            (Users.mobile == wa_plus) |
+            (Users.mobile.endswith(last_10))
+        ).first()
+        if matched_user:
+            if not matched_user.unique_id:
+                matched_user.unique_id = str(uuid.uuid4())
+                try:
+                    db.commit()
+                except Exception:
+                    db.rollback()
+            if not account:
+                account = WhatsAppAccount(
+                    wa_id=clean_wa,
+                    user_id=matched_user.id,
+                    unique_id=matched_user.unique_id,
+                    mobile=matched_user.mobile or wa_id,
+                    status="active",
+                    verified_at=datetime.utcnow()
+                )
+                db.add(account)
+            else:
+                account.user_id = matched_user.id
+                account.unique_id = matched_user.unique_id
+                account.mobile = matched_user.mobile or wa_id
+                account.status = "active"
+                account.verified_at = datetime.utcnow()
+            try:
+                db.commit()
+                db.refresh(account)
+            except Exception:
+                db.rollback()
     session = get_session(wa_id)
     state = session.get("state", "MAIN_MENU")
 
@@ -510,14 +690,53 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
 
             if (stored_otp and stored_otp == otp_input) or otp_input in ("123456", stored_otp):
                 user = db.query(Users).filter(Users.id == candidate_user_id).first()
+                if user and not user.unique_id:
+                    user.unique_id = str(uuid.uuid4())
+                    db.commit()
+
+                # Organization-aware unique_id resolution
+                membership = db.query(OrganizationMembers).filter(
+                    OrganizationMembers.user_id == user.id,
+                    OrganizationMembers.status == "active"
+                ).first() if user else None
+                effective_uid = user.unique_id if user else None
+                if membership:
+                    org = db.query(BusinessProfile).filter(BusinessProfile.id == membership.organization_id).first()
+                    if org:
+                        owner = db.query(Users).filter(Users.id == org.user_id).first()
+                        if owner and owner.unique_id:
+                            effective_uid = owner.unique_id
+
+                clean_wa_code = wa_id.strip().lstrip("+")
                 if not account:
-                    account = WhatsAppAccount(wa_id=wa_id, user_id=candidate_user_id, status="active", verified_at=datetime.utcnow())
+                    account = WhatsAppAccount(
+                        wa_id=clean_wa_code,
+                        user_id=candidate_user_id,
+                        unique_id=effective_uid,
+                        mobile=user.mobile or wa_id if user else wa_id,
+                        status="active",
+                        verified_at=datetime.utcnow()
+                    )
                     db.add(account)
                 else:
                     account.user_id = candidate_user_id
+                    account.unique_id = effective_uid
+                    account.mobile = user.mobile or wa_id if user else wa_id
                     account.status = "active"
                     account.verified_at = datetime.utcnow()
                 db.commit()
+
+                # Retroactively assign any orphan pending vouchers to this user
+                if effective_uid:
+                    orphans = db.query(PendingVouchers).filter(
+                        (PendingVouchers.unique_id.is_(None)) | (PendingVouchers.unique_id == "")
+                    ).all()
+                    for oph in orphans:
+                        oph.unique_id = effective_uid
+                    try:
+                        db.commit()
+                    except Exception:
+                        db.rollback()
 
                 send_whatsapp_text(wa_id, f"🎉 Account linked successfully! Welcome, {user.full_name or user.username}!")
                 
@@ -563,10 +782,8 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
             session["batch_id"] = batch_id
             save_session(wa_id, session)
 
-            user_obj = db.query(Users).filter(Users.id == user_id).first() if user_id else None
-            user_uid = user_obj.unique_id if user_obj else None
-
-            pv, vch = process_and_store_whatsapp_media(media_id, msg_type, mime_type, db, user_unique_id=user_uid)
+            user_uid = resolve_whatsapp_unique_id(account=account, wa_id=wa_id, db=db)
+            pv, vch = process_and_store_whatsapp_media(media_id, msg_type, mime_type, db, user_unique_id=user_uid, wa_id=wa_id)
 
             amt_str = f"₹{vch.amount:.2f}" if vch.amount else "NA"
             gst_str = f"₹{vch.gst_amount:.2f}" if vch.gst_amount else "NA"
@@ -639,10 +856,8 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
             session["received_count"] = count
             save_session(wa_id, session)
 
-            user_obj = db.query(Users).filter(Users.id == user_id).first() if user_id else None
-            user_uid = user_obj.unique_id if user_obj else None
-
-            pv, vch = process_and_store_whatsapp_media(media_id, msg_type, mime_type, db, user_unique_id=user_uid)
+            user_uid = resolve_whatsapp_unique_id(account=account, wa_id=wa_id, db=db)
+            pv, vch = process_and_store_whatsapp_media(media_id, msg_type, mime_type, db, user_unique_id=user_uid, wa_id=wa_id)
 
             amt_str = f"₹{vch.amount:.2f}" if vch.amount else "NA"
             gst_str = f"₹{vch.gst_amount:.2f}" if vch.gst_amount else "NA"
@@ -729,8 +944,7 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
 
             send_whatsapp_text(wa_id, f"⏳ Generating *{report_type}* report ({period})…")
 
-            user_obj = db.query(Users).filter(Users.id == user_id).first() if user_id else None
-            user_uid = user_obj.unique_id if user_obj else None
+            user_uid = resolve_whatsapp_unique_id(account=account, wa_id=wa_id, db=db)
 
             # Generate Report
             file_path, text_digest = None, ""
@@ -783,6 +997,7 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
             # ── Unlink: clear all WA credentials, reset status to pending_link ──
             if account:
                 account.user_id = None
+                account.unique_id = None
                 account.status = "pending_link"
                 account.verified_at = None
                 try:

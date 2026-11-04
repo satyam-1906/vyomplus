@@ -46,8 +46,10 @@ async function init() {
 /* ── Stats ──────────────────────────────────────────────────────────── */
 async function loadStats() {
     try {
-        const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
         const uid = window.VyomUser ? window.VyomUser.getUniqueId() : (localStorage.getItem('unique_id') || '');
+        const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
+        headers['Accept'] = 'application/json';
+        if (uid && !headers['X-Unique-ID']) headers['X-Unique-ID'] = uid;
         const url = uid ? `${window.API_BASE}/pending-vouchers/stats?unique_id=${encodeURIComponent(uid)}` : `${window.API_BASE}/pending-vouchers/stats`;
         const res  = await fetch(url, { credentials: 'include', headers: headers });
         if (!res.ok) return;
@@ -63,8 +65,10 @@ async function loadStats() {
 /* ── Queue ──────────────────────────────────────────────────────────── */
 async function loadQueue() {
     try {
-        const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
         const uid = window.VyomUser ? window.VyomUser.getUniqueId() : (localStorage.getItem('unique_id') || '');
+        const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
+        headers['Accept'] = 'application/json';
+        if (uid && !headers['X-Unique-ID']) headers['X-Unique-ID'] = uid;
         const url = uid ? `${window.API_BASE}/pending-vouchers?unique_id=${encodeURIComponent(uid)}` : `${window.API_BASE}/pending-vouchers`;
         const res = await fetch(url, { credentials: 'include', headers: headers });
         if (!res.ok) throw new Error('Server ' + res.status);
@@ -287,16 +291,32 @@ btnReject.addEventListener('click', async () => {
     if (!confirm('Reject this voucher? It will be marked as rejected and skipped.')) return;
 
     const item = pendingQueue[currentIndex];
+    btnReject.disabled = true;
     try {
+        const uid = window.VyomUser ? window.VyomUser.getUniqueId() : (localStorage.getItem('unique_id') || '');
         const rejectHeaders = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
-        const res = await fetch(`${window.API_BASE}/pending-vouchers/${item.id}/reject`, { method: 'POST', credentials: 'include', headers: rejectHeaders });
-        if (!res.ok) throw new Error((await res.json()).detail || 'Server error');
+        rejectHeaders['Accept'] = 'application/json';
+        if (uid && !rejectHeaders['X-Unique-ID']) rejectHeaders['X-Unique-ID'] = uid;
+        const url = uid ? `${window.API_BASE}/pending-vouchers/${item.id}/reject?unique_id=${encodeURIComponent(uid)}` : `${window.API_BASE}/pending-vouchers/${item.id}/reject`;
+        const res = await fetch(url, { method: 'POST', credentials: 'include', headers: rejectHeaders });
+        if (!res.ok) {
+            let detail = 'Server error';
+            try {
+                const data = await res.json();
+                detail = data.detail || data.message || detail;
+            } catch {
+                detail = `Error ${res.status}: ${res.statusText || 'Server error'}`;
+            }
+            throw new Error(detail);
+        }
         notify('Voucher rejected.', 'warning');
         pendingQueue.splice(currentIndex, 1);
         await loadStats();
         renderCurrentVoucher();
     } catch (e) {
         notify(e.message, 'error');
+    } finally {
+        btnReject.disabled = false;
     }
 });
 
@@ -312,14 +332,28 @@ btnSaveNext.addEventListener('click', async () => {
 
     btnSaveNext.disabled = true;
     try {
+        const uid = window.VyomUser ? window.VyomUser.getUniqueId() : (localStorage.getItem('unique_id') || '');
         const acceptHeaders = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
-        const res = await fetch(`${window.API_BASE}/pending-vouchers/${item.id}/accept`, {
+        acceptHeaders['Accept'] = 'application/json';
+        acceptHeaders['Content-Type'] = 'application/json';
+        if (uid && !acceptHeaders['X-Unique-ID']) acceptHeaders['X-Unique-ID'] = uid;
+        const url = uid ? `${window.API_BASE}/pending-vouchers/${item.id}/accept?unique_id=${encodeURIComponent(uid)}` : `${window.API_BASE}/pending-vouchers/${item.id}/accept`;
+        const res = await fetch(url, {
             method  : 'POST',
             credentials: 'include',
-            headers : Object.assign({ 'Content-Type': 'application/json' }, acceptHeaders),
+            headers : acceptHeaders,
             body    : JSON.stringify(payload),
         });
-        if (!res.ok) throw new Error((await res.json()).detail || 'Server error');
+        if (!res.ok) {
+            let detail = 'Server error';
+            try {
+                const data = await res.json();
+                detail = data.detail || data.message || detail;
+            } catch {
+                detail = `Error ${res.status}: ${res.statusText || 'Server error'}`;
+            }
+            throw new Error(detail);
+        }
         notify('Voucher approved and saved to ledger!', 'success');
         pendingQueue.splice(currentIndex, 1);
         await loadStats();
@@ -356,8 +390,12 @@ async function handleUpload(file) {
         const bytes = await file.arrayBuffer();
 
         /* 1. OCR extraction */
+        const uid = window.VyomUser ? window.VyomUser.getUniqueId() : (localStorage.getItem('unique_id') || '');
         const ocrHeaders = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
-        const ocrRes = await fetch(`${window.API_BASE}/extract-OCR`, {
+        ocrHeaders['Accept'] = 'application/json';
+        if (uid && !ocrHeaders['X-Unique-ID']) ocrHeaders['X-Unique-ID'] = uid;
+        const ocrUrl = uid ? `${window.API_BASE}/extract-OCR?unique_id=${encodeURIComponent(uid)}` : `${window.API_BASE}/extract-OCR`;
+        const ocrRes = await fetch(ocrUrl, {
             method  : 'POST',
             credentials: 'include',
             headers : Object.assign({ 'Content-Type': file.type, 'Schema': 'voucher' }, ocrHeaders),
@@ -383,7 +421,10 @@ async function handleUpload(file) {
 
         /* 2. Upload to AWS S3 (stores file_key in Redis) */
         const upHeaders = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
-        const upRes = await fetch(`${window.API_BASE}/upload-to-AWS`, {
+        upHeaders['Accept'] = 'application/json';
+        if (uid && !upHeaders['X-Unique-ID']) upHeaders['X-Unique-ID'] = uid;
+        const upUrl = uid ? `${window.API_BASE}/upload-to-AWS?unique_id=${encodeURIComponent(uid)}` : `${window.API_BASE}/upload-to-AWS`;
+        const upRes = await fetch(upUrl, {
             method  : 'POST',
             credentials: 'include',
             headers : Object.assign({ 'Content-Type': file.type, 'Schema': 'voucher' }, upHeaders),
@@ -399,7 +440,10 @@ async function handleUpload(file) {
         }));
 
         const saveHeaders = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
-        const saveRes = await fetch(`${window.API_BASE}/pending-vouchers`, {
+        saveHeaders['Accept'] = 'application/json';
+        if (uid && !saveHeaders['X-Unique-ID']) saveHeaders['X-Unique-ID'] = uid;
+        const saveUrl = uid ? `${window.API_BASE}/pending-vouchers?unique_id=${encodeURIComponent(uid)}` : `${window.API_BASE}/pending-vouchers`;
+        const saveRes = await fetch(saveUrl, {
             method  : 'POST',
             credentials: 'include',
             headers : Object.assign({ 'Content-Type': 'application/json' }, saveHeaders),

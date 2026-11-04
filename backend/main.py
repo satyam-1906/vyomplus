@@ -41,7 +41,8 @@ from database import (
 )
 from utils.invoice_gen import generate_invoice, generate_voucher_pdf, clear
 from utils.whatsapp import (
-    process_whatsapp_event, clear_session, WHATSAPP_VERIFY_TOKEN, send_whatsapp_text, get_session
+    process_whatsapp_event, clear_session, WHATSAPP_VERIFY_TOKEN, send_whatsapp_text, get_session,
+    resolve_whatsapp_unique_id
 )
 from utils.report_gen import (
     generate_inventory_report, generate_reconciliation_report, generate_summary_report
@@ -112,10 +113,17 @@ async def get_custom_404_page(request: Request):
 async def custom_404_handler(request: Request, exc: Exception):
     """Intercepts unhandled 404 errors and redirects browser page requests to the custom 404 page."""
     accept = request.headers.get("accept", "")
-    is_api = request.url.path.startswith("/api/") or (
-        "application/json" in accept and "text/html" not in accept
+    sec_fetch_dest = request.headers.get("sec-fetch-dest", "")
+
+    # Only redirect regular browser top-level GET document navigations.
+    # API endpoints, fetch/AJAX calls, non-GET methods, and static assets should return 404 JSON.
+    is_browser_page_nav = (
+        request.method == "GET"
+        and "text/html" in accept
+        and sec_fetch_dest in ("", "document")
+        and not request.url.path.startswith("/api/")
     )
-    if is_api:
+    if not is_browser_page_nav:
         detail = getattr(exc, "detail", "Not Found")
         return JSONResponse(status_code=404, content={"detail": detail})
 
@@ -1065,16 +1073,27 @@ def get_pending_stats(db: Session = Depends(get_db), current_uid: str = Depends(
 
 @app.post("/pending-vouchers/{item_id}/accept")
 def accept_pending_voucher(item_id: int, payload: VoucherSchema, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
-    pending = db.query(PendingVouchers).filter(PendingVouchers.id == item_id, PendingVouchers.unique_id == current_uid).first()
+    query = db.query(PendingVouchers).filter(PendingVouchers.id == item_id)
+    if current_uid:
+        query = query.filter(or_(PendingVouchers.unique_id == current_uid, PendingVouchers.unique_id.is_(None), PendingVouchers.unique_id == ""))
+    pending = query.first()
     if not pending:
         raise HTTPException(status_code=404, detail="Pending voucher not found")
     
     # Check if a Voucher record with this file_key or voucher_no already exists in Vouchers table
     existing_v = None
+    target_uid = current_uid or pending.unique_id
     if pending.file_key:
-        existing_v = db.query(Vouchers).filter(Vouchers.file_key == pending.file_key, Vouchers.unique_id == current_uid).first()
-    if not existing_v and pending.voucher_no:
-        existing_v = db.query(Vouchers).filter(Vouchers.voucher_no == pending.voucher_no, Vouchers.unique_id == current_uid).first()
+        query_v = db.query(Vouchers).filter(Vouchers.file_key == pending.file_key)
+        if target_uid:
+            query_v = query_v.filter(or_(Vouchers.unique_id == target_uid, Vouchers.unique_id.is_(None), Vouchers.unique_id == ""))
+        existing_v = query_v.first()
+    if not existing_v and (payload.voucher_no or pending.voucher_no):
+        v_no = payload.voucher_no or pending.voucher_no
+        query_v = db.query(Vouchers).filter(Vouchers.voucher_no == v_no)
+        if target_uid:
+            query_v = query_v.filter(or_(Vouchers.unique_id == target_uid, Vouchers.unique_id.is_(None), Vouchers.unique_id == ""))
+        existing_v = query_v.first()
 
     if existing_v:
         existing_v.voucher_type = payload.voucher_type
@@ -1088,11 +1107,13 @@ def accept_pending_voucher(item_id: int, payload: VoucherSchema, db: Session = D
         existing_v.status = "accepted"
         existing_v.meta_type = payload.meta_type
         existing_v.meta = payload.meta
+        if target_uid and not existing_v.unique_id:
+            existing_v.unique_id = target_uid
         voucher = existing_v
     else:
         # Add to Vouchers table
         voucher = Vouchers(
-            unique_id=current_uid,
+            unique_id=target_uid,
             voucher_type=payload.voucher_type,
             date=payload.date,
             voucher_no=payload.voucher_no,
@@ -1108,6 +1129,8 @@ def accept_pending_voucher(item_id: int, payload: VoucherSchema, db: Session = D
         )
         db.add(voucher)
     pending.status = "accepted"
+    if target_uid and not pending.unique_id:
+        pending.unique_id = target_uid
     
     try:
         db.commit()
@@ -1120,19 +1143,15 @@ def accept_pending_voucher(item_id: int, payload: VoucherSchema, db: Session = D
 
 @app.post("/pending-vouchers/{item_id}/reject")
 def reject_pending_voucher(item_id: int, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
-    pending = db.query(PendingVouchers).filter(PendingVouchers.id == item_id, PendingVouchers.unique_id == current_uid).first()
+    query = db.query(PendingVouchers).filter(PendingVouchers.id == item_id)
+    if current_uid:
+        query = query.filter(or_(PendingVouchers.unique_id == current_uid, PendingVouchers.unique_id.is_(None), PendingVouchers.unique_id == ""))
+    pending = query.first()
     if not pending:
         raise HTTPException(status_code=404, detail="Pending voucher not found")
     pending.status = "rejected"
-    try:
-        db.commit()
-    except Exception as e:
-        db.rollback()
-        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
-    return {"message": "Voucher rejected"}
-    if not pending:
-        raise HTTPException(status_code=404, detail="Pending voucher not found")
-    pending.status = "rejected"
+    if current_uid and not pending.unique_id:
+        pending.unique_id = current_uid
     try:
         db.commit()
     except Exception as e:
@@ -1828,6 +1847,43 @@ def reset_whatsapp_session(payload: WhatsAppResetSessionSchema):
 @app.post("/invoices/ingest")
 def ingest_invoice(payload: WhatsAppIngestInvoiceSchema, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
     """Accepts file/file_key + business_id/user_id + source=whatsapp, performs OCR extraction, and creates voucher records."""
+    target_uid = None
+    if payload.user_id:
+        user = db.query(Users).filter(Users.id == payload.user_id).first()
+        if user:
+            # Check active organization membership
+            membership = db.query(OrganizationMembers).filter(
+                OrganizationMembers.user_id == user.id,
+                OrganizationMembers.status == "active"
+            ).first()
+            if membership:
+                org = db.query(BusinessProfile).filter(BusinessProfile.id == membership.organization_id).first()
+                if org:
+                    owner = db.query(Users).filter(Users.id == org.user_id).first()
+                    if owner and owner.unique_id:
+                        target_uid = owner.unique_id
+            if not target_uid and user.unique_id:
+                target_uid = user.unique_id
+            elif not target_uid:
+                user.unique_id = str(uuid.uuid4())
+                try:
+                    db.commit()
+                except Exception:
+                    db.rollback()
+                target_uid = user.unique_id
+
+    if not target_uid and payload.business_id:
+        org = db.query(BusinessProfile).filter(BusinessProfile.id == payload.business_id).first()
+        if org:
+            owner = db.query(Users).filter(Users.id == org.user_id).first()
+            if owner and owner.unique_id:
+                target_uid = owner.unique_id
+            elif org.unique_id:
+                target_uid = org.unique_id
+
+    if not target_uid:
+        target_uid = current_uid or resolve_whatsapp_unique_id(account=None, wa_id=None, db=db)
+
     file_key = payload.file_key or f"whatsapp/ingest_{uuid.uuid4()}.pdf"
     
     file_bytes = None
@@ -1890,7 +1946,7 @@ def ingest_invoice(payload: WhatsAppIngestInvoiceSchema, db: Session = Depends(g
     items = report.get("items") or []
 
     pv = PendingVouchers(
-        unique_id=current_uid,
+        unique_id=target_uid,
         voucher_type=voucher_type,
         voucher_no=voucher_no,
         date=date_val,
@@ -1905,7 +1961,7 @@ def ingest_invoice(payload: WhatsAppIngestInvoiceSchema, db: Session = Depends(g
     db.add(pv)
 
     vch = Vouchers(
-        unique_id=current_uid,
+        unique_id=target_uid,
         voucher_type=voucher_type,
         date=date_val,
         voucher_no=voucher_no,
@@ -1984,7 +2040,14 @@ def generate_report_endpoint(payload: ReportGenerateSchema, db: Session = Depend
 @app.get("/whatsapp/accounts/{wa_id}")
 def get_whatsapp_account(wa_id: str, db: Session = Depends(get_db)):
     """Resolve wa_id -> business_id/user_id or check linking status."""
-    acc = db.query(WhatsAppAccount).filter(WhatsAppAccount.wa_id == wa_id).first()
+    clean_wa = wa_id.strip().lstrip("+")
+    acc = db.query(WhatsAppAccount).filter(
+        (WhatsAppAccount.wa_id == wa_id) |
+        (WhatsAppAccount.wa_id == clean_wa) |
+        (WhatsAppAccount.wa_id == f"+{clean_wa}") |
+        (WhatsAppAccount.mobile == wa_id) |
+        (WhatsAppAccount.mobile == clean_wa)
+    ).first()
     if not acc or acc.status != "active" or not acc.user_id:
         return {
             "wa_id": wa_id,
@@ -2019,12 +2082,33 @@ def link_whatsapp_account(payload: WhatsAppLinkSchema, db: Session = Depends(get
         user.unique_id = str(uuid.uuid4())
         db.commit()
 
-    acc = db.query(WhatsAppAccount).filter(WhatsAppAccount.wa_id == payload.wa_id).first()
+    # Organization-aware unique_id resolution
+    membership = db.query(OrganizationMembers).filter(
+        OrganizationMembers.user_id == user.id,
+        OrganizationMembers.status == "active"
+    ).first()
+    effective_uid = user.unique_id
+    if membership:
+        org = db.query(BusinessProfile).filter(BusinessProfile.id == membership.organization_id).first()
+        if org:
+            owner = db.query(Users).filter(Users.id == org.user_id).first()
+            if owner and owner.unique_id:
+                effective_uid = owner.unique_id
+
+    clean_wa = payload.wa_id.strip().lstrip("+")
+    acc = db.query(WhatsAppAccount).filter(
+        (WhatsAppAccount.wa_id == payload.wa_id.strip()) |
+        (WhatsAppAccount.wa_id == clean_wa) |
+        (WhatsAppAccount.wa_id == f"+{clean_wa}") |
+        (WhatsAppAccount.mobile == payload.wa_id.strip()) |
+        (WhatsAppAccount.mobile == clean_wa)
+    ).first()
+
     if not acc:
         acc = WhatsAppAccount(
-            wa_id=payload.wa_id,
+            wa_id=clean_wa,
             user_id=payload.user_id,
-            unique_id=user.unique_id,
+            unique_id=effective_uid,
             mobile=payload.mobile or user.mobile,
             status="active",
             verified_at=datetime.utcnow()
@@ -2032,10 +2116,17 @@ def link_whatsapp_account(payload: WhatsAppLinkSchema, db: Session = Depends(get
         db.add(acc)
     else:
         acc.user_id = payload.user_id
-        acc.unique_id = user.unique_id
+        acc.unique_id = effective_uid
         acc.mobile = payload.mobile or user.mobile
         acc.status = "active"
         acc.verified_at = datetime.utcnow()
+
+    # Backfill any existing orphan pending vouchers or vouchers without unique_id
+    orphans = db.query(PendingVouchers).filter(
+        (PendingVouchers.unique_id.is_(None)) | (PendingVouchers.unique_id == "")
+    ).all()
+    for oph in orphans:
+        oph.unique_id = effective_uid
 
     try:
         db.commit()

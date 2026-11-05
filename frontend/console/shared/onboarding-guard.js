@@ -45,7 +45,7 @@
             } else if (response.status === 401) {
                 // Token expired — clear everything and go to login
                 localStorage.removeItem("onboarding_complete");
-                window.location.href = "/frontend/loginNAuth/login.html";
+                window.location.href = currentPath.includes("/console/") ? "../../loginNAuth/login.html" : "/loginNAuth/login.html";
             }
             // Any other error (503 server sleeping, network failure) → fail open:
             // don't block the user; they may have already completed onboarding.
@@ -78,7 +78,7 @@
         `;
         strip.innerHTML = `
             <span>⚠️ Complete your compliance profile to unlock all features in VyomPlus.</span>
-            <button onclick="window.location.href='/frontend/onboarding/onboarding.html'" style="
+            <button onclick="window.location.href='/onboarding/onboarding.html'" style="
                 background: #000;
                 color: #fff;
                 border: none;
@@ -134,7 +134,7 @@
                 <p style="font-size: 14px; color: #94a3b8; margin-bottom: 24px; line-height: 1.5;">
                     To comply with taxation rules, accessing this dashboard segment requires completing your VyomPlus onboarding wizard.
                 </p>
-                <button onclick="window.location.href='/frontend/onboarding/onboarding.html'" style="
+                <button onclick="window.location.href='/onboarding/onboarding.html'" style="
                     background: #2563EB;
                     color: white;
                     border: none;

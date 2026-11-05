@@ -191,20 +191,20 @@ class NotificationLogSchema(BaseModel):
     detail: str
 
 class IssuedToSchema(BaseModel):
-    name: str
-    address: List[str]
-    phone: str
-    email: str
+    name: Optional[str] = "Customer"
+    address: Optional[List[str]] = None
+    phone: Optional[str] = ""
+    email: Optional[str] = ""
 
 class InvoiceItemSchema(BaseModel):
-    desc: str
-    qty: int
-    price: float
+    desc: Optional[str] = "Item"
+    qty: Optional[float] = 1
+    price: Optional[float] = 0
 
 class PaymentDetailsSchema(BaseModel):
-    bank: str
-    account_no: str
-    account_name: str
+    bank: Optional[str] = ""
+    account_no: Optional[str] = ""
+    account_name: Optional[str] = ""
 
 class InvoiceGenerationSchema(BaseModel):
     # NEW: voucher type for routing to the correct PDF generator

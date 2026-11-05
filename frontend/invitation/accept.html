@@ -254,7 +254,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                 if (data.org_id) {
                     localStorage.setItem("active_org_id", String(data.org_id));
                 }
-                window.location.href = data.redirect_url || "/frontend/console/overview/overview.html";
+                window.location.href = data.redirect_url || "/console/overview/overview.html";
             } else {
                 showError(data.detail || "Could not accept invitation.");
                 submitBtn.disabled = false;

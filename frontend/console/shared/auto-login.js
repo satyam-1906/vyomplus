@@ -100,7 +100,7 @@
                 };
                 localStorage.setItem('vyom_user_profile', JSON.stringify(profile));
 
-                // Determine redirect path
+                // Determine redirect path to console
                 var currentPath = window.location.pathname;
                 var target = data.onboarding_complete
                     ? 'console/overview/overview.html'
@@ -108,10 +108,10 @@
 
                 if (currentPath.includes('/loginNAuth/')) {
                     window.location.replace('../' + target);
-                } else if (currentPath.includes('/frontend/')) {
+                } else if (window.location.protocol === 'file:' || currentPath.endsWith('/') || currentPath.endsWith('/index.html') || currentPath === '') {
                     window.location.replace(target);
                 } else {
-                    window.location.replace('frontend/' + target);
+                    window.location.replace('/' + target);
                 }
             }
         } else if (res.status === 401) {

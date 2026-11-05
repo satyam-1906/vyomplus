@@ -583,9 +583,9 @@
     <div class="page-container">
         <!-- Topbar Header -->
         <header class="top-header">
-            <a href="/frontend/index.html" class="brand-badge" id="brand-home-link">
+            <a href="/index.html" class="brand-badge" id="brand-home-link">
                 <div class="brand-logo-wrap">
-                    <img src="web-logo.png" alt="VYOM+" onerror="this.onerror=null; this.src='/frontend/web-logo.png';">
+                    <img src="web-logo.png" alt="VYOM+" onerror="this.onerror=null; this.src='/web-logo.png';">
                 </div>
                 <div class="brand-text">
                     <h1>VYOM+</h1>
@@ -596,7 +596,7 @@
                 <button type="button" class="theme-toggle-btn" id="top-theme-toggle" title="Switch Theme">
                     <i class="ti ti-sun"></i>
                 </button>
-                <a href="/frontend/console/overview/overview.html" class="btn btn-secondary btn-sm" id="btn-quick-console">
+                <a href="/console/overview/overview.html" class="btn btn-secondary btn-sm" id="btn-quick-console">
                     <i class="ti ti-layout-dashboard"></i> Console
                 </a>
             </div>
@@ -626,10 +626,10 @@
 
             <!-- Primary CTAs -->
             <div class="cta-group">
-                <a href="/frontend/console/overview/overview.html" class="btn btn-primary" id="btn-home-console">
+                <a href="/console/overview/overview.html" class="btn btn-primary" id="btn-home-console">
                     <i class="ti ti-layout-dashboard"></i> Open Console Dashboard
                 </a>
-                <a href="/frontend/index.html" class="btn btn-secondary" id="btn-home-landing">
+                <a href="/index.html" class="btn btn-secondary" id="btn-home-landing">
                     <i class="ti ti-home"></i> Back to Homepage
                 </a>
                 <button type="button" class="btn btn-ghost" id="btn-go-back">
@@ -650,32 +650,32 @@
                     <i class="ti ti-compass"></i> Popular Console Destinations
                 </div>
                 <div class="modules-grid">
-                    <a href="/frontend/console/billingNInvoicing/billing.html" class="module-card">
+                    <a href="/console/billingNInvoicing/billing.html" class="module-card">
                         <div class="module-card-icon"><i class="ti ti-file-invoice"></i></div>
                         <h4>Billing &amp; Invoicing <i class="ti ti-arrow-right"></i></h4>
                         <p>Generate, edit, and dispatch compliant GST invoices.</p>
                     </a>
-                    <a href="/frontend/console/vouchers/vouchers.html" class="module-card">
+                    <a href="/console/vouchers/vouchers.html" class="module-card">
                         <div class="module-card-icon"><i class="ti ti-receipt-2"></i></div>
                         <h4>Vouchers &amp; Ledgers <i class="ti ti-arrow-right"></i></h4>
                         <p>Manage credit notes, debit vouchers, and journal records.</p>
                     </a>
-                    <a href="/frontend/console/bank-statements/bank-statements.html" class="module-card">
+                    <a href="/console/bank-statements/bank-statements.html" class="module-card">
                         <div class="module-card-icon"><i class="ti ti-building-bank"></i></div>
                         <h4>Bank Statements <i class="ti ti-arrow-right"></i></h4>
                         <p>Parse statement PDFs and reconcile ledger entries.</p>
                     </a>
-                    <a href="/frontend/console/inventory/inventory.html" class="module-card">
+                    <a href="/console/inventory/inventory.html" class="module-card">
                         <div class="module-card-icon"><i class="ti ti-package"></i></div>
                         <h4>Inventory Manager <i class="ti ti-arrow-right"></i></h4>
                         <p>Real-time stock valuation, low inventory alerts, and SKU metrics.</p>
                     </a>
-                    <a href="/frontend/console/team/team.html" class="module-card">
+                    <a href="/console/team/team.html" class="module-card">
                         <div class="module-card-icon"><i class="ti ti-users-group"></i></div>
                         <h4>Team &amp; Access <i class="ti ti-arrow-right"></i></h4>
                         <p>Invite colleagues, configure roles, and audit access.</p>
                     </a>
-                    <a href="/frontend/console/settings/settings.html" class="module-card">
+                    <a href="/console/settings/settings.html" class="module-card">
                         <div class="module-card-icon"><i class="ti ti-settings"></i></div>
                         <h4>Console Settings <i class="ti ti-arrow-right"></i></h4>
                         <p>Business profile, tax registration, and preferences.</p>
@@ -824,7 +824,7 @@
                     if (window.history.length > 1) {
                         window.history.back();
                     } else {
-                        window.location.href = '/frontend/console/overview/overview.html';
+                        window.location.href = '/console/overview/overview.html';
                     }
                 });
             }
@@ -840,7 +840,7 @@
                 if (timerEl) timerEl.textContent = secondsLeft;
                 if (secondsLeft <= 0) {
                     clearInterval(countdownInterval);
-                    window.location.href = '/frontend/console/overview/overview.html';
+                    window.location.href = '/console/overview/overview.html';
                 }
             }, 1000);
 

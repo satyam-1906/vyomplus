@@ -86,7 +86,7 @@ window.VyomUser = (function () {
         var path = window.location.pathname;
         var parts = path.split('/').filter(Boolean);
         var frontendIdx = parts.indexOf('frontend');
-        var targetUrl = '/frontend/index.html?logged_out=1';
+        var targetUrl = '/index.html?logged_out=1';
         if (frontendIdx !== -1) {
             var stepsUp = parts.length - frontendIdx - 1;
             var prefix = '';

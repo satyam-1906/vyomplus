@@ -827,7 +827,7 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
             user_obj = db.query(Users).filter(Users.id == user_id).first() if user_id else None
             user_uid = user_obj.unique_id if user_obj else ""
             frontend_base = os.getenv("FRONTEND_BASE_URL", "https://vyomplus.onrender.com").rstrip("/")
-            billing_url = f"{frontend_base}/frontend/Mobile%20Billing/index.html?uid={user_uid}" if user_uid else f"{frontend_base}/frontend/Mobile%20Billing/index.html"
+            billing_url = f"{frontend_base}/Mobile%20Billing/index.html?uid={user_uid}" if user_uid else f"{frontend_base}/Mobile%20Billing/index.html"
 
             _send_generate_bill_link(wa_id, billing_url)
             session["state"] = "MAIN_MENU"

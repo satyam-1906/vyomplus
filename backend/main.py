@@ -100,14 +100,28 @@ class CustomStaticFiles(StaticFiles):
         if response.status_code == 404:
             if path in ["404.html", "404"]:
                 return response
-            attempted_path = scope.get("path", f"/frontend/{path}")
+            attempted_path = scope.get("path", f"/{path}")
+            if attempted_path.startswith("/frontend/"):
+                attempted_path = attempted_path[len("/frontend"):]
             attempted = urllib.parse.quote(attempted_path)
             return RedirectResponse(url=f"/404?attempted={attempted}", status_code=302)
         return response
 
 if os.path.exists(_frontend_dir):
     app.mount("/frontend", CustomStaticFiles(directory=_frontend_dir, html=True), name="frontend")
+    for _item in os.listdir(_frontend_dir):
+        _item_path = os.path.join(_frontend_dir, _item)
+        if os.path.isdir(_item_path):
+            app.mount(f"/{_item}", CustomStaticFiles(directory=_item_path, html=True), name=f"root_{_item}")
 
+@app.get("/index.html")
+async def get_root_index():
+    index_path = os.path.join(_frontend_dir, "index.html")
+    if os.path.exists(index_path):
+        return FileResponse(index_path, media_type="text/html")
+    return RedirectResponse(url="/404", status_code=302)
+
+@app.get("/404.html")
 @app.get("/404")
 async def get_custom_404_page(request: Request):
     """Serves the custom 404 page with status code 404."""
@@ -133,13 +147,16 @@ async def custom_404_handler(request: Request, exc: Exception):
         detail = getattr(exc, "detail", "Not Found")
         return JSONResponse(status_code=404, content={"detail": detail})
 
-    # Avoid redirect loops if requesting /404 or /frontend/404.html
-    if request.url.path in ["/404", "/frontend/404.html"]:
+    # Avoid redirect loops if requesting /404 or /404.html
+    if request.url.path in ["/404", "/404.html", "/frontend/404.html"]:
         if os.path.exists(_404_html_path):
             return FileResponse(_404_html_path, status_code=404, media_type="text/html")
         return HTMLResponse("<h1>404 – Page Not Found</h1>", status_code=404)
 
-    attempted = urllib.parse.quote(request.url.path)
+    attempted_path = request.url.path
+    if attempted_path.startswith("/frontend/"):
+        attempted_path = attempted_path[len("/frontend"):]
+    attempted = urllib.parse.quote(attempted_path)
     return RedirectResponse(url=f"/404?attempted={attempted}", status_code=302)
 
 @app.exception_handler(StarletteHTTPException)
@@ -1967,68 +1984,100 @@ def sync_invoice_stock(payload: InvoiceSyncSchema, db: Session = Depends(get_db)
     Deduct (revert=False) or restore (revert=True) stock and godown quantities
     based on the items listed in an invoice. Each item specifies an exact godown.
     """
+    from sqlalchemy.orm.attributes import flag_modified
     warnings_list = []
+    synced_items = []
+
     for entry in payload.items:
-        item_name   = (entry.item_name or '').strip()
-        qty         = entry.qty
+        item_name = (entry.item_name or '').strip()
+        qty = float(entry.qty or 0)
         godown_name = (entry.godown or '').strip()
 
-        if not item_name:
+        if not item_name or qty <= 0:
             continue
 
-        # Case-insensitive stock lookup scoped to current_uid
-        stock_row = db.query(stock).filter(func.lower(stock.item) == item_name.lower(), stock.unique_id == current_uid).first()
+        # Stock lookup: match item name scoped to current_uid or fallback to unassigned (None/empty) items
+        stock_query = db.query(stock).filter(func.lower(stock.item) == item_name.lower())
+        stock_row = None
+        if current_uid:
+            stock_row = stock_query.filter(stock.unique_id == current_uid).first()
+        if not stock_row:
+            stock_row = stock_query.filter(or_(stock.unique_id.is_(None), stock.unique_id == "")).first()
+
         if not stock_row:
             warnings_list.append(f"Stock item '{item_name}' not found – skipped.")
             continue
 
+        # If stock item had null unique_id, associate it with the current user
+        if not stock_row.unique_id and current_uid:
+            stock_row.unique_id = current_uid
+
         # ── Adjust total stock quantity ────────────────────────────────────────
         if payload.revert:
-            stock_row.quantity = (stock_row.quantity or 0) + qty
+            stock_row.quantity = float(stock_row.quantity or 0) + qty
         else:
-            stock_row.quantity = max(0, (stock_row.quantity or 0) - qty)
+            stock_row.quantity = max(0.0, float(stock_row.quantity or 0) - qty)
 
-        # ── Adjust the specific godown quantity ────────────────────────────────
+        # ── Adjust godown breakdown ────────────────────────────────────────────
+        current_godowns = dict(stock_row.godowns or {})
+
+        # Determine target godown key
+        target_key = None
         if godown_name:
-            current_godowns = dict(stock_row.godowns or {})
-            
-            # Find matching key in current_godowns dict ignoring case
-            target_key = godown_name
             for k in current_godowns.keys():
                 if k.strip().lower() == godown_name.lower():
                     target_key = k
                     break
+            if not target_key:
+                target_key = godown_name
 
+        if not target_key and current_godowns:
+            # Pick godown with highest stock
+            target_key = max(current_godowns.keys(), key=lambda k: float(current_godowns.get(k) or 0))
+
+        if target_key:
             if payload.revert:
-                current_godowns[target_key] = current_godowns.get(target_key, 0) + qty
+                current_godowns[target_key] = float(current_godowns.get(target_key) or 0) + qty
             else:
-                current_godowns[target_key] = max(0, current_godowns.get(target_key, 0) - qty)
-            stock_row.godowns = current_godowns
+                current_godowns[target_key] = max(0.0, float(current_godowns.get(target_key) or 0) - qty)
 
-            # Sync the godown table record (items list inside each godown) scoped by current_uid
-            gd_row = db.query(godown).filter(func.lower(godown.godown_name) == godown_name.lower(), godown.unique_id == current_uid).first()
+            stock_row.godowns = current_godowns
+            flag_modified(stock_row, "godowns")
+
+            # Sync the godown table record
+            gd_query = db.query(godown).filter(func.lower(godown.godown_name) == target_key.lower())
+            gd_row = None
+            if current_uid:
+                gd_row = gd_query.filter(godown.unique_id == current_uid).first()
+            if not gd_row:
+                gd_row = gd_query.filter(or_(godown.unique_id.is_(None), godown.unique_id == "")).first()
+
             if gd_row:
+                if not gd_row.unique_id and current_uid:
+                    gd_row.unique_id = current_uid
                 items_list = list(gd_row.items or [])
-                updated    = False
-                new_items  = []
+                updated = False
+                new_items = []
                 for gd_item in items_list:
                     e_name = (gd_item.get('itemName') or gd_item.get('name') or '').strip()
                     if e_name.lower() == item_name.lower():
-                        new_qty = gd_item.get('quantity', 0)
-                        new_qty = (new_qty + qty) if payload.revert else max(0, new_qty - qty)
+                        current_item_qty = float(gd_item.get('quantity') or 0)
+                        new_qty = (current_item_qty + qty) if payload.revert else max(0.0, current_item_qty - qty)
                         gd_item = dict(gd_item)
                         gd_item['quantity'] = new_qty
                         updated = True
                     new_items.append(gd_item)
 
-                # If reverting and item wasn't found in godown's list, add it back
                 if not updated and payload.revert:
                     new_items.append({
                         'itemName': item_name,
                         'quantity': qty,
-                        'unit':     stock_row.unit
+                        'unit': stock_row.unit
                     })
                 gd_row.items = new_items
+                flag_modified(gd_row, "items")
+
+        synced_items.append({"item": item_name, "qty": qty, "new_total": stock_row.quantity, "godown": target_key})
 
     try:
         db.commit()
@@ -2036,7 +2085,10 @@ def sync_invoice_stock(payload: InvoiceSyncSchema, db: Session = Depends(get_db)
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
 
-    result: dict = {"message": "Inventory synced successfully"}
+    result: dict = {
+        "message": "Inventory synced successfully",
+        "synced": synced_items
+    }
     if warnings_list:
         result["warnings"] = warnings_list
     return result
@@ -2585,7 +2637,7 @@ def create_organization_invitation(
 
     # Deliver invitation email
     frontend_base = os.getenv("FRONTEND_BASE_URL", "https://vyomplus.onrender.com").rstrip("/")
-    invite_url = f"{frontend_base}/frontend/invitation/accept.html?token={raw_token}"
+    invite_url = f"{frontend_base}/invitation/accept.html?token={raw_token}"
     org_name = org.legal_name or org.trade_name or "VyomPlus Organization"
 
     send_invitation_email(
@@ -2645,7 +2697,7 @@ def resend_organization_invitation(
     db.commit()
 
     frontend_base = os.getenv("FRONTEND_BASE_URL", "https://vyomplus.onrender.com").rstrip("/")
-    invite_url = f"{frontend_base}/frontend/invitation/accept.html?token={raw_token}"
+    invite_url = f"{frontend_base}/invitation/accept.html?token={raw_token}"
     org_name = org.legal_name or org.trade_name or "VyomPlus Organization"
 
     send_invitation_email(
@@ -3154,7 +3206,7 @@ def accept_organization_invitation(
         "session_token": jwt_token,
         "sharing_token": sharing_token,
         "org_id": invite.organization_id,
-        "redirect_url": "/frontend/console/overview/overview.html"
+        "redirect_url": "/console/overview/overview.html"
     }
 
 @app.get("/api/v1/me/permissions")

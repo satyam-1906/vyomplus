@@ -59,39 +59,41 @@ window.VyomUser = (function () {
         localStorage.removeItem('email');
         localStorage.removeItem('onboarding_complete');
         localStorage.removeItem('sidebar_collapsed');
-        document.cookie = 'session_token=; path=/; max-age=0; SameSite=Lax';
-        document.cookie = 'sharing_token=; path=/; max-age=0; SameSite=Lax';
-        document.cookie = 'unique_id=; path=/; max-age=0; SameSite=Lax';
+        // Delete all cookies with past expiration date
+        var pastDate = 'Thu, 01 Jan 1970 00:00:00 GMT';
+        ['session_token', 'unique_id', 'vyom_user_auth', 'sharing_token'].forEach(function(k) {
+            document.cookie = k + '=; path=/; max-age=0; expires=' + pastDate + '; SameSite=Lax';
+        });
     }
 
-    function logout() {
-        // Optionally call backend to revoke session token (fire-and-forget)
+    async function logout() {
+        // Delete session token on the backend before redirecting
         try {
-            var token = getCookieToken();
+            var token = getCookieToken() || localStorage.getItem('session_token');
             if (token) {
-                fetch(window.API_BASE + '/logout', {
-                    method: 'POST', credentials: 'include',
+                await fetch(window.API_BASE + '/logout', {
+                    method: 'POST',
+                    credentials: 'include',
                     headers: { 'Authorization': 'Bearer ' + token }
                 }).catch(function() {});
             }
         } catch (e) {}
 
+        // Delete all cookies and local state immediately
         clear();
 
-        // Build path back to /frontend/index.html regardless of current depth
+        // Build path back to index.html with logged_out=1 flag
         var path = window.location.pathname;
         var parts = path.split('/').filter(Boolean);
         var frontendIdx = parts.indexOf('frontend');
+        var targetUrl = '/frontend/index.html?logged_out=1';
         if (frontendIdx !== -1) {
-            // e.g. /frontend/console/profile/profile.html → stepsUp = 2
             var stepsUp = parts.length - frontendIdx - 1;
             var prefix = '';
             for (var i = 0; i < stepsUp; i++) prefix += '../';
-            window.location.href = prefix + 'index.html';
-        } else {
-            // Fallback — go to root
-            window.location.href = '/frontend/index.html';
+            targetUrl = prefix + 'index.html?logged_out=1';
         }
+        window.location.href = targetUrl;
     }
 
     function getInitials() {
@@ -205,3 +207,16 @@ window.VyomUser = (function () {
 
     return { get, set, clear, logout, getInitials, getDisplayName, getRole, populateSidebar, refreshFromAPI, getUniqueId, getToken, getSharingToken, getCookieToken, getAuthHeaders };
 })();
+
+// Global listener to wire any logout buttons across console pages
+document.addEventListener('click', function(e) {
+    var btn = e.target.closest('.logout-btn') || e.target.closest('[data-action="logout"]');
+    if (btn) {
+        e.preventDefault();
+        if (confirm('Are you sure you want to log out?')) {
+            if (window.VyomUser && typeof window.VyomUser.logout === 'function') {
+                window.VyomUser.logout();
+            }
+        }
+    }
+});

@@ -255,7 +255,7 @@ def get_current_unique_id(request: Request, response: Response = None, db: Sessi
                     user.unique_id = str(uuid.uuid4())
                     db.commit()
                 if response:
-                    response.set_cookie(key="unique_id", value=user.unique_id, max_age=604800)
+                    response.set_cookie(key="unique_id", value=user.unique_id, max_age=2592000, path="/", samesite="lax")
                 return user.unique_id
         except Exception:
             pass
@@ -282,7 +282,7 @@ def get_current_unique_id(request: Request, response: Response = None, db: Sessi
 
     guest_uid = f"guest-{uuid.uuid4().hex[:12]}"
     if response:
-        response.set_cookie(key="unique_id", value=guest_uid, max_age=604800)
+        response.set_cookie(key="unique_id", value=guest_uid, max_age=2592000, path="/", samesite="lax")
     return guest_uid
 
 @app.post("/create")
@@ -367,21 +367,24 @@ def logi(payload: LoginSchema, response: Response, db:Session=Depends(get_db)):
             except Exception:
                 db.rollback()
 
+            # 30-day session expiration (30 * 24 * 3600 = 2,592,000 seconds)
+            COOKIE_MAX_AGE_30_DAYS = 2592000
             pay = {
                 "iss": "auth-service",
                 "sub": user.username,
                 "email": user.email,
                 "unique_id": user.unique_id,
-                "exp": datetime.utcnow() + timedelta(days=7)
+                "exp": datetime.utcnow() + timedelta(days=30)
             }
             token = jwt.encode(pay, secret, algorithm="HS256")
-            response.set_cookie(key="session_token", value=token, max_age=604800)
-            response.set_cookie(key="unique_id", value=user.unique_id, max_age=604800)
+            response.set_cookie(key="session_token", value=token, max_age=COOKIE_MAX_AGE_30_DAYS, path="/", samesite="lax", httponly=False)
+            response.set_cookie(key="unique_id", value=user.unique_id, max_age=COOKIE_MAX_AGE_30_DAYS, path="/", samesite="lax", httponly=False)
+            response.set_cookie(key="vyom_user_auth", value="1", max_age=COOKIE_MAX_AGE_30_DAYS, path="/", samesite="lax", httponly=False)
             db_no = SessionTokens(
                 username=user.username,
                 unique_id=user.unique_id,
                 token_hash=hashlib.sha256(token.encode()).hexdigest(),
-                expires_at=datetime.utcnow()+timedelta(days=7),
+                expires_at=datetime.utcnow() + timedelta(days=30),
                 revoked=False
             )
             db.add(db_no)
@@ -425,6 +428,113 @@ def logi(payload: LoginSchema, response: Response, db:Session=Depends(get_db)):
     else:
         raise HTTPException(status_code=401, detail="verify your email")
 
+
+# ── Auto-Login & Session Management ──────────────────────────────────────────
+
+@app.get("/auth/auto-login")
+def check_auto_login(request: Request, response: Response, db: Session = Depends(get_db)):
+    """
+    Auto-login endpoint: Checks if the browser has a valid 30-day session cookie or token.
+    Refreshes the 30-day cookie and returns user profile.
+    """
+    token = request.cookies.get("session_token")
+    if not token:
+        auth_header = request.headers.get("Authorization")
+        if auth_header and auth_header.startswith("Bearer "):
+            token = auth_header.split(" ")[1]
+
+    if not token:
+        raise HTTPException(status_code=401, detail="No session token provided")
+
+    secret = os.getenv("SECRET")
+    if not secret:
+        raise HTTPException(status_code=500, detail="JWT secret not configured")
+
+    try:
+        payload = jwt.decode(token, secret, algorithms=["HS256"])
+        username = payload.get("sub")
+        if not username:
+            raise HTTPException(status_code=401, detail="Invalid token payload")
+
+        user = db.query(Users).filter(Users.username == username).first()
+        if not user or not user.isactive:
+            raise HTTPException(status_code=401, detail="User inactive or not found")
+
+        # Check if revoked
+        token_hash = hashlib.sha256(token.encode()).hexdigest()
+        session_row = db.query(SessionTokens).filter(SessionTokens.token_hash == token_hash).first()
+        if session_row and session_row.revoked:
+            raise HTTPException(status_code=401, detail="Session revoked")
+
+        # Refresh 30-day cookie expiration
+        COOKIE_MAX_AGE_30_DAYS = 2592000
+        response.set_cookie(key="session_token", value=token, max_age=COOKIE_MAX_AGE_30_DAYS, path="/", samesite="lax", httponly=False)
+        if user.unique_id:
+            response.set_cookie(key="unique_id", value=user.unique_id, max_age=COOKIE_MAX_AGE_30_DAYS, path="/", samesite="lax", httponly=False)
+        response.set_cookie(key="vyom_user_auth", value="1", max_age=COOKIE_MAX_AGE_30_DAYS, path="/", samesite="lax", httponly=False)
+
+        # Fetch business profile
+        biz_profile = db.query(BusinessProfile).filter(BusinessProfile.user_id == user.id).first()
+        biz_data = {}
+        if biz_profile:
+            biz_data = {c.name: getattr(biz_profile, c.name) for c in biz_profile.__table__.columns}
+            for k, v in biz_data.items():
+                if hasattr(v, "isoformat"):
+                    biz_data[k] = v.isoformat()
+
+        return {
+            "status": "authenticated",
+            "token": token,
+            "unique_id": user.unique_id,
+            "username": user.username,
+            "email": user.email,
+            "full_name": user.full_name,
+            "mobile": user.mobile,
+            "mobile_verified": user.mobile_verified,
+            "two_fa_enabled": user.two_fa_enabled,
+            "two_fa_method": user.two_fa_method,
+            "recovery_email": user.recovery_email,
+            "recovery_phone": user.recovery_phone,
+            "account_status": user.account_status,
+            "last_login": user.last_login.isoformat() if user.last_login else None,
+            "communication_preferences": user.communication_preferences,
+            "marketing_consent": user.marketing_consent,
+            "onboarding_complete": user.onboarding_complete,
+            "business": biz_data
+        }
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Session token expired")
+    except Exception as e:
+        raise HTTPException(status_code=401, detail=f"Authentication failed: {str(e)}")
+
+
+@app.post("/logout")
+def logout_user(request: Request, response: Response, db: Session = Depends(get_db)):
+    """
+    Revokes the active session token and clears all user cookies with past expiration.
+    """
+    token = request.cookies.get("session_token")
+    if not token:
+        auth_header = request.headers.get("Authorization")
+        if auth_header and auth_header.startswith("Bearer "):
+            token = auth_header.split(" ")[1]
+
+    if token:
+        try:
+            token_hash = hashlib.sha256(token.encode()).hexdigest()
+            session_rows = db.query(SessionTokens).filter(SessionTokens.token_hash == token_hash).all()
+            for s in session_rows:
+                s.revoked = True
+            db.commit()
+        except Exception:
+            db.rollback()
+
+    # Delete all cookies with max_age=0 and expired date
+    for cookie_key in ["session_token", "unique_id", "vyom_user_auth", "sharing_token"]:
+        response.delete_cookie(key=cookie_key, path="/", samesite="lax")
+
+    return {"message": "logged out successfully"}
+
 def get_current_user_from_token(request: Request, response: Response = None, db: Session = Depends(get_db)):
     token = request.cookies.get("session_token")
     if not token:
@@ -443,7 +553,7 @@ def get_current_user_from_token(request: Request, response: Response = None, db:
                     user.unique_id = str(uuid.uuid4())
                     db.commit()
                 if response:
-                    response.set_cookie(key="unique_id", value=user.unique_id, max_age=604800)
+                    response.set_cookie(key="unique_id", value=user.unique_id, max_age=2592000, path="/", samesite="lax")
                 return user
         except Exception:
             pass
@@ -3013,7 +3123,7 @@ def accept_organization_invitation(
         secure=False
     )
     if user.unique_id:
-        response.set_cookie(key="unique_id", value=user.unique_id, max_age=604800)
+        response.set_cookie(key="unique_id", value=user.unique_id, max_age=2592000, path="/", samesite="lax")
 
     try:
         session_entry = SessionTokens(

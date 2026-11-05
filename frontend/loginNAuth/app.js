@@ -254,15 +254,17 @@ async function login() {
             alertBanner.textContent = 'Login successful! Redirecting...';
             alertBanner.style.display = 'block';
             
-            // Set cookie manually in JS in case backend cookies are blocked (cross-origin)
+            // 30-day cookie expiration (30 * 24 * 3600 = 2,592,000s)
+            const COOKIE_MAX_AGE_30_DAYS = 2592000;
             if (data.token) {
-                document.cookie = `session_token=${data.token}; path=/; max-age=604800; SameSite=Lax`;
+                document.cookie = `session_token=${data.token}; path=/; max-age=${COOKIE_MAX_AGE_30_DAYS}; SameSite=Lax`;
                 localStorage.setItem('session_token', data.token);
             }
             if (data.unique_id) {
-                document.cookie = `unique_id=${data.unique_id}; path=/; max-age=604800; SameSite=Lax`;
+                document.cookie = `unique_id=${data.unique_id}; path=/; max-age=${COOKIE_MAX_AGE_30_DAYS}; SameSite=Lax`;
                 localStorage.setItem('unique_id', data.unique_id);
             }
+            document.cookie = `vyom_user_auth=1; path=/; max-age=${COOKIE_MAX_AGE_30_DAYS}; SameSite=Lax`;
             
             localStorage.setItem('email', email);
             localStorage.setItem('onboarding_complete', data.onboarding_complete);

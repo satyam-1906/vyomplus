@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  @page {
+    size: A4 portrait;
+    margin: 15mm 15mm 20mm 15mm;
+    @bottom-center {
+      content: "";
+    }
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    color: #0f172a;
+    background: #ffffff;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .header-table {
+    width: 100%;
+    margin-bottom: 25px;
+    border-bottom: 2px solid #0f172a;
+    padding-bottom: 15px;
+  }
+
+  .title {
+    font-size: 36px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    color: #0f172a;
+    text-transform: uppercase;
+  }
+
+  .company-name {
+    font-size: 16px;
+    font-weight: 700;
+    text-align: right;
+    color: #0f172a;
+    text-transform: uppercase;
+  }
+
+  .invoice-number-row {
+    margin-bottom: 25px;
+    text-align: right;
+  }
+
+  .invoice-number-badge {
+    font-size: 13px;
+    font-weight: 700;
+    color: #2563eb;
+    letter-spacing: 0.5px;
+  }
+
+  .info-table {
+    width: 100%;
+    margin-bottom: 30px;
+  }
+
+  .info-table td {
+    vertical-align: top;
+    width: 50%;
+  }
+
+  .section-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #64748b;
+    letter-spacing: 1px;
+    margin-bottom: 8px;
+  }
+
+  .info-block p {
+    margin-bottom: 4px;
+    font-size: 13px;
+  }
+
+  .info-block .primary-name {
+    font-weight: 700;
+    font-size: 14px;
+    color: #0f172a;
+    margin-bottom: 5px;
+  }
+
+  .dates-block {
+    text-align: right;
+  }
+
+  .dates-block p {
+    margin-bottom: 4px;
+    font-size: 13px;
+  }
+
+  .dates-block strong {
+    color: #0f172a;
+  }
+
+  /* Items Table */
+  .items-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 30px;
+  }
+
+  .items-table th {
+    border-top: 1.5px solid #0f172a;
+    border-bottom: 1.5px solid #0f172a;
+    padding: 10px 8px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: #0f172a;
+  }
+
+  .items-table th.col-desc { text-align: left; }
+  .items-table th.col-qty { text-align: center; width: 60px; }
+  .items-table th.col-price { text-align: right; width: 110px; }
+  .items-table th.col-total { text-align: right; width: 120px; }
+
+  .items-table td {
+    padding: 10px 8px;
+    border-bottom: 1px solid #e2e8f0;
+    vertical-align: top;
+  }
+
+  .items-table td.col-desc { text-align: left; }
+  .items-table td.col-qty { text-align: center; font-weight: 500; }
+  .items-table td.col-price { text-align: right; }
+  .items-table td.col-total { text-align: right; font-weight: 600; }
+
+  .item-desc-main {
+    font-weight: 600;
+    color: #0f172a;
+  }
+
+  .item-desc-sub {
+    color: #64748b;
+    font-size: 12px;
+    margin-top: 2px;
+  }
+
+  /* Summary Section */
+  .summary-wrapper {
+    width: 100%;
+    margin-bottom: 40px;
+  }
+
+  .totals-table {
+    margin-left: auto;
+    width: 280px;
+    border-collapse: collapse;
+  }
+
+  .totals-table td {
+    padding: 6px 8px;
+    text-align: right;
+  }
+
+  .totals-table .label {
+    color: #64748b;
+    font-size: 13px;
+  }
+
+  .totals-table .value {
+    font-weight: 600;
+    color: #0f172a;
+  }
+
+  .totals-table tr.grand-total td {
+    border-top: 2px solid #0f172a;
+    padding-top: 10px;
+    font-size: 16px;
+    font-weight: 800;
+    color: #0f172a;
+  }
+
+  /* Footer / Payment Details */
+  .footer-table {
+    width: 100%;
+    margin-top: 30px;
+    border-top: 1px solid #e2e8f0;
+    padding-top: 20px;
+  }
+
+  .footer-table td {
+    vertical-align: top;
+  }
+
+  .payment-box {
+    width: 60%;
+  }
+
+  .thank-you-box {
+    width: 40%;
+    text-align: right;
+    vertical-align: middle !important;
+  }
+
+  .thank-you-title {
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    color: #0f172a;
+    text-transform: uppercase;
+  }
+
+  .thank-you-sub {
+    font-size: 12px;
+    font-weight: 600;
+    color: #2563eb;
+    margin-top: 4px;
+  }
+</style>
+</head>
+<body>
+
+  <!-- Header -->
+  <table class="header-table">
+    <tr>
+      <td class="title">Invoice</td>
+      <td class="company-name">{{ company_name or 'COMPANY NAME' }}</td>
+    </tr>
+  </table>
+
+  <!-- Invoice No -->
+  <div class="invoice-number-row">
+    <span class="invoice-number-badge">INVOICE NO. #{{ invoice_no or '0000' }}</span>
+  </div>
+
+  <!-- Parties & Dates Info -->
+  <table class="info-table">
+    <tr>
+      <!-- Issued to -->
+      <td class="info-block">
+        <div class="section-title">Issued To</div>
+        {% if issued_to %}
+          <div class="primary-name">{{ issued_to.name or '' }}</div>
+          {% if issued_to.address %}
+            {% if issued_to.address is iterable and not issued_to.address is string %}
+              {% for line in issued_to.address %}
+                <p>{{ line }}</p>
+              {% endfor %}
+            {% else %}
+              <p>{{ issued_to.address }}</p>
+            {% endif %}
+          {% endif %}
+          {% if issued_to.phone %}
+            <p><strong>Phone:</strong> {{ issued_to.phone }}</p>
+          {% endif %}
+          {% if issued_to.email %}
+            <p><strong>Email:</strong> {{ issued_to.email }}</p>
+          {% endif %}
+        {% else %}
+          <p>Valued Customer</p>
+        {% endif %}
+      </td>
+
+      <!-- Dates -->
+      <td class="dates-block">
+        <div class="section-title">Invoice Details</div>
+        <p><strong>Issued Date:</strong> {{ formatted_issued_date or issued_date or '—' }}</p>
+        <p><strong>Due Date:</strong> {{ formatted_due_date or due_date or '—' }}</p>
+      </td>
+    </tr>
+  </table>
+
+  <!-- Items Table -->
+  <table class="items-table">
+    <thead>
+      <tr>
+        <th class="col-desc">Description</th>
+        <th class="col-qty">Qty</th>
+        <th class="col-price">Price</th>
+        <th class="col-total">Total</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in items %}
+      <tr>
+        <td class="col-desc">
+          <div class="item-desc-main">{{ item.first_line or item.desc }}</div>
+          {% if item.extra_lines %}
+            {% for line in item.extra_lines %}
+              <div class="item-desc-sub">{{ line }}</div>
+            {% endfor %}
+          {% endif %}
+        </td>
+        <td class="col-qty">{{ item.qty }}</td>
+        <td class="col-price">{{ item.formatted_price }}</td>
+        <td class="col-total">{{ item.formatted_total }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <!-- Totals -->
+  <div class="summary-wrapper">
+    <table class="totals-table">
+      <tr>
+        <td class="label">Subtotal:</td>
+        <td class="value">{{ formatted_subtotal }}</td>
+      </tr>
+      <tr>
+        <td class="label">Tax ({{ tax_percentage }}%):</td>
+        <td class="value">{{ formatted_tax }}</td>
+      </tr>
+      <tr class="grand-total">
+        <td class="label">Total:</td>
+        <td class="value">{{ formatted_total }}</td>
+      </tr>
+    </table>
+  </div>
+
+  <!-- Payment Details and Thank You -->
+  <table class="footer-table">
+    <tr>
+      <td class="payment-box">
+        <div class="section-title">Payment Details</div>
+        {% if payment_details and (payment_details.bank or payment_details.account_no) %}
+          {% if payment_details.bank %}<p><strong>Bank:</strong> {{ payment_details.bank }}</p>{% endif %}
+          {% if payment_details.account_no %}<p><strong>Account No:</strong> {{ payment_details.account_no }}</p>{% endif %}
+          {% if payment_details.account_name %}<p><strong>Account Name:</strong> {{ payment_details.account_name }}</p>{% endif %}
+        {% else %}
+          <p>Electronic Bank Transfer / UPI</p>
+        {% endif %}
+      </td>
+      <td class="thank-you-box">
+        <div class="thank-you-title">Thank You</div>
+        <div class="thank-you-sub">for doing business with us!</div>
+      </td>
+    </tr>
+  </table>
+
+</body>
+</html>

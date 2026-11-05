@@ -22,6 +22,15 @@ const generateBtn       = document.getElementById('generate-btn');
 const generateBtnLabel  = document.getElementById('generate-btn-label');
 const invoiceListContainer = document.getElementById('invoice-list-container');
 
+// ── Template Switcher State ──────────────────────────────────────────────────
+let selectedTemplateKey = null;   // null = server default template
+let selectedTemplateId  = 'default';
+let selectedTemplateName= 'Classic Template';
+let _tplPendingKey      = null;
+let _tplPendingId       = 'default';
+let _tplPendingName     = 'Classic Template';
+let _tplPendingPreview  = null;
+
 // Group definitions
 const ACCOUNTING_VOUCHERS = new Set(["Payment", "Receipt", "Contra", "Journal", "AdvanceReceipt", "RefundVoucher", "Memorandum", "ReversingJournal"]);
 const GST_INVOICES        = new Set(["Sales", "BillOfSupply", "ExportInvoice", "Purchase", "SelfInvoiceRCM", "DebitNote", "CreditNote"]);
@@ -1280,8 +1289,23 @@ generateBtn.addEventListener('click', async function (e) {
             company_name: company,
             invoice_no: voucherNo,
             issued_date: date,
+            template_key: selectedTemplateKey || undefined,
             meta: meta
         };
+        if (type === 'Sales') {
+            pdfPayload.issued_to = {
+                name: meta.customer_name || meta.party_name || 'Valued Customer',
+                address: meta.billing_address ? [meta.billing_address] : [],
+                phone: meta.phone || '',
+                email: meta.email || ''
+            };
+            pdfPayload.items = (meta.line_items || []).map(li => ({
+                desc: li.item || 'Item',
+                qty: li.quantity || 1,
+                price: li.rate || 0
+            }));
+            pdfPayload.tax_rate = (meta.tax_rate || 18) / 100;
+        }
 
         const pdfAuthHeaders = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
         const res = await fetch(`${window.API_BASE}/generate-invoice`, {
@@ -1551,3 +1575,252 @@ document.getElementById('confirm-yes-btn').addEventListener('click', async funct
     const el = document.getElementById(id);
     if (el) el.addEventListener('change', renderInvoiceList);
 });
+
+
+// ══════════════════════════════════════════════════════════════════════════════
+// Template Switcher Controller
+// ══════════════════════════════════════════════════════════════════════════════
+(function initTemplateSwitcher() {
+    const switchBtn       = document.getElementById('switch-template-btn');
+    const modal           = document.getElementById('tpl-modal');
+    const closeBtn        = document.getElementById('tpl-modal-close');
+    const cancelBtn       = document.getElementById('tpl-cancel-btn');
+    const applyBtn        = document.getElementById('tpl-apply-btn');
+    const gallery         = document.getElementById('tpl-gallery-grid');
+    const fileInput       = document.getElementById('tpl-file-input');
+    const previewImg      = document.getElementById('tpl-preview-img');
+    const previewPH       = document.getElementById('tpl-preview-placeholder');
+    const previewNameEl   = document.getElementById('tpl-preview-name');
+    const footerStatusEl  = document.getElementById('tpl-footer-selection-text');
+
+    if (!switchBtn || !modal) return;
+
+    function openModal() {
+        _tplPendingKey     = selectedTemplateKey;
+        _tplPendingId      = selectedTemplateId;
+        _tplPendingName    = selectedTemplateName;
+        _tplPendingPreview = null;
+        modal.classList.add('active');
+        loadTemplates();
+    }
+
+    function closeModal() {
+        modal.classList.remove('active');
+        if (previewImg) {
+            previewImg.style.display = 'none';
+            previewImg.src = '';
+        }
+        if (previewPH) previewPH.style.display = '';
+    }
+
+    switchBtn.addEventListener('click', openModal);
+    closeBtn.addEventListener('click', closeModal);
+    cancelBtn.addEventListener('click', closeModal);
+    modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+
+    // ── Apply Selection ───────────────────────────────────────────────────────
+    applyBtn.addEventListener('click', () => {
+        selectedTemplateKey  = _tplPendingKey;
+        selectedTemplateId   = _tplPendingId;
+        selectedTemplateName = _tplPendingName;
+        closeModal();
+        switchBtn.title = `Active Template: ${selectedTemplateName}`;
+        if (typeof showToast === 'function') {
+            showToast(`Template applied: ${selectedTemplateName}`, 'success');
+        }
+    });
+
+    // ── Load Templates ────────────────────────────────────────────────────────
+    async function loadTemplates() {
+        if (!gallery) return;
+        gallery.innerHTML = `
+            <div style="grid-column:1/-1;padding:30px;text-align:center;color:var(--text-lo);font-size:12px;">
+                <i class="ti ti-loader-2" style="display:inline-block;animation:spin 1s linear infinite;font-size:22px;margin-bottom:8px;"></i>
+                <br>Loading available templates…
+            </div>
+        `;
+        try {
+            const authHeaders = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
+            const res = await fetch(`${window.API_BASE}/invoice-templates`, {
+                credentials: 'include',
+                headers: authHeaders
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            renderGallery(data.templates || []);
+        } catch (err) {
+            console.error('[tpl] failed to load templates', err);
+            gallery.innerHTML = `
+                <div style="grid-column:1/-1;padding:24px;text-align:center;color:var(--red);font-size:12px;">
+                    Failed to load templates. Please try again.
+                </div>
+            `;
+        }
+    }
+
+    // ── Render Gallery ────────────────────────────────────────────────────────
+    function renderGallery(templates) {
+        gallery.innerHTML = '';
+
+        let activeCard = null;
+
+        templates.forEach(tpl => {
+            const isCurrentlySelected = (tpl.template_id === _tplPendingId) ||
+                (!_tplPendingKey && tpl.is_default);
+
+            const card = document.createElement('div');
+            card.className = 'tpl-icon-card' + (isCurrentlySelected ? ' selected' : '');
+            card.dataset.templateId = tpl.template_id;
+            card.dataset.templateKey= tpl.template_key;
+            card.dataset.name       = tpl.name;
+
+            const thumbContent = tpl.preview_url
+                ? `<img src="${tpl.preview_url}" alt="${tpl.name}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" /><div class="tpl-thumb-fallback" style="display:none;"><i class="ti ti-file-text"></i><span>${tpl.name}</span></div>`
+                : `<div class="tpl-thumb-fallback"><i class="ti ti-file-text"></i><span>${tpl.is_default ? 'Default' : 'Template'}</span></div>`;
+
+            card.innerHTML = `
+                <div class="tpl-icon-card-thumb">${thumbContent}</div>
+                <div class="tpl-icon-card-name" title="${tpl.name}">${tpl.name}</div>
+                <div class="tpl-selected-badge"><i class="ti ti-check"></i></div>
+            `;
+
+            card.addEventListener('click', () => {
+                selectTemplate(tpl, card);
+            });
+
+            card.addEventListener('dblclick', () => {
+                selectTemplate(tpl, card);
+                applyBtn.click();
+            });
+
+            gallery.appendChild(card);
+
+            if (isCurrentlySelected) {
+                activeCard = card;
+                selectTemplate(tpl, card, false);
+            }
+        });
+
+        // ── Upload Card at the end of the list (same shape as icon cards) ──────
+        const uploadCard = document.createElement('div');
+        uploadCard.className = 'tpl-upload-card';
+        uploadCard.id = 'tpl-upload-card-btn';
+        uploadCard.title = 'Upload custom template (JPG, PNG, or PDF)';
+        uploadCard.innerHTML = `
+            <div class="tpl-upload-thumb">
+                <i class="ti ti-plus"></i>
+            </div>
+            <div class="tpl-upload-name">Upload Custom</div>
+        `;
+        uploadCard.addEventListener('click', () => {
+            if (fileInput) fileInput.click();
+        });
+        gallery.appendChild(uploadCard);
+
+        if (activeCard) {
+            activeCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+    }
+
+    // ── Select Template ───────────────────────────────────────────────────────
+    function selectTemplate(tpl, cardEl, updateView = true) {
+        gallery.querySelectorAll('.tpl-icon-card').forEach(c => c.classList.remove('selected'));
+        if (cardEl) cardEl.classList.add('selected');
+
+        _tplPendingKey     = tpl.is_default ? null : tpl.template_key;
+        _tplPendingId      = tpl.template_id;
+        _tplPendingName    = tpl.name;
+        _tplPendingPreview = tpl.preview_url;
+
+        if (previewNameEl) previewNameEl.textContent = tpl.name;
+        if (footerStatusEl) footerStatusEl.textContent = `Selected: ${tpl.name}`;
+
+        // Update left preview pane
+        if (tpl.preview_url) {
+            if (previewPH) previewPH.style.display = 'none';
+            if (previewImg) {
+                previewImg.style.display = 'block';
+                previewImg.src = tpl.preview_url;
+            }
+        } else {
+            if (previewImg) {
+                previewImg.style.display = 'none';
+                previewImg.src = '';
+            }
+            if (previewPH) {
+                previewPH.style.display = 'flex';
+                previewPH.innerHTML = `
+                    <i class="ti ti-file-text"></i>
+                    <span><strong>${tpl.name}</strong><br><small style="opacity:0.7;">Default layout preview</small></span>
+                `;
+            }
+        }
+    }
+
+    // ── Handle File Upload & Conversion ───────────────────────────────────────
+    if (fileInput) {
+        fileInput.addEventListener('change', async () => {
+            const file = fileInput.files[0];
+            if (!file) return;
+            fileInput.value = '';
+
+            const uploadCard = document.getElementById('tpl-upload-card-btn');
+            const originalHTML = uploadCard ? uploadCard.innerHTML : '';
+            if (uploadCard) {
+                uploadCard.style.pointerEvents = 'none';
+                uploadCard.innerHTML = `
+                    <div class="tpl-upload-thumb">
+                        <i class="ti ti-loader-2" style="animation:spin 1s linear infinite;color:var(--blue-light);"></i>
+                    </div>
+                    <div class="tpl-upload-name">Converting…</div>
+                `;
+            }
+
+            try {
+                const authHeaders = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
+                // Remove Content-Type so browser sets boundary for multipart
+                delete authHeaders['Content-Type'];
+
+                const fd = new FormData();
+                fd.append('file', file);
+                fd.append('name', file.name.replace(/\.[^/.]+$/, ''));
+
+                const res = await fetch(`${window.API_BASE}/invoice-templates/upload`, {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: authHeaders,
+                    body: fd
+                });
+
+                if (!res.ok) {
+                    const errJson = await res.json().catch(() => ({}));
+                    throw new Error(errJson.detail || `Server returned ${res.status}`);
+                }
+
+                const result = await res.json();
+                if (typeof showToast === 'function') {
+                    showToast('Template converted and saved to S3!', 'success');
+                }
+
+                // Refresh gallery and auto-select newly uploaded template
+                await loadTemplates();
+                const newCard = gallery.querySelector(`[data-template-id="${result.template_id}"]`);
+                if (newCard) {
+                    newCard.click();
+                    newCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }
+            } catch (uploadErr) {
+                console.error('[tpl] upload failed', uploadErr);
+                if (typeof showToast === 'function') {
+                    showToast(`Upload failed: ${uploadErr.message}`, 'error');
+                } else {
+                    alert(`Failed to convert and upload template: ${uploadErr.message}`);
+                }
+                if (uploadCard) {
+                    uploadCard.innerHTML = originalHTML;
+                    uploadCard.style.pointerEvents = '';
+                }
+            }
+        });
+    }
+})();

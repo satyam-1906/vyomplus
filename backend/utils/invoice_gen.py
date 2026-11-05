@@ -283,7 +283,7 @@ def _gen_journal_voucher(output_path, data):
 
 
 # ── Sales Invoice ─────────────────────────────────────────────────────────────
-def generate_invoice(output_path=None, data=None):
+def generate_invoice(output_path=None, data=None, template_key=None):
     """
     Legacy Sales invoice generator (original style).
     data keys: invoice_no, company_name, issued_to, issued_date, due_date,
@@ -311,6 +311,22 @@ def generate_invoice(output_path=None, data=None):
         for k, v in data.items():
             defaults[k] = v
     d = defaults
+
+    # ── Jinja2 + WeasyPrint HTML Template Pipeline ──────────────────────────
+    try:
+        from utils.html_invoice_gen import get_template_html, render_invoice_html, html_to_pdf
+        template_html = get_template_html(template_key)
+        html_str = render_invoice_html(d, template_html)
+        pdf_bytes = html_to_pdf(html_str)
+        out_dir = os.path.dirname(output_path)
+        if out_dir:
+            os.makedirs(out_dir, exist_ok=True)
+        with open(output_path, 'wb') as f:
+            f.write(pdf_bytes)
+        return output_path
+    except Exception as _html_err:
+        import logging as _log
+        _log.getLogger(__name__).warning(f'[invoice] HTML pipeline failed ({_html_err}), falling back to ReportLab')
 
     out_dir = os.path.dirname(output_path)
     if out_dir:

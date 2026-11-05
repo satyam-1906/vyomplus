@@ -162,6 +162,17 @@ def startup_rbac_seed():
         print(f"[RBAC Startup Warning] Could not seed RBAC catalogue: {e}")
 
 @app.on_event("startup")
+def startup_template_seed():
+    """Seeds default invoice template into S3 in a background thread."""
+    def _seed():
+        try:
+            from utils.html_invoice_gen import upload_default_template_to_s3
+            upload_default_template_to_s3()
+        except Exception as e:
+            print(f"[Template Startup Warning] Could not seed default template to S3: {e}")
+    threading.Thread(target=_seed, daemon=True).start()
+
+@app.on_event("startup")
 def startup_db_cleanup():
     """Drop legacy pending_vouchers table if it still exists in the DB."""
     try:
@@ -1738,7 +1749,7 @@ def gen_invoice(payload: InvoiceGenerationSchema):
                 except ValueError:
                     continue
             data[key] = parsed or date_str
-        generate_invoice(output_path=_DEFAULT_PDF, data=data)
+        generate_invoice(output_path=_DEFAULT_PDF, data=data, template_key=payload.template_key)
 
     # ── All other voucher types: pass meta dict to the type-aware dispatcher ──
     else:
@@ -1758,6 +1769,86 @@ def gen_invoice(payload: InvoiceGenerationSchema):
 
     clear()
     return Response(content=pdf_bytes, media_type="application/pdf")
+
+
+# ── Invoice Template Management Endpoints ────────────────────────────────────
+
+@app.get("/invoice-templates")
+def list_invoice_templates(current_uid: str = Depends(get_current_unique_id)):
+    from utils.html_invoice_gen import list_user_templates, _get_s3_client, _get_bucket, DEFAULT_TEMPLATE_S3_KEY, DEFAULT_THUMBNAIL_S3_KEY
+    s3 = _get_s3_client()
+    bucket = _get_bucket()
+
+    default_preview_url = None
+    try:
+        s3.head_object(Bucket=bucket, Key=DEFAULT_THUMBNAIL_S3_KEY)
+        default_preview_url = s3.generate_presigned_url(
+            "get_object",
+            Params={"Bucket": bucket, "Key": DEFAULT_THUMBNAIL_S3_KEY},
+            ExpiresIn=3600,
+        )
+    except Exception:
+        pass
+
+    templates = [{
+        "template_id": "default",
+        "template_key": DEFAULT_TEMPLATE_S3_KEY,
+        "name": "Classic Template",
+        "preview_url": default_preview_url,
+        "is_default": True
+    }]
+
+    if current_uid:
+        custom_templates = list_user_templates(current_uid)
+        templates.extend(custom_templates)
+
+    return {"templates": templates}
+
+
+@app.post("/invoice-templates/upload")
+async def upload_invoice_template(
+    request: Request,
+    current_uid: str = Depends(get_current_unique_id)
+):
+    from utils.html_invoice_gen import upload_custom_template
+    form = await request.form()
+    file = form.get("file")
+    template_name = form.get("name") or "Custom Template"
+    if not file:
+        raise HTTPException(status_code=400, detail="No template file provided")
+
+    file_bytes = await file.read()
+    if not file_bytes:
+        raise HTTPException(status_code=400, detail="File is empty")
+
+    mime_type = file.content_type or "application/octet-stream"
+    filename = getattr(file, "filename", "") or ""
+    allowed_exts = (".jpg", ".jpeg", ".png", ".pdf")
+    is_allowed = any(mime_type.lower().startswith(a) for a in ["image/jpeg", "image/png", "image/jpg", "application/pdf"]) or any(filename.lower().endswith(ext) for ext in allowed_exts)
+
+    if not is_allowed:
+        raise HTTPException(status_code=400, detail="Only JPG, PNG, or PDF files are supported")
+
+    try:
+        result = upload_custom_template(current_uid or "default_user", file_bytes, mime_type, template_name)
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to process and upload template: {str(e)}")
+
+
+@app.delete("/invoice-templates/{template_id}")
+def delete_invoice_template(
+    template_id: str,
+    current_uid: str = Depends(get_current_unique_id)
+):
+    if template_id == "default":
+        raise HTTPException(status_code=400, detail="Cannot delete default template")
+
+    from utils.html_invoice_gen import delete_custom_template
+    success = delete_custom_template(current_uid or "default_user", template_id)
+    if not success:
+        raise HTTPException(status_code=404, detail="Template not found or deletion failed")
+    return {"success": True}
 
 
 @app.post("/sync-invoice-stock")

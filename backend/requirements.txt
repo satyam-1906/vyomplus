@@ -21,3 +21,5 @@ psycopg2
 requests
 resend
 cloudinary
+weasyprint
+jinja2

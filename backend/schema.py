@@ -221,6 +221,7 @@ class InvoiceGenerationSchema(BaseModel):
     items: Optional[List[InvoiceItemSchema]] = None
     tax_rate: Optional[float] = 0.18
     payment_details: Optional[PaymentDetailsSchema] = None
+    template_key: Optional[str] = None
 
 class InvoiceSyncItemSchema(BaseModel):
     item_name: str

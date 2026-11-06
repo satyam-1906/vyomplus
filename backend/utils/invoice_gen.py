@@ -312,21 +312,27 @@ def generate_invoice(output_path=None, data=None, template_key=None):
             defaults[k] = v
     d = defaults
 
-    # ── Jinja2 + WeasyPrint HTML Template Pipeline ──────────────────────────
+    # ── ReportLab Platypus Template Pipeline (Attached Design Specification) ──
     try:
-        from utils.html_invoice_gen import get_template_html, render_invoice_html, html_to_pdf
-        template_html = get_template_html(template_key)
-        html_str = render_invoice_html(d, template_html)
-        pdf_bytes = html_to_pdf(html_str)
-        out_dir = os.path.dirname(output_path)
-        if out_dir:
-            os.makedirs(out_dir, exist_ok=True)
-        with open(output_path, 'wb') as f:
-            f.write(pdf_bytes)
-        return output_path
-    except Exception as _html_err:
+        header_path, footer_path = None, None
+        if template_key and template_key != "default":
+            try:
+                from utils.template_manager import get_template_assets
+                header_path, footer_path = get_template_assets(template_key)
+            except Exception as _asset_err:
+                import logging as _log
+                _log.getLogger(__name__).warning(f'[invoice] Failed fetching template assets ({_asset_err})')
+
+        from utils.reportlab_invoice_gen import generate_reportlab_invoice
+        return generate_reportlab_invoice(
+            output_path=output_path,
+            data=d,
+            header_image_path=header_path,
+            footer_image_path=footer_path
+        )
+    except Exception as _rl_err:
         import logging as _log
-        _log.getLogger(__name__).warning(f'[invoice] HTML pipeline failed ({_html_err}), falling back to ReportLab')
+        _log.getLogger(__name__).warning(f'[invoice] ReportLab Platypus template pipeline failed ({_rl_err}), falling back to standard canvas')
 
     out_dir = os.path.dirname(output_path)
     if out_dir:

@@ -183,8 +183,8 @@ def startup_template_seed():
     """Seeds default invoice template into S3 in a background thread."""
     def _seed():
         try:
-            from utils.html_invoice_gen import upload_default_template_to_s3
-            upload_default_template_to_s3()
+            from utils.template_manager import seed_default_template_to_s3
+            seed_default_template_to_s3()
         except Exception as e:
             print(f"[Template Startup Warning] Could not seed default template to S3: {e}")
     threading.Thread(target=_seed, daemon=True).start()
@@ -1902,7 +1902,7 @@ def gen_invoice(payload: InvoiceGenerationSchema):
 
 @app.get("/invoice-templates")
 def list_invoice_templates(current_uid: str = Depends(get_current_unique_id)):
-    from utils.html_invoice_gen import list_user_templates, _get_s3_client, _get_bucket, DEFAULT_TEMPLATE_S3_KEY, DEFAULT_THUMBNAIL_S3_KEY
+    from utils.template_manager import list_user_templates, _get_s3_client, _get_bucket, DEFAULT_TEMPLATE_S3_KEY, DEFAULT_THUMBNAIL_S3_KEY
     s3 = _get_s3_client()
     bucket = _get_bucket()
 
@@ -1937,27 +1937,34 @@ async def upload_invoice_template(
     request: Request,
     current_uid: str = Depends(get_current_unique_id)
 ):
-    from utils.html_invoice_gen import upload_custom_template
+    from utils.template_manager import upload_custom_template
     form = await request.form()
-    file = form.get("file")
     template_name = form.get("name") or "Custom Template"
-    if not file:
-        raise HTTPException(status_code=400, detail="No template file provided")
+    header_file = form.get("header_file") or form.get("file")
+    footer_file = form.get("footer_file")
 
-    file_bytes = await file.read()
-    if not file_bytes:
-        raise HTTPException(status_code=400, detail="File is empty")
+    if not header_file and not footer_file:
+        raise HTTPException(status_code=400, detail="Please upload at least a Header or Footer image")
 
-    mime_type = file.content_type or "application/octet-stream"
-    filename = getattr(file, "filename", "") or ""
-    allowed_exts = (".jpg", ".jpeg", ".png", ".pdf")
-    is_allowed = any(mime_type.lower().startswith(a) for a in ["image/jpeg", "image/png", "image/jpg", "application/pdf"]) or any(filename.lower().endswith(ext) for ext in allowed_exts)
+    header_bytes, header_mime = None, None
+    if header_file and hasattr(header_file, "read"):
+        header_bytes = await header_file.read()
+        header_mime = getattr(header_file, "content_type", "") or "image/png"
 
-    if not is_allowed:
-        raise HTTPException(status_code=400, detail="Only JPG, PNG, or PDF files are supported")
+    footer_bytes, footer_mime = None, None
+    if footer_file and hasattr(footer_file, "read"):
+        footer_bytes = await footer_file.read()
+        footer_mime = getattr(footer_file, "content_type", "") or "image/png"
 
     try:
-        result = upload_custom_template(current_uid or "default_user", file_bytes, mime_type, template_name)
+        result = upload_custom_template(
+            unique_id=current_uid or "default_user",
+            template_name=str(template_name),
+            header_bytes=header_bytes,
+            header_mime=header_mime,
+            footer_bytes=footer_bytes,
+            footer_mime=footer_mime,
+        )
         return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to process and upload template: {str(e)}")
@@ -1971,7 +1978,7 @@ def delete_invoice_template(
     if template_id == "default":
         raise HTTPException(status_code=400, detail="Cannot delete default template")
 
-    from utils.html_invoice_gen import delete_custom_template
+    from utils.template_manager import delete_custom_template
     success = delete_custom_template(current_uid or "default_user", template_id)
     if not success:
         raise HTTPException(status_code=404, detail="Template not found or deletion failed")

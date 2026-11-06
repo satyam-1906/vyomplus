@@ -444,6 +444,84 @@ body { font-family:'Inter',sans-serif; background-color:var(--bg-0); color:var(-
     color: var(--text-mid);
     text-align: center;
 }
+/* Header & Footer Custom Template Upload View */
+.tpl-upload-pane {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    background: var(--surface);
+    padding: 18px 22px;
+    gap: 14px;
+}
+.tpl-upload-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: none;
+    border: none;
+    color: var(--blue-light);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0;
+}
+.tpl-upload-back-btn:hover {
+    text-decoration: underline;
+}
+.tpl-field-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.tpl-field-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-mid);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.tpl-field-hint {
+    font-size: 11px;
+    color: var(--text-lo);
+}
+.tpl-dropzone-box {
+    border: 2px dashed var(--border-strong);
+    border-radius: 10px;
+    padding: 12px 14px;
+    text-align: center;
+    cursor: pointer;
+    background: var(--input-bg);
+    transition: all .18s ease;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+.tpl-dropzone-box:hover {
+    border-color: var(--blue-light);
+    background: rgba(124, 213, 177, 0.05);
+}
+.tpl-dropzone-box i {
+    font-size: 24px;
+    color: var(--blue-light);
+}
+.tpl-dropzone-text {
+    font-size: 12px;
+    color: var(--text-mid);
+}
+.tpl-dropzone-preview {
+    max-width: 100%;
+    max-height: 52px;
+    object-fit: contain;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: #ffffff;
+    margin-top: 4px;
+}
 .tpl-modal-footer {
     padding: 14px 24px;
     border-top: 1px solid var(--border);
@@ -670,7 +748,7 @@ body { font-family:'Inter',sans-serif; background-color:var(--bg-0); color:var(-
             </div>
 
             <!-- Right Half: Low Resolution Image Icons + Upload Button -->
-            <div class="tpl-gallery-pane">
+            <div class="tpl-gallery-pane" id="tpl-gallery-pane">
                 <div class="tpl-pane-title">
                     <span>Available Templates</span>
                     <span style="font-size:10px;opacity:0.7;">Select or upload custom</span>
@@ -679,9 +757,49 @@ body { font-family:'Inter',sans-serif; background-color:var(--bg-0); color:var(-
                     <!-- Populated dynamically by billing.js -->
                 </div>
             </div>
+
+            <!-- Right Half Alternate: Upload Header & Footer Design -->
+            <div class="tpl-upload-pane" id="tpl-upload-pane" style="display:none;">
+                <div class="tpl-pane-title" style="padding:0 0 10px 0;border-bottom:1px solid var(--border);">
+                    <button type="button" class="tpl-upload-back-btn" id="tpl-upload-back-btn">
+                        <i class="ti ti-arrow-left"></i> Back to Templates
+                    </button>
+                    <span style="font-size:10px;opacity:0.7;">Header & Footer</span>
+                </div>
+                <div class="tpl-field-group">
+                    <label class="tpl-field-label" for="tpl-input-name">Template Name</label>
+                    <input type="text" id="tpl-input-name" class="form-control" placeholder="e.g. Corporate Header & Footer" style="font-size:13px;padding:8px 12px;width:100%;" />
+                </div>
+                <div class="tpl-field-group">
+                    <label class="tpl-field-label">
+                        <span>Header Design (13.97 × 4.53 cm)</span>
+                        <span class="tpl-field-hint">Top-Left Area</span>
+                    </label>
+                    <div class="tpl-dropzone-box" id="tpl-header-dropzone">
+                        <i class="ti ti-layout-navbar"></i>
+                        <span class="tpl-dropzone-text" id="tpl-header-dropzone-text">Click to choose Header image (PNG / JPG)</span>
+                        <img id="tpl-header-preview-img" class="tpl-dropzone-preview" style="display:none;" />
+                    </div>
+                    <input type="file" id="tpl-header-file-input" accept="image/png,image/jpeg,image/jpg" style="display:none;" />
+                </div>
+                <div class="tpl-field-group">
+                    <label class="tpl-field-label">
+                        <span>Footer Design (21 × 2.58 cm)</span>
+                        <span class="tpl-field-hint">Full-Width Bottom</span>
+                    </label>
+                    <div class="tpl-dropzone-box" id="tpl-footer-dropzone">
+                        <i class="ti ti-layout-bottombar"></i>
+                        <span class="tpl-dropzone-text" id="tpl-footer-dropzone-text">Click to choose Footer image (PNG / JPG)</span>
+                        <img id="tpl-footer-preview-img" class="tpl-dropzone-preview" style="display:none;" />
+                    </div>
+                    <input type="file" id="tpl-footer-file-input" accept="image/png,image/jpeg,image/jpg" style="display:none;" />
+                </div>
+                <button type="button" id="tpl-save-upload-btn" class="btn btn-primary" style="margin-top:6px;padding:9px;font-size:13px;display:flex;align-items:center;justify-content:center;gap:6px;width:100%;">
+                    <i class="ti ti-cloud-upload"></i> Create &amp; Save Template
+                </button>
+            </div>
         </div>
         <div class="tpl-modal-footer">
-            <input type="file" id="tpl-file-input" accept=".jpg,.jpeg,.png,.pdf" style="display:none;" />
             <div class="tpl-footer-status">
                 <i class="ti ti-check-circle" style="color:var(--blue-light);"></i>
                 <span id="tpl-footer-selection-text">Active: Classic Template</span>

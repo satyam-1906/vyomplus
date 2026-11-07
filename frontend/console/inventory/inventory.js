@@ -76,7 +76,11 @@ document.addEventListener('click', () => {
 
 // ---- Godown delete / edit ----
 async function deleteGodown(name) {
-    if (!confirm(`Delete godown "${name}"? This will deduct its quantities from all stock items.`)) return;
+    const confirmed = window.VyomPrompt ? await window.VyomPrompt.confirm(
+        `Delete godown "${name}"? This will deduct its quantities from all stock items.`,
+        { title: 'Delete Godown', confirmText: 'Delete Godown', type: 'danger' }
+    ) : confirm(`Delete godown "${name}"? This will deduct its quantities from all stock items.`);
+    if (!confirmed) return;
     try {
         const authHeaders = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
         const res = await fetch(`${window.API_BASE}/godown/${encodeURIComponent(name)}`, { method: 'DELETE', credentials: 'include', headers: authHeaders });
@@ -130,7 +134,11 @@ async function openGodownEditModal(name) {
 
 // ---- Stock delete / edit ----
 async function deleteStockItem(itemName) {
-    if (!confirm(`Delete stock item "${itemName}"? This will remove it from all godowns.`)) return;
+    const confirmed = window.VyomPrompt ? await window.VyomPrompt.confirm(
+        `Delete stock item "${itemName}"? This will remove it from all godowns.`,
+        { title: 'Delete Stock Item', confirmText: 'Delete Item', type: 'danger' }
+    ) : confirm(`Delete stock item "${itemName}"? This will remove it from all godowns.`);
+    if (!confirmed) return;
     try {
         const stAuthHeaders = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
         const res = await fetch(`${window.API_BASE}/stock/${encodeURIComponent(itemName)}`, { method: 'DELETE', credentials: 'include', headers: stAuthHeaders });
@@ -518,6 +526,9 @@ async function renderStockItems(records) {
 }
 
 async function fetchStockItems() {
+    if (stockItemsTbody && window.VyomSkeleton) {
+        stockItemsTbody.innerHTML = window.VyomSkeleton.tableHtml(7, 5);
+    }
     try {
         const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
         const response = await fetch(window.API_BASE + '/stock', { credentials: 'include', headers: headers });
@@ -646,8 +657,11 @@ async function renderGodowns(records) {
 
 async function fetchGodowns() {
     if (!godownsTbody) return;
-    // show spinner row while we prepare the entire list
-    godownsTbody.innerHTML = '<tr class="loading-row"><td colspan="4" style="padding:24px;text-align:center;color:var(--color-text-muted);"><div style="display:flex;flex-direction:column;align-items:center;gap:8px;"><div class="spinner" aria-hidden="true"></div><div>Loading godowns...</div></div></td></tr>';
+    if (window.VyomSkeleton) {
+        godownsTbody.innerHTML = window.VyomSkeleton.tableHtml(4, 5);
+    } else {
+        godownsTbody.innerHTML = '<tr class="loading-row"><td colspan="4" style="padding:24px;text-align:center;color:var(--color-text-muted);">Loading godowns...</td></tr>';
+    }
     try {
         const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
         const response = await fetch(window.API_BASE + '/godown', { credentials: 'include', headers: headers });

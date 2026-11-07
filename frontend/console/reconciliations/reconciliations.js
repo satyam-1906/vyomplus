@@ -77,7 +77,13 @@ window.toggleBRSDropdown = toggleBRSDropdown;
 /* ------------------------------------------------------------------ */
 async function loadBRS() {
     const tbody = document.getElementById('recon-table-tbody');
-    if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="padding:28px;text-align:center;color:var(--color-text-muted);">Loading BRS records&hellip;</td></tr>';
+    if (tbody) {
+        if (window.VyomSkeleton) {
+            tbody.innerHTML = window.VyomSkeleton.tableHtml(8, 6);
+        } else {
+            tbody.innerHTML = '<tr><td colspan="8" style="padding:28px;text-align:center;color:var(--color-text-muted);">Loading BRS records&hellip;</td></tr>';
+        }
+    }
     try {
         const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
         const res = await fetch(window.API_BASE + '/BRS', { credentials: 'include', headers: headers });
@@ -96,7 +102,16 @@ async function loadBRS() {
 /* ------------------------------------------------------------------ */
 /*  Delete BRS record (cascades revert)                                 */
 /* ------------------------------------------------------------------ */
-function showReconciliationConfirm(message, onConfirm) {
+async function showReconciliationConfirm(message, onConfirm) {
+    if (window.VyomPrompt) {
+        const ok = await window.VyomPrompt.confirm(message, {
+            title: 'Remove Reconciliation',
+            confirmText: 'Remove Reconciliation',
+            type: 'danger'
+        });
+        if (ok) onConfirm();
+        return;
+    }
     const overlay = document.createElement('div');
     overlay.style.cssText = `
         position: fixed;

@@ -209,11 +209,15 @@ window.VyomUser = (function () {
 })();
 
 // Global listener to wire any logout buttons across console pages
-document.addEventListener('click', function(e) {
+document.addEventListener('click', async function(e) {
     var btn = e.target.closest('.logout-btn') || e.target.closest('[data-action="logout"]');
     if (btn) {
         e.preventDefault();
-        if (confirm('Are you sure you want to log out?')) {
+        var ok = window.VyomPrompt ? await window.VyomPrompt.confirm(
+            'Are you sure you want to log out of your Vyom account?',
+            { title: 'Log Out', confirmText: 'Log Out', type: 'warning' }
+        ) : confirm('Are you sure you want to log out?');
+        if (ok) {
             if (window.VyomUser && typeof window.VyomUser.logout === 'function') {
                 window.VyomUser.logout();
             }

@@ -32,6 +32,9 @@ function getStatusBadge(status) {
 // Fetch and load data
 async function loadITCData() {
     const tbody = document.getElementById('voucher-tbody');
+    if (tbody && window.VyomSkeleton) {
+        tbody.innerHTML = window.VyomSkeleton.tableHtml(6, 6);
+    }
     try {
         const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
         const res = await fetch(`${window.API_BASE}/vouchers`, { credentials: 'include', headers: headers });

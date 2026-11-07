@@ -250,4 +250,20 @@
     }
 
     document.addEventListener('DOMContentLoaded', initDynamicBackground);
+
+    // Auto-load VyomPrompt and VyomSkeleton if not explicitly included
+    (function ensureSharedModules() {
+        const isSubfolder = window.location.pathname.includes('/reports/ITC/');
+        const sharedPrefix = isSubfolder ? '../../shared/' : '../shared/';
+        if (!window.VyomPrompt && !document.querySelector('script[src*="prompts.js"]')) {
+            const s = document.createElement('script');
+            s.src = sharedPrefix + 'prompts.js';
+            document.head.appendChild(s);
+        }
+        if (!window.VyomSkeleton && !document.querySelector('script[src*="skeleton.js"]')) {
+            const s = document.createElement('script');
+            s.src = sharedPrefix + 'skeleton.js';
+            document.head.appendChild(s);
+        }
+    })();
 })();

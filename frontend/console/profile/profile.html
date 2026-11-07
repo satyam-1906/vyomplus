@@ -141,6 +141,8 @@
 </div>
 <script src="../shared/theme.js"></script>
 <script src="../shared/user-cache.js"></script><script src="../shared/sidebar.js"></script>
+    <script src="../shared/prompts.js"></script>
+    <script src="../shared/skeleton.js"></script>
 <script src="../shared/notifications.js"></script>
 <script>
 (function() {
@@ -169,8 +171,12 @@
     if (statusEl) statusEl.textContent = p.account_status === 'active' ? 'Active Account' : (p.account_status || 'Active Account');
 })();
 
-function confirmLogout() {
-    if (confirm('Are you sure you want to log out?')) {
+async function confirmLogout() {
+    const ok = window.VyomPrompt ? await window.VyomPrompt.confirm(
+        'Are you sure you want to log out of your Vyom account?',
+        { title: 'Log Out', confirmText: 'Log Out', type: 'warning' }
+    ) : confirm('Are you sure you want to log out?');
+    if (ok) {
         if (window.VyomUser) window.VyomUser.logout();
     }
 }

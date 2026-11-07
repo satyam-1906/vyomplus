@@ -511,10 +511,12 @@ function closeGalleryDetailModal() {
 /*  Fetch vouchers from the API on load                                 */
 /* ------------------------------------------------------------------ */
 async function loadVouchers() {
-    tbody.innerHTML = '<tr><td colspan="8" style="padding:24px;text-align:center;color:var(--color-text-muted);">Loading vouchers…</td></tr>';
-    const grid = document.getElementById('voucher-gallery-grid');
-    if (grid) {
-        grid.innerHTML = '<div style="grid-column: 1 / -1; padding: 48px 20px; text-align: center; color: var(--color-text-muted);"><i class="ti ti-loader-2" style="font-size: 28px; animation: spin 1s linear infinite; display: inline-block; margin-bottom: 8px;"></i><div>Loading vouchers…</div></div>';
+    if (window.VyomSkeleton) {
+        tbody.innerHTML = window.VyomSkeleton.tableHtml(8, 6);
+        const grid = document.getElementById('voucher-gallery-grid');
+        if (grid) grid.innerHTML = window.VyomSkeleton.galleryHtml(8);
+    } else {
+        tbody.innerHTML = '<tr><td colspan="8" style="padding:24px;text-align:center;color:var(--color-text-muted);">Loading vouchers…</td></tr>';
     }
     try {
         const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
@@ -1217,7 +1219,16 @@ window.triggerEditVoucher = function(id) {
     document.querySelectorAll('.action-dropdown').forEach(d => d.classList.remove('show'));
 };
 
-function showReconciliationConfirm(message, onConfirm) {
+async function showReconciliationConfirm(message, onConfirm) {
+    if (window.VyomPrompt) {
+        const ok = await window.VyomPrompt.confirm(message, {
+            title: 'Reconciliation Linked',
+            confirmText: 'Proceed & Delete',
+            type: 'danger'
+        });
+        if (ok) onConfirm();
+        return;
+    }
     const overlay = document.createElement('div');
     overlay.style.cssText = `
         position: fixed;
@@ -1330,18 +1341,27 @@ window.triggerRemoveVoucher = async function(id) {
         };
 
         if (matchedBrs) {
-            showReconciliationConfirm(
+            const confirmed = window.VyomPrompt ? await window.VyomPrompt.confirm(
                 `This voucher is reconciled under BRS entry #${matchedBrs.transaction_id}. Deleting it will automatically delete the corresponding bank reconciliation. Do you want to proceed?`,
-                deleteAction
-            );
+                { title: 'Reconciled Voucher', confirmText: 'Proceed & Delete', type: 'danger' }
+            ) : confirm(`This voucher is reconciled under BRS entry #${matchedBrs.transaction_id}. Deleting it will automatically delete the corresponding bank reconciliation. Do you want to proceed?`);
+            if (confirmed) deleteAction();
         } else {
-            if (confirm('Are you sure you want to remove this voucher record?')) {
+            const confirmed = window.VyomPrompt ? await window.VyomPrompt.confirm(
+                'Are you sure you want to remove this voucher record?',
+                { title: 'Delete Voucher', confirmText: 'Delete Record', type: 'danger' }
+            ) : confirm('Are you sure you want to remove this voucher record?');
+            if (confirmed) {
                 deleteAction();
             }
         }
     } catch (err) {
         console.error('Check BRS failed:', err);
-        if (confirm('Are you sure you want to remove this voucher record?')) {
+        const confirmed = window.VyomPrompt ? await window.VyomPrompt.confirm(
+            'Are you sure you want to remove this voucher record?',
+            { title: 'Delete Voucher', confirmText: 'Delete Record', type: 'danger' }
+        ) : confirm('Are you sure you want to remove this voucher record?');
+        if (confirmed) {
             const fallbackAuthHeaders = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
             fetch(window.API_BASE + '/vouchers/' + id, { method: 'DELETE', credentials: 'include', headers: fallbackAuthHeaders }).then(res => {
                 if (res.ok) {
@@ -1819,7 +1839,7 @@ function exportVouchersToPDF(records, filterSummary) {
 function fallbackPrintableReport(records, filterSummary) {
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
-        alert('Please allow popups to download or print the PDF report.');
+        (window.VyomPrompt ? window.VyomPrompt.alert('Please allow popups to download or print the PDF report.', { title: 'Popup Blocked', type: 'warning' }) : alert('Please allow popups to download or print the PDF report.'));
         return;
     }
 
@@ -1910,7 +1930,7 @@ if (exportConfirmBtn) {
             if (typeof showToast === 'function') {
                 showToast('No vouchers match the selected export filters.', 'warning');
             } else {
-                alert('No vouchers match the selected export filters.');
+                (window.VyomPrompt ? window.VyomPrompt.alert('No vouchers match the selected export filters.', { title: 'No Matching Vouchers', type: 'info' }) : alert('No vouchers match the selected export filters.'));
             }
             return;
         }

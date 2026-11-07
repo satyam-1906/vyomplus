@@ -30,6 +30,12 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     async function fetchOrganizationAndMembers() {
+        const membersBody = document.getElementById("members-table-body");
+        const invBody = document.getElementById("invitations-table-body");
+        if (window.VyomSkeleton) {
+            if (membersBody) membersBody.innerHTML = window.VyomSkeleton.tableHtml(5, 4);
+            if (invBody) invBody.innerHTML = window.VyomSkeleton.tableHtml(4, 3);
+        }
         const apiBase = getApiBase();
         try {
             // Resolve user details + org id from profile
@@ -546,7 +552,11 @@ document.addEventListener("DOMContentLoaded", () => {
             btn.addEventListener("click", async () => {
                 const memberId = btn.getAttribute("data-id");
                 const name = btn.getAttribute("data-name") || "this member";
-                if (confirm(`Are you sure you want to suspend access for ${name}? Access will be temporarily denied.`)) {
+                const confirmed = window.VyomPrompt ? await window.VyomPrompt.confirm(
+                    `Are you sure you want to suspend access for ${name}? Access will be temporarily denied.`,
+                    { title: 'Suspend Member', confirmText: 'Suspend Access', type: 'warning' }
+                ) : confirm(`Are you sure you want to suspend access for ${name}? Access will be temporarily denied.`);
+                if (confirmed) {
                     btn.disabled = true;
                     btn.innerHTML = '<i class="ti ti-loader"></i> Suspending...';
                     await sendMemberAction(memberId, "suspend");
@@ -570,7 +580,11 @@ document.addEventListener("DOMContentLoaded", () => {
             btn.addEventListener("click", async () => {
                 const memberId = btn.getAttribute("data-id");
                 const name = btn.getAttribute("data-name") || "this member";
-                if (confirm(`Are you sure you want to revoke access for ${name}? This will revoke their organization access.`)) {
+                const confirmed = window.VyomPrompt ? await window.VyomPrompt.confirm(
+                    `Are you sure you want to revoke access for ${name}? This will revoke their organization access.`,
+                    { title: 'Revoke Access', confirmText: 'Revoke Access', type: 'danger' }
+                ) : confirm(`Are you sure you want to revoke access for ${name}? This will revoke their organization access.`);
+                if (confirmed) {
                     btn.disabled = true;
                     btn.innerHTML = '<i class="ti ti-loader"></i> Revoking...';
                     try {
@@ -624,7 +638,11 @@ document.addEventListener("DOMContentLoaded", () => {
         document.querySelectorAll(".btn-revoke-invite").forEach(btn => {
             btn.addEventListener("click", async () => {
                 const inviteId = btn.getAttribute("data-id");
-                if (confirm("Revoke this invitation? The invite link will become invalid.")) {
+                const confirmed = window.VyomPrompt ? await window.VyomPrompt.confirm(
+                    "Revoke this invitation? The invite link will become invalid.",
+                    { title: 'Revoke Invitation', confirmText: 'Revoke Invite', type: 'danger' }
+                ) : confirm("Revoke this invitation? The invite link will become invalid.");
+                if (confirmed) {
                     try {
                         const res = await fetch(`${getApiBase()}/api/v1/organizations/${currentOrgId}/invitations/${inviteId}`, {
                             method: "DELETE",
@@ -868,6 +886,8 @@ document.addEventListener("DOMContentLoaded", () => {
     function showToast(message, type = "info") {
         if (window.showToast) {
             window.showToast(message, type);
+        } else if (window.VyomPrompt) {
+            window.VyomPrompt.alert(message, { title: 'Notification', type: type === 'danger' || type === 'error' ? 'danger' : 'info' });
         } else {
             alert(message);
         }

@@ -130,6 +130,12 @@ async function loadLiveData() {
 
 // Initialize application
 async function initOverview() {
+    const invTbody = document.querySelector("#inventory-table tbody");
+    const txnTbody = document.querySelector("#transactions-table tbody");
+    if (window.VyomSkeleton) {
+        if (invTbody) invTbody.innerHTML = window.VyomSkeleton.tableHtml(6, 5);
+        if (txnTbody) txnTbody.innerHTML = window.VyomSkeleton.tableHtml(7, 5);
+    }
     await loadLiveData();
     renderInventory();
     renderTransactions();

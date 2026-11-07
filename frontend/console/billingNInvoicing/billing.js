@@ -1416,6 +1416,9 @@ generateBtn.addEventListener('click', async function (e) {
 
 // ── VOUCHER LISTING & FILTERS ─────────────────────────────────────────────────
 async function fetchAllVouchers() {
+    if (invoiceListContainer && window.VyomSkeleton) {
+        invoiceListContainer.innerHTML = window.VyomSkeleton.galleryHtml(4);
+    }
     try {
         const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
         const res = await fetch(`${window.API_BASE}/vouchers`, { credentials: 'include', headers: headers });
@@ -1633,12 +1636,15 @@ document.getElementById('confirm-yes-btn').addEventListener('click', async funct
     // ── Load Templates ────────────────────────────────────────────────────────
     async function loadTemplates() {
         if (!gallery) return;
-        gallery.innerHTML = `
-            <div style="grid-column:1/-1;padding:30px;text-align:center;color:var(--text-lo);font-size:12px;">
-                <i class="ti ti-loader-2" style="display:inline-block;animation:spin 1s linear infinite;font-size:22px;margin-bottom:8px;"></i>
-                <br>Loading available templates…
-            </div>
-        `;
+        if (window.VyomSkeleton) {
+            gallery.innerHTML = window.VyomSkeleton.galleryHtml(6);
+        } else {
+            gallery.innerHTML = `
+                <div style="grid-column:1/-1;padding:30px;text-align:center;color:var(--text-lo);font-size:12px;">
+                    Loading available templates…
+                </div>
+            `;
+        }
         try {
             const authHeaders = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
             const res = await fetch(`${window.API_BASE}/invoice-templates`, {
@@ -1841,7 +1847,7 @@ document.getElementById('confirm-yes-btn').addEventListener('click', async funct
             const footerFile = footerFileInput ? footerFileInput.files[0] : null;
 
             if (!headerFile && !footerFile) {
-                alert('Please select at least a Header or a Footer design image.');
+                (window.VyomPrompt ? window.VyomPrompt.alert('Please select at least a Header or a Footer design image.', { title: 'Upload Required', type: 'warning' }) : alert('Please select at least a Header or a Footer design image.'));
                 return;
             }
 
@@ -1898,7 +1904,7 @@ document.getElementById('confirm-yes-btn').addEventListener('click', async funct
                 if (typeof showToast === 'function') {
                     showToast(`Upload failed: ${err.message}`, 'error');
                 } else {
-                    alert(`Failed to create template: ${err.message}`);
+                    (window.VyomPrompt ? window.VyomPrompt.alert(`Failed to create template: ${err.message}`, { title: 'Template Error', type: 'danger' }) : alert(`Failed to create template: ${err.message}`));
                 }
             } finally {
                 saveUploadBtn.disabled = false;

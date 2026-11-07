@@ -217,7 +217,11 @@ function renderStatements() {
 /*  Fetch statements from the API on load                              */
 /* ------------------------------------------------------------------ */
 async function loadStatements() {
-    tbody.innerHTML = '<tr><td colspan="8" style="padding:28px;text-align:center;color:var(--color-text-muted);">Loading statements&hellip;</td></tr>';
+    if (window.VyomSkeleton) {
+        tbody.innerHTML = window.VyomSkeleton.tableHtml(8, 6);
+    } else {
+        tbody.innerHTML = '<tr><td colspan="8" style="padding:28px;text-align:center;color:var(--color-text-muted);">Loading statements&hellip;</td></tr>';
+    }
     try {
         const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
         const res = await fetch(window.API_BASE + '/bank-statements', { credentials: 'include', headers: headers });
@@ -741,7 +745,16 @@ window.triggerEditStatement = function(id) {
     document.querySelectorAll('.action-dropdown').forEach(d => d.classList.remove('show'));
 };
 
-function showReconciliationConfirm(message, onConfirm) {
+async function showReconciliationConfirm(message, onConfirm) {
+    if (window.VyomPrompt) {
+        const ok = await window.VyomPrompt.confirm(message, {
+            title: 'Reconciliation Linked',
+            confirmText: 'Proceed & Delete',
+            type: 'danger'
+        });
+        if (ok) onConfirm();
+        return;
+    }
     const overlay = document.createElement('div');
     overlay.style.cssText = `
         position: fixed;
@@ -851,18 +864,27 @@ window.triggerRemoveStatement = async function(id) {
         };
 
         if (matchedBrs) {
-            showReconciliationConfirm(
+            const confirmed = window.VyomPrompt ? await window.VyomPrompt.confirm(
                 `This bank statement transaction is reconciled with voucher #${matchedBrs.voucher_no}. Deleting it will automatically delete the corresponding bank reconciliation. Do you want to proceed?`,
-                deleteAction
-            );
+                { title: 'Reconciled Statement', confirmText: 'Proceed & Delete', type: 'danger' }
+            ) : confirm(`This bank statement transaction is reconciled with voucher #${matchedBrs.voucher_no}. Deleting it will automatically delete the corresponding bank reconciliation. Do you want to proceed?`);
+            if (confirmed) deleteAction();
         } else {
-            if (confirm('Are you sure you want to remove this statement record?')) {
+            const confirmed = window.VyomPrompt ? await window.VyomPrompt.confirm(
+                'Are you sure you want to remove this statement record?',
+                { title: 'Delete Statement', confirmText: 'Delete Record', type: 'danger' }
+            ) : confirm('Are you sure you want to remove this statement record?');
+            if (confirmed) {
                 deleteAction();
             }
         }
     } catch (err) {
         console.error('Check BRS failed:', err);
-        if (confirm('Are you sure you want to remove this statement record?')) {
+        const confirmed = window.VyomPrompt ? await window.VyomPrompt.confirm(
+            'Are you sure you want to remove this statement record?',
+            { title: 'Delete Statement', confirmText: 'Delete Record', type: 'danger' }
+        ) : confirm('Are you sure you want to remove this statement record?');
+        if (confirmed) {
             const fallbackAuthHeaders = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
             fetch(window.API_BASE + '/bank-statements/' + id, { method: 'DELETE', credentials: 'include', headers: fallbackAuthHeaders }).then(res => {
                 if (res.ok) {

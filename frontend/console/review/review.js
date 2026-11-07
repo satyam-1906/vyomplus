@@ -116,19 +116,19 @@ async function renderCurrentVoucher() {
     if (item.file_key || item.thumbnail) {
         if (item.thumbnail) {
             previewBody.innerHTML = `
-                <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;">
+                <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;width:100%;">
                     <img src="${item.thumbnail}" alt="Thumbnail preview" style="max-width:280px;border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.1);">
                     <div style="display:flex;align-items:center;gap:8px;color:var(--color-text-muted);font-size:12px;">
-                        <div class="spinner" style="width:14px;height:14px;"></div>
+                        <span class="skeleton" style="width:14px;height:14px;border-radius:50%;display:inline-block;"></span>
                         <span>Loading full-resolution preview…</span>
                     </div>
                 </div>`;
         } else {
-            previewBody.innerHTML = `
+            previewBody.innerHTML = (window.VyomSkeleton ? window.VyomSkeleton.previewHtml() : `
                 <div style="display:flex;align-items:center;gap:12px;color:var(--color-text-muted);">
-                    <div class="spinner"></div>
+                    <div class="skeleton" style="width:16px;height:16px;border-radius:50%;"></div>
                     <span style="font-size:13px;">Loading preview…</span>
-                </div>`;
+                </div>`);
         }
 
         // Revoke any previous blob URL to avoid memory leaks
@@ -307,7 +307,11 @@ addItemBtn.addEventListener('click', () => addItemRow());
 
 btnReject.addEventListener('click', async () => {
     if (!pendingQueue.length || currentIndex >= pendingQueue.length) return;
-    if (!confirm('Reject this voucher? It will be marked as rejected and skipped.')) return;
+    const confirmed = window.VyomPrompt ? await window.VyomPrompt.confirm(
+        'Reject this voucher? It will be marked as rejected and skipped.',
+        { title: 'Reject Voucher', confirmText: 'Reject Voucher', type: 'danger' }
+    ) : confirm('Reject this voucher? It will be marked as rejected and skipped.');
+    if (!confirmed) return;
 
     const item = pendingQueue[currentIndex];
     btnReject.disabled = true;

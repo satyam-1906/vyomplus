@@ -219,7 +219,7 @@ document.addEventListener('click', async function(e) {
         ) : confirm('Are you sure you want to log out?');
         if (ok) {
             if (window.VyomUser && typeof window.VyomUser.logout === 'function') {
-                window.VyomUser.logout();
+                await window.VyomUser.logout();
             }
         }
     }

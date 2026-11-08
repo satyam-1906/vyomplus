@@ -197,10 +197,18 @@ def startup_db_cleanup():
         db = sessionLocal()
         db.execute(text("DROP TABLE IF EXISTS pending_vouchers CASCADE;"))
         db.execute(text("ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS thumbnail VARCHAR;"))
+        # P1 Performance indexes
+        db.execute(text('CREATE INDEX IF NOT EXISTS idx_stock_uid_item ON stock(unique_id, LOWER(item));'))
+        db.execute(text('CREATE INDEX IF NOT EXISTS idx_godown_uid_name ON godown(unique_id, LOWER(godown_name));'))
+        db.execute(text('CREATE INDEX IF NOT EXISTS idx_vouchers_uid_id ON vouchers(unique_id, id DESC);'))
+        db.execute(text('CREATE INDEX IF NOT EXISTS idx_brs_uid_voucher ON "BRS"(unique_id, voucher_no);'))
+        db.execute(text('CREATE INDEX IF NOT EXISTS idx_statements_uid_id ON "bankStatements"(unique_id, id DESC);'))
+        db.execute(text('CREATE INDEX IF NOT EXISTS idx_vouchers_type ON vouchers(unique_id, voucher_type);'))
+        db.execute(text('CREATE INDEX IF NOT EXISTS idx_vouchers_status ON vouchers(unique_id, status);'))
         db.commit()
         db.close()
     except Exception as e:
-        print(f"[DB Cleanup Warning] Could not drop pending_vouchers: {e}")
+        print(f"[DB Cleanup Warning] Could not complete startup cleanup: {e}")
 
 def get_db():
     db=sessionLocal()
@@ -391,6 +399,8 @@ def logi(payload: LoginSchema, response: Response, db:Session=Depends(get_db)):
                 "sub": user.username,
                 "email": user.email,
                 "unique_id": user.unique_id,
+                "user_id": user.id,
+                "owner_unique_id": user.unique_id,
                 "exp": datetime.utcnow() + timedelta(days=30)
             }
             token = jwt.encode(pay, secret, algorithm="HS256")
@@ -485,6 +495,19 @@ def check_auto_login(request: Request, response: Response, db: Session = Depends
 
         # Refresh 30-day cookie expiration
         COOKIE_MAX_AGE_30_DAYS = 2592000
+        # P0: Upgrade token with owner_unique_id if not already present (fast-path for get_current_unique_id)
+        if not payload.get("owner_unique_id"):
+            _secret = os.getenv("SECRET")
+            new_pay = {
+                "iss": payload.get("iss", "auth-service"),
+                "sub": payload.get("sub"),
+                "email": payload.get("email"),
+                "unique_id": user.unique_id,
+                "user_id": user.id,
+                "owner_unique_id": user.unique_id,
+                "exp": datetime.utcnow() + timedelta(days=30)
+            }
+            token = jwt.encode(new_pay, _secret, algorithm="HS256")
         response.set_cookie(key="session_token", value=token, max_age=COOKIE_MAX_AGE_30_DAYS, path="/", samesite="lax", httponly=False)
         if user.unique_id:
             response.set_cookie(key="unique_id", value=user.unique_id, max_age=COOKIE_MAX_AGE_30_DAYS, path="/", samesite="lax", httponly=False)
@@ -1876,7 +1899,8 @@ def gen_invoice(payload: InvoiceGenerationSchema):
                 except ValueError:
                     continue
             data[key] = parsed or date_str
-        generate_invoice(output_path=_DEFAULT_PDF, data=data, template_key=payload.template_key)
+        # P0: Use in-memory PDF — no disk race condition under concurrent requests
+        pdf_bytes_or_path = generate_invoice(output_path=None, data=data, template_key=payload.template_key)
 
     # ── All other voucher types: pass meta dict to the type-aware dispatcher ──
     else:
@@ -1887,14 +1911,21 @@ def gen_invoice(payload: InvoiceGenerationSchema):
         meta["invoice_no"]    = payload.invoice_no   or meta.get("voucher_number", "")
         meta["issued_date"]   = payload.issued_date  or meta.get("date", "")
         generate_voucher_pdf(voucher_type=voucher_type, output_path=_DEFAULT_PDF, data=meta)
+        if not os.path.exists(_DEFAULT_PDF):
+            raise HTTPException(status_code=500, detail="Failed to generate voucher PDF")
+        with open(_DEFAULT_PDF, "rb") as f:
+            pdf_bytes_or_path = f.read()
+        clear()
 
-    if not os.path.exists(_DEFAULT_PDF):
-        raise HTTPException(status_code=500, detail="Failed to generate voucher PDF")
+    if isinstance(pdf_bytes_or_path, (bytes, bytearray)):
+        pdf_bytes = pdf_bytes_or_path
+    else:
+        if not os.path.exists(pdf_bytes_or_path):
+            raise HTTPException(status_code=500, detail="Failed to generate voucher PDF")
+        with open(pdf_bytes_or_path, "rb") as f:
+            pdf_bytes = f.read()
+        clear()
 
-    with open(_DEFAULT_PDF, "rb") as f:
-        pdf_bytes = f.read()
-
-    clear()
     return Response(content=pdf_bytes, media_type="application/pdf")
 
 

@@ -45,14 +45,26 @@ _CACHE_DIR = Path(__file__).resolve().parent.parent / "Invoices" / "template_cac
 _CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 
+# P1: S3 client singleton — created once and reused across all requests
+_s3_client = None
+_s3_client_lock = None
+
 def _get_s3_client():
-    return boto3.client(
-        "s3",
-        region_name=os.getenv("S3_REGION", "eu-north-1"),
-        aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
-        aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
-        config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}),
-    )
+    global _s3_client, _s3_client_lock
+    if _s3_client_lock is None:
+        import threading
+        _s3_client_lock = threading.Lock()
+    if _s3_client is None:
+        with _s3_client_lock:
+            if _s3_client is None:
+                _s3_client = boto3.client(
+                    "s3",
+                    region_name=os.getenv("S3_REGION", "eu-north-1"),
+                    aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
+                    aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
+                    config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}),
+                )
+    return _s3_client
 
 
 def _get_bucket() -> str:
@@ -327,6 +339,9 @@ def upload_custom_template(
                     pass
 
 
+# P1: In-memory cache for template config JSON (avoids S3 round-trip per invoice)
+_template_cfg_cache: dict = {}
+
 def get_template_assets(template_key: Optional[str] = None) -> Tuple[Optional[str], Optional[str]]:
     """
     Downloads or retrieves cached Header and Footer images for a given template_key.
@@ -339,8 +354,13 @@ def get_template_assets(template_key: Optional[str] = None) -> Tuple[Optional[st
         s3 = _get_s3_client()
         bucket = _get_bucket()
 
-        obj = s3.get_object(Bucket=bucket, Key=template_key)
-        cfg = json.loads(obj["Body"].read().decode("utf-8"))
+        global _template_cfg_cache
+        if template_key in _template_cfg_cache:
+            cfg = _template_cfg_cache[template_key]
+        else:
+            obj = s3.get_object(Bucket=bucket, Key=template_key)
+            cfg = json.loads(obj["Body"].read().decode("utf-8"))
+            _template_cfg_cache[template_key] = cfg
 
         header_key = cfg.get("header_key")
         footer_key = cfg.get("footer_key")

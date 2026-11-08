@@ -289,8 +289,7 @@ def generate_invoice(output_path=None, data=None, template_key=None):
     data keys: invoice_no, company_name, issued_to, issued_date, due_date,
                 items (list of {desc, qty, price}), tax_rate, payment_details.
     """
-    if output_path is None:
-        output_path = _DEFAULT_PDF
+    # output_path=None → in-memory mode (returns bytes); do NOT default to _DEFAULT_PDF
 
     defaults = {
         "invoice_no":   "16910",
@@ -324,12 +323,13 @@ def generate_invoice(output_path=None, data=None, template_key=None):
                 _log.getLogger(__name__).warning(f'[invoice] Failed fetching template assets ({_asset_err})')
 
         from utils.reportlab_invoice_gen import generate_reportlab_invoice
-        return generate_reportlab_invoice(
+        result = generate_reportlab_invoice(
             output_path=output_path,
             data=d,
             header_image_path=header_path,
             footer_image_path=footer_path
         )
+        return result  # bytes if output_path is None, file path otherwise
     except Exception as _rl_err:
         import logging as _log
         _log.getLogger(__name__).warning(f'[invoice] ReportLab Platypus template pipeline failed ({_rl_err}), falling back to standard canvas')

@@ -30,10 +30,10 @@ def _fmt_date(raw):
             continue
     return str(raw)
 
-def generate_reportlab_invoice(output_path, data, header_image_path=None, footer_image_path=None):
+def generate_reportlab_invoice(output_path=None, data=None, header_image_path=None, footer_image_path=None):
     w, h = A4
     frame = Frame(0, 0, w, h, id='normal', topPadding=0, bottomPadding=0, leftPadding=0, rightPadding=0)
-    doc = BaseDocTemplate(output_path, pagesize=A4, pageTemplates=[PageTemplate(id='all', frames=frame)])
+    # doc instantiation deferred — see bottom of function for in-memory vs disk branching
 
     styles = getSampleStyleSheet()
     style_normal = ParagraphStyle('Norm', fontName='Helvetica', fontSize=7.5, leading=9.5, textColor=colors.HexColor('#0f172a'))
@@ -293,8 +293,16 @@ def generate_reportlab_invoice(output_path, data, header_image_path=None, footer
         ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#f8fafc')),
     ]))
 
-    doc.build([t_header, t_details, t_col_hdr, t_items, t_bottom, t_footer])
-    return output_path
+    if output_path is None:
+        _buf = io.BytesIO()
+        _doc = BaseDocTemplate(_buf, pagesize=A4, pageTemplates=[PageTemplate(id='all', frames=frame)])
+        _doc.build([t_header, t_details, t_col_hdr, t_items, t_bottom, t_footer])
+        _buf.seek(0)
+        return _buf.read()
+    else:
+        _doc = BaseDocTemplate(output_path, pagesize=A4, pageTemplates=[PageTemplate(id='all', frames=frame)])
+        _doc.build([t_header, t_details, t_col_hdr, t_items, t_bottom, t_footer])
+        return output_path
 
 if __name__ == '__main__':
     out = r"c:\Users\scien\Desktop\upgraded-palm-tree\backend\Invoices\invoice.pdf"

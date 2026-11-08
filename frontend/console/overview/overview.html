@@ -183,26 +183,26 @@
                                     <i class="ti ti-cash-banknote accent-icon"></i>
                                     <h3>Net Profit &amp; Loss</h3>
                                 </div>
-                                <span class="badge success-badge">+12% MoM</span>
+                                <span class="badge info-badge" id="pl-period-badge">Live Books</span>
                             </div>
                             <div class="card-body">
-                                <div class="net-pl-value success-text">₹4,82,450</div>
+                                <div class="net-pl-value" id="net-pl-value">₹0</div>
                                 <div class="pl-breakdown">
                                     <div class="breakdown-item">
                                         <span class="label">Total Sales (Revenue)</span>
-                                        <span class="value">₹12,40,000</span>
+                                        <span class="value" id="total-sales-value">₹0</span>
                                     </div>
                                     <div class="breakdown-item">
                                         <span class="label">Total Expense (Purchases)</span>
-                                        <span class="value">₹7,57,550</span>
+                                        <span class="value" id="total-purchases-value">₹0</span>
                                     </div>
                                 </div>
                                 <div class="progress-bar-container">
-                                    <div class="progress-bar-fill" style="width: 61.5%;"></div>
+                                    <div class="progress-bar-fill" id="progress-bar-fill" style="width: 0%;"></div>
                                 </div>
-                                <div class="progress-labels">
-                                    <span>Expenses (61.5%)</span>
-                                    <span>Profit Margin (38.5%)</span>
+                                <div class="progress-labels" id="progress-labels-fill">
+                                    <span>Expenses (0%)</span>
+                                    <span>Profit Margin (0%)</span>
                                 </div>
                             </div>
                         </div>
@@ -214,27 +214,27 @@
                                     <i class="ti ti-calculator accent-icon"></i>
                                     <h3>GST Liability &amp; ITC</h3>
                                 </div>
-                                <span class="badge info-badge">June Period</span>
+                                <span class="badge info-badge">Live Register</span>
                             </div>
                             <div class="card-body">
                                 <div class="gst-summary-grid">
                                     <div class="gst-stat-box">
                                         <span class="stat-label">Input Tax Credit (ITC)</span>
-                                        <span class="stat-value text-emerald">₹1,14,350</span>
+                                        <span class="stat-value text-emerald" id="gst-eligible-itc">₹0</span>
                                     </div>
                                     <div class="gst-stat-box">
                                         <span class="stat-label">Tax Liability (Output)</span>
-                                        <span class="stat-value text-blue">₹1,42,800</span>
+                                        <span class="stat-value text-blue" id="gst-tax-liability">₹0</span>
                                     </div>
                                     <div class="gst-stat-box full-width highlight">
                                         <span class="stat-label">Net GST Payable</span>
-                                        <span class="stat-value text-warning">₹28,450</span>
+                                        <span class="stat-value text-warning" id="gst-net-payable">₹0</span>
                                     </div>
                                 </div>
                                 <div class="gst-breakdown-mini">
-                                    <span><strong>CGST:</strong> ₹14,225</span>
-                                    <span><strong>SGST:</strong> ₹14,225</span>
-                                    <span><strong>IGST:</strong> ₹0</span>
+                                    <span><strong>CGST:</strong> <span id="gst-cgst-mini">₹0</span></span>
+                                    <span><strong>SGST:</strong> <span id="gst-sgst-mini">₹0</span></span>
+                                    <span><strong>IGST:</strong> <span id="gst-igst-mini">₹0</span></span>
                                 </div>
                             </div>
                         </div>
@@ -330,19 +330,19 @@
     </button>
     <div class="drawer-content">
         <div class="profile-header-card">
-            <div class="profile-avatar-large">
-                <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=100&h=100" alt="Jane Doe" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><circle cx=%2250%22 cy=%2250%22 r=%2240%22 fill=%22%232563EB%22/><text x=%2250%25%22 y=%2255%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22 fill=%22white%22 font-size=%2230%22 font-family=%22sans-serif%22 font-weight=%22bold%22>JD</text></svg>'">
+            <div class="profile-avatar-large" id="drawer-avatar-wrap" style="background:linear-gradient(135deg, #2563EB, #3b82f6);display:flex;align-items:center;justify-content:center;color:#fff;font-size:32px;font-weight:800;border-radius:50%;width:80px;height:80px;">
+                <span id="drawer-avatar-text">?</span>
             </div>
-            <h2>Jane Doe</h2>
-            <p class="role">Chief Financial Officer</p>
-            <span class="profile-badge">Authorized Signatory</span>
+            <h2 id="drawer-user-name">Loading Profile...</h2>
+            <p class="role" id="drawer-user-role">Authorized Signatory</p>
+            <span class="profile-badge" id="drawer-user-status">Active Account</span>
         </div>
         <div class="profile-details-section">
             <h3>Business Details</h3>
-            <div class="detail-row"><span class="detail-label">Legal Name</span><span class="detail-value">Apex Retailers Private Limited</span></div>
-            <div class="detail-row"><span class="detail-label">GSTIN</span><span class="detail-value highlight-text">27AAAAA1111A1Z1</span></div>
-            <div class="detail-row"><span class="detail-label">PAN Number</span><span class="detail-value">AAAAA1111A</span></div>
-            <div class="detail-row"><span class="detail-label">State Jurisdiction</span><span class="detail-value">Maharashtra - Zone 4</span></div>
+            <div class="detail-row"><span class="detail-label">Legal Name</span><span class="detail-value" id="drawer-biz-name">—</span></div>
+            <div class="detail-row"><span class="detail-label">GSTIN</span><span class="detail-value highlight-text" id="drawer-biz-gstin">—</span></div>
+            <div class="detail-row"><span class="detail-label">PAN Number</span><span class="detail-value" id="drawer-biz-pan">—</span></div>
+            <div class="detail-row"><span class="detail-label">State Jurisdiction</span><span class="detail-value" id="drawer-biz-jurisdiction">—</span></div>
         </div>
         <div class="profile-details-section">
             <h3>Quick Links</h3>
@@ -378,9 +378,9 @@
             <h3>Step 1: Reconcile Purchase Register with GSTR-2B</h3>
             <p class="step-description">Verify that the input tax credit claimed matches the details uploaded by your suppliers.</p>
             <div class="recon-summary-card">
-                <div class="recon-stat"><span class="lbl">Eligible ITC (GSTR-2B)</span><span class="val success-text">₹1,14,350</span></div>
-                <div class="recon-stat"><span class="lbl">Claimed in Books</span><span class="val">₹1,14,350</span></div>
-                <div class="recon-stat"><span class="lbl">Difference</span><span class="val zero-diff">₹0 (Perfect Match)</span></div>
+                <div class="recon-stat"><span class="lbl">Eligible ITC (GSTR-2B)</span><span class="val success-text" id="filing-eligible-itc">₹0</span></div>
+                <div class="recon-stat"><span class="lbl">Claimed in Books</span><span class="val" id="filing-claimed-itc">₹0</span></div>
+                <div class="recon-stat"><span class="lbl">Difference</span><span class="val zero-diff" id="filing-diff">₹0 (Matched)</span></div>
             </div>
             <div class="reconcile-actions">
                 <button class="btn secondary-btn" id="cancel-filing-btn-1">Cancel</button>
@@ -394,9 +394,9 @@
                 <table class="ledger-table">
                     <thead><tr><th>Tax Head</th><th>Liability (A)</th><th>ITC Offset (B)</th><th>Balance Payable (A-B)</th></tr></thead>
                     <tbody>
-                        <tr><td>CGST</td><td>₹71,400</td><td>₹57,175</td><td class="payable-cell">₹14,225</td></tr>
-                        <tr><td>SGST</td><td>₹71,400</td><td>₹57,175</td><td class="payable-cell">₹14,225</td></tr>
-                        <tr><td>IGST</td><td>₹0</td><td>₹0</td><td>₹0</td></tr>
+                        <tr><td>CGST</td><td id="filing-cgst-liab">₹0</td><td id="filing-cgst-itc">₹0</td><td class="payable-cell" id="filing-cgst-bal">₹0</td></tr>
+                        <tr><td>SGST</td><td id="filing-sgst-liab">₹0</td><td id="filing-sgst-itc">₹0</td><td class="payable-cell" id="filing-sgst-bal">₹0</td></tr>
+                        <tr><td>IGST</td><td id="filing-igst-liab">₹0</td><td id="filing-igst-itc">₹0</td><td class="payable-cell" id="filing-igst-bal">₹0</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -417,8 +417,7 @@
                 <div class="signatory-selector">
                     <label for="signatory">Authorized Signatory</label>
                     <select id="signatory">
-                        <option value="jane">Jane Doe (CFO)</option>
-                        <option value="john">John Smith (Director)</option>
+                        <option value="auth-user">Loading signatory...</option>
                     </select>
                 </div>
             </div>
@@ -434,28 +433,30 @@
 <div class="modal-overlay" id="inventory-modal-overlay"></div>
 <div class="inventory-modal" id="inventory-modal">
     <div class="modal-header">
-        <h2>Add Mock Inventory Item</h2>
+        <h2>Add Stock Item</h2>
         <button class="close-modal-btn" id="close-inventory-btn"><i class="ti ti-x"></i></button>
     </div>
     <form id="inventory-form" class="modal-body">
         <div class="form-grid">
-            <div class="form-group"><label for="prod-name">Product Name</label><input type="text" id="prod-name" placeholder="e.g. Premium Office Desk" required></div>
-            <div class="form-group"><label for="prod-sku">SKU Code</label><input type="text" id="prod-sku" placeholder="e.g. SKU-OFF-DSK-01" required></div>
-            <div class="form-group"><label for="prod-qty">Quantity</label><input type="number" id="prod-qty" placeholder="100" min="0" required></div>
-            <div class="form-group"><label for="prod-price">Unit Price (₹)</label><input type="number" id="prod-price" placeholder="4500" min="0" required></div>
+            <div class="form-group"><label for="prod-name">Item Name</label><input type="text" id="prod-name" placeholder="e.g. Ergonomic Office Chair" required></div>
+            <div class="form-group"><label for="prod-sku">HSN / SKU Code</label><input type="text" id="prod-sku" placeholder="e.g. 940330" required></div>
+            <div class="form-group"><label for="prod-qty">Opening Quantity</label><input type="number" id="prod-qty" placeholder="10" min="0" required></div>
+            <div class="form-group"><label for="prod-price">Unit Rate (₹)</label><input type="number" id="prod-price" placeholder="4500" min="0" required></div>
             <div class="form-group">
                 <label for="prod-gst">GST Rate (%)</label>
                 <select id="prod-gst">
+                    <option value="0">0%</option>
                     <option value="5">5%</option>
                     <option value="12">12%</option>
                     <option value="18" selected>18%</option>
                     <option value="28">28%</option>
                 </select>
             </div>
+            <div class="form-group"><label for="prod-unit">Unit of Measure</label><input type="text" id="prod-unit" placeholder="Pcs / Box" value="Pcs"></div>
         </div>
         <div class="reconcile-actions">
             <button type="button" class="btn secondary-btn" id="cancel-inventory-btn">Cancel</button>
-            <button type="submit" class="btn primary-btn">Add to Stock</button>
+            <button type="submit" class="btn primary-btn"><i class="ti ti-plus"></i> Save to Stock</button>
         </div>
     </form>
 </div>

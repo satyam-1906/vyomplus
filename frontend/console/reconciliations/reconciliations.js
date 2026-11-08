@@ -2,37 +2,13 @@
 
 // BRS live data from database
 let brsRecords = [];
-
-// Mock data for non-BRS tabs
-const mockData = {
-    vendor: [
-        { id: 1, vendor_name: 'Nexus Office Suppliers', invoice_no: 'INV/2026/889', date: '2026-06-25', stmt_amt: 72000, ledger_amt: 68000, status: 'Mismatch', remarks: 'Trade discount mismatch' },
-        { id: 2, vendor_name: 'Radiant Electro Distributors', invoice_no: 'RE/26-27/012', date: '2026-06-28', stmt_amt: 118000, ledger_amt: 118000, status: 'Matched', remarks: 'Perfect match' },
-        { id: 3, vendor_name: 'Supreme Logistical Services', invoice_no: 'SLS-9912', date: '2026-06-15', stmt_amt: 32500, ledger_amt: 0, status: 'Missing in Books', remarks: 'Invoice copy pending' }
-    ],
-    customer: [
-        { id: 1, customer_name: 'Zenith Tech Labs', document_ref: 'INV-2026-001', date: '2026-06-20', stmt_bal: 120000, ledger_bal: 125000, status: 'Mismatch', remarks: 'TDS deduction mismatch' },
-        { id: 2, customer_name: 'Apex Retailers Inc', document_ref: 'INV-2026-002', date: '2026-06-22', stmt_bal: 450000, ledger_bal: 450000, status: 'Matched', remarks: 'Payment received in full' },
-        { id: 3, customer_name: 'Globex Global Services', document_ref: 'INV-2026-003', date: '2026-06-29', stmt_bal: 0, ledger_bal: 65400, status: 'In Transit', remarks: 'Cheque in clearing queue' }
-    ],
-    gst: [
-        { id: 1, gstin: '27AAACC1234D1Z5', supplier_name: 'Radiant Electro Distributors', portal_itc: 72000, books_itc: 72000, status: 'Matched', eligibility: 'Claimed' },
-        { id: 2, gstin: '29BBBEE5678F1Z9', supplier_name: 'Nexus Office Suppliers', portal_itc: 42350, books_itc: 35150, status: 'Mismatch', eligibility: 'Claimed' },
-        { id: 3, gstin: '19DDDKK9911E2Z0', supplier_name: 'Vertex Cloud Services', portal_itc: 0, books_itc: 12600, status: 'Only in Books', eligibility: 'Reversed' }
-    ],
-    ledger: [
-        { id: 1, ledger_name: 'Accounts Payable Subledger', reference: 'GL-AP-2026-06', date: '2026-06-30', gl_bal: 2450000, sl_bal: 2450000, status: 'Reconciled', remarks: 'Subledger matches control account' },
-        { id: 2, ledger_name: 'Fixed Assets Register', reference: 'FA-00441', date: '2026-06-30', gl_bal: 4500000, sl_bal: 4480000, status: 'Unreconciled', remarks: 'Depreciation journal entry pending' }
-    ]
-};
-
 let activeTab = 'bank';
 
 /* ------------------------------------------------------------------ */
 /*  Helpers & Formatting                                                */
 /* ------------------------------------------------------------------ */
 function formatCurrency(num) {
-    return String.fromCharCode(8377) + Number(num || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    return '₹' + Number(num || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 }
 
 function displayDate(raw) {
@@ -79,7 +55,7 @@ async function loadBRS() {
     const tbody = document.getElementById('recon-table-tbody');
     if (tbody) {
         if (window.VyomSkeleton) {
-            tbody.innerHTML = window.VyomSkeleton.tableHtml(8, 6);
+            tbody.innerHTML = window.VyomSkeleton.tableHtml(8, 5);
         } else {
             tbody.innerHTML = '<tr><td colspan="8" style="padding:28px;text-align:center;color:var(--color-text-muted);">Loading BRS records&hellip;</td></tr>';
         }
@@ -100,187 +76,66 @@ async function loadBRS() {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Delete BRS record (cascades revert)                                 */
-/* ------------------------------------------------------------------ */
-async function showReconciliationConfirm(message, onConfirm) {
-    if (window.VyomPrompt) {
-        const ok = await window.VyomPrompt.confirm(message, {
-            title: 'Remove Reconciliation',
-            confirmText: 'Remove Reconciliation',
-            type: 'danger'
-        });
-        if (ok) onConfirm();
-        return;
-    }
-    const overlay = document.createElement('div');
-    overlay.style.cssText = `
-        position: fixed;
-        top: 0; left: 0;
-        width: 100vw; height: 100vh;
-        background: rgba(8, 12, 24, 0.75);
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        z-index: 9999;
-        opacity: 0;
-        transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-    `;
-    
-    const card = document.createElement('div');
-    card.style.cssText = `
-        background: var(--color-bg-card, rgba(30, 41, 59, 0.55));
-        border: 1px solid rgba(255,255,255,0.1);
-        border-radius: 16px;
-        box-shadow: 0 24px 60px rgba(0,0,0,0.45);
-        width: 420px;
-        max-width: 90%;
-        padding: 24px;
-        color: var(--color-text-primary, #f8fafc);
-        transform: scale(0.92) translateY(10px);
-        transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
-    `;
-    
-    card.innerHTML = `
-        <h3 style="font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 8px; color: var(--color-text-primary, #f8fafc); margin: 0;">
-            <i class="ti ti-alert-triangle" style="color: #EF4444; font-size: 20px;"></i> Remove Reconciliation
-        </h3>
-        <p style="font-size: 13px; color: var(--color-text-secondary, #94a3b8); line-height: 1.5; margin: 0;">
-            ${message}
-        </p>
-        <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 8px;">
-            <button id="cancel-recon-btn" style="padding: 8px 16px; font-size: 13px; cursor: pointer; border-radius: 8px; font-weight: 600; background: transparent; border: 1px solid rgba(255,255,255,0.15); color: var(--color-text-secondary);">Cancel</button>
-            <button id="confirm-recon-btn" style="padding: 8px 16px; font-size: 13px; cursor: pointer; border-radius: 8px; font-weight: 600; background: #EF4444; border: none; color: #fff;">Remove Reconciliation</button>
-        </div>
-    `;
-    
-    overlay.appendChild(card);
-    document.body.appendChild(overlay);
-    
-    requestAnimationFrame(() => {
-        overlay.style.opacity = '1';
-        card.style.transform = 'scale(1) translateY(0)';
-    });
-    
-    const close = () => {
-        overlay.style.opacity = '0';
-        card.style.transform = 'scale(0.92) translateY(10px)';
-        setTimeout(() => overlay.remove(), 250);
-    };
-    
-    overlay.querySelector('#cancel-recon-btn').addEventListener('click', close);
-    overlay.querySelector('#confirm-recon-btn').addEventListener('click', () => {
-        close();
-        onConfirm();
-    });
-}
-
-async function triggerRemoveBRS(id) {
-    const deleteAction = async () => {
-        document.querySelectorAll('.brs-dropdown').forEach(function(d) { d.classList.remove('show'); });
-        try {
-            const delHeaders = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
-            const res = await fetch(window.API_BASE + '/BRS/' + id, { method: 'DELETE', credentials: 'include', headers: delHeaders });
-            if (res.ok) {
-                brsRecords = brsRecords.filter(function(r) { return r.id !== id; });
-                renderTable();
-                renderMetrics();
-                if (typeof showToast === 'function') {
-                    showToast('Reconciliation record removed and sources reverted successfully', 'success');
-                }
-            } else {
-                const txt = await res.text();
-                notify('Failed to delete reconciliation: ' + txt, 'error');
-            }
-        } catch (err) {
-            console.error('[BRS] Delete failed:', err);
-            notify('Network error while deleting reconciliation.', 'error');
-        }
-    };
-
-    showReconciliationConfirm(
-        'Are you sure you want to remove this reconciliation? The linked bank statement and voucher will be reverted to Pending.',
-        deleteAction
-    );
-}
-
-window.triggerRemoveBRS = triggerRemoveBRS;
-
-/* ------------------------------------------------------------------ */
-/*  Metrics                                                             */
+/*  Metric cards update                                                 */
 /* ------------------------------------------------------------------ */
 function renderMetrics() {
-    const leftTitle  = document.getElementById('stat-left-title');
-    const leftValue  = document.getElementById('stat-left-value');
-    const leftDesc   = document.getElementById('stat-left-desc');
-    const leftIcon   = document.getElementById('stat-left-icon');
-    const midTitle   = document.getElementById('stat-mid-title');
-    const midValue   = document.getElementById('stat-mid-value');
-    const midDesc    = document.getElementById('stat-mid-desc');
-    const midIcon    = document.getElementById('stat-mid-icon');
-    const rightTitle = document.getElementById('stat-right-title');
-    const rightValue = document.getElementById('stat-right-value');
-    const rightDesc  = document.getElementById('stat-right-desc');
-    const rightIcon  = document.getElementById('stat-right-icon');
+    const leftTitle  = document.getElementById('recon-metric-left-title');
+    const leftValue  = document.getElementById('recon-metric-left-val');
+    const leftDesc   = document.getElementById('recon-metric-left-sub');
+    const leftIcon   = document.getElementById('recon-metric-left-icon');
+    const midTitle   = document.getElementById('recon-metric-mid-title');
+    const midValue   = document.getElementById('recon-metric-mid-val');
+    const midDesc    = document.getElementById('recon-metric-mid-sub');
+    const midIcon    = document.getElementById('recon-metric-mid-icon');
+    const rightTitle = document.getElementById('recon-metric-right-title');
+    const rightValue = document.getElementById('recon-metric-right-val');
+    const rightDesc  = document.getElementById('recon-metric-right-sub');
+    const rightIcon  = document.getElementById('recon-metric-right-icon');
+
+    if (!leftTitle) return;
 
     if (activeTab === 'bank') {
-        const totalAmt    = brsRecords.reduce(function(s, r) { return s + Number(r.amount || 0); }, 0);
-        const totalGst    = brsRecords.reduce(function(s, r) { return s + Number(r.gst_amount || 0); }, 0);
-        const count       = brsRecords.length;
+        const totalAmt = brsRecords.reduce(function(s, r) { return s + Number(r.amount || 0); }, 0);
+        const totalGst = brsRecords.reduce(function(s, r) { return s + Number(r.gst_amount || 0); }, 0);
+        const count    = brsRecords.length;
         leftTitle.textContent = 'Cleared Statement Amount'; leftValue.textContent = formatCurrency(totalAmt); leftValue.style.color = '#10B981';
         leftDesc.textContent  = count + ' reconciled transaction' + (count !== 1 ? 's' : ''); leftIcon.className = 'ti ti-checkbox'; leftIcon.style.color = '#10B981';
         midTitle.textContent  = 'Total GST Cleared'; midValue.textContent = formatCurrency(totalGst); midValue.style.color = '#2563EB';
         midDesc.textContent   = 'GST component of reconciled vouchers'; midIcon.className = 'ti ti-receipt-tax'; midIcon.style.color = '#2563EB';
-        rightTitle.textContent = 'Total BRS Entries'; rightValue.textContent = count.toString(); rightValue.style.color = '#f8fafc';
+        rightTitle.textContent = 'Total BRS Entries'; rightValue.textContent = count.toString(); rightValue.style.color = 'var(--color-text-primary)';
         rightDesc.textContent  = 'Bank reconciliation records'; rightIcon.className = 'ti ti-database'; rightIcon.style.color = '#2563EB';
 
     } else if (activeTab === 'vendor') {
-        const list = mockData.vendor;
-        const matchedSum  = list.filter(function(i) { return i.status === 'Matched'; }).reduce(function(s, i) { return s + Number(i.ledger_amt); }, 0);
-        const mismatchSum = list.filter(function(i) { return i.status !== 'Matched'; }).reduce(function(s, i) { return s + Math.abs(Number(i.stmt_amt) - Number(i.ledger_amt)); }, 0);
-        leftTitle.textContent = 'Reconciled AP Volume'; leftValue.textContent = formatCurrency(matchedSum); leftValue.style.color = '#10B981';
-        leftDesc.textContent = 'Purchase ledger items fully aligned'; leftIcon.className = 'ti ti-discount-check'; leftIcon.style.color = '#10B981';
-        midTitle.textContent = 'Variance Discrepancies'; midValue.textContent = formatCurrency(mismatchSum); midValue.style.color = mismatchSum > 0 ? '#F59E0B' : '#f8fafc';
-        midDesc.textContent = 'Variance between ledger and invoices'; midIcon.className = 'ti ti-alert-triangle'; midIcon.style.color = mismatchSum > 0 ? '#F59E0B' : '#64748b';
-        rightTitle.textContent = 'Suppliers Reconciled'; rightValue.textContent = [...new Set(list.map(function(i) { return i.vendor_name; }))].length.toString(); rightValue.style.color = '#f8fafc';
-        rightDesc.textContent = 'Unique vendor files audited'; rightIcon.className = 'ti ti-truck'; rightIcon.style.color = '#2563EB';
+        leftTitle.textContent = 'Reconciled AP Volume'; leftValue.textContent = formatCurrency(0); leftValue.style.color = '#10B981';
+        leftDesc.textContent = 'Awaiting vendor statement upload'; leftIcon.className = 'ti ti-discount-check'; leftIcon.style.color = '#10B981';
+        midTitle.textContent = 'Variance Discrepancies'; midValue.textContent = formatCurrency(0); midValue.style.color = 'var(--color-text-muted)';
+        midDesc.textContent = 'No rate or invoice variances recorded'; midIcon.className = 'ti ti-alert-triangle'; midIcon.style.color = 'var(--color-text-muted)';
+        rightTitle.textContent = 'Suppliers Reconciled'; rightValue.textContent = '0'; rightValue.style.color = 'var(--color-text-primary)';
+        rightDesc.textContent = 'External statement files pending'; rightIcon.className = 'ti ti-truck'; rightIcon.style.color = '#2563EB';
 
     } else if (activeTab === 'customer') {
-        const list = mockData.customer;
-        const matchedSum  = list.filter(function(i) { return i.status === 'Matched'; }).reduce(function(s, i) { return s + Number(i.ledger_bal); }, 0);
-        const varianceSum = list.filter(function(i) { return i.status !== 'Matched'; }).reduce(function(s, i) { return s + Math.abs(Number(i.stmt_bal) - Number(i.ledger_bal)); }, 0);
-        leftTitle.textContent = 'Matched Receivables'; leftValue.textContent = formatCurrency(matchedSum); leftValue.style.color = '#10B981';
-        leftDesc.textContent = 'Customer accounts verified'; leftIcon.className = 'ti ti-users-group'; leftIcon.style.color = '#10B981';
-        midTitle.textContent = 'Outstanding / Mismatches'; midValue.textContent = formatCurrency(varianceSum); midValue.style.color = varianceSum > 0 ? '#F59E0B' : '#f8fafc';
-        midDesc.textContent = 'TDS deductions or transit checks'; midIcon.className = 'ti ti-report-money'; midIcon.style.color = varianceSum > 0 ? '#F59E0B' : '#64748b';
-        rightTitle.textContent = 'Total Audited Clients'; rightValue.textContent = [...new Set(list.map(function(i) { return i.customer_name; }))].length.toString(); rightValue.style.color = '#f8fafc';
-        rightDesc.textContent = 'Active sales files reviewed'; rightIcon.className = 'ti ti-briefcase'; rightIcon.style.color = '#2563EB';
+        leftTitle.textContent = 'Matched Receivables'; leftValue.textContent = formatCurrency(0); leftValue.style.color = '#10B981';
+        leftDesc.textContent = 'Awaiting client statement upload'; leftIcon.className = 'ti ti-users-group'; leftIcon.style.color = '#10B981';
+        midTitle.textContent = 'Outstanding Variance'; midValue.textContent = formatCurrency(0); midValue.style.color = 'var(--color-text-muted)';
+        midDesc.textContent = 'No active balance discrepancies'; midIcon.className = 'ti ti-report-money'; midIcon.style.color = 'var(--color-text-muted)';
+        rightTitle.textContent = 'Audited Debtors'; rightValue.textContent = '0'; rightValue.style.color = 'var(--color-text-primary)';
+        rightDesc.textContent = 'Client confirmations pending'; rightIcon.className = 'ti ti-briefcase'; rightIcon.style.color = '#2563EB';
 
     } else if (activeTab === 'gst') {
-        const list = mockData.gst;
-        const matchedSum     = list.filter(function(i) { return i.status === 'Matched'; }).reduce(function(s, i) { return s + Number(i.books_itc); }, 0);
-        const discrepancySum = list.filter(function(i) { return i.status !== 'Matched'; }).reduce(function(s, i) { return s + Math.abs(Number(i.portal_itc) - Number(i.books_itc)); }, 0);
-        leftTitle.textContent = 'Matched ITC Eligible'; leftValue.textContent = formatCurrency(matchedSum); leftValue.style.color = '#10B981';
+        leftTitle.textContent = 'Matched ITC Eligible'; leftValue.textContent = formatCurrency(0); leftValue.style.color = '#10B981';
         leftDesc.textContent = 'GSTR-2B vs internal register'; leftIcon.className = 'ti ti-circle-check'; leftIcon.style.color = '#10B981';
-        midTitle.textContent = 'ITC Discrepancies'; midValue.textContent = formatCurrency(discrepancySum); midValue.style.color = discrepancySum > 0 ? '#F59E0B' : '#f8fafc';
-        midDesc.textContent = 'Requires action before GST filing'; midIcon.className = 'ti ti-search-off'; midIcon.style.color = discrepancySum > 0 ? '#F59E0B' : '#64748b';
-        rightTitle.textContent = 'Registered Suppliers'; rightValue.textContent = list.length.toString(); rightValue.style.color = '#f8fafc';
-        rightDesc.textContent = 'Total GSTIN entities processed'; rightIcon.className = 'ti ti-file-analytics'; rightIcon.style.color = '#2563EB';
+        midTitle.textContent = 'ITC Discrepancies'; midValue.textContent = formatCurrency(0); midValue.style.color = 'var(--color-text-muted)';
+        midDesc.textContent = 'Zero active portal variances'; midIcon.className = 'ti ti-search-off'; midIcon.style.color = 'var(--color-text-muted)';
+        rightTitle.textContent = 'Registered Suppliers'; rightValue.textContent = '0'; rightValue.style.color = 'var(--color-text-primary)';
+        rightDesc.textContent = 'Awaiting GSTR-2B return sync'; rightIcon.className = 'ti ti-file-analytics'; rightIcon.style.color = '#2563EB';
 
     } else if (activeTab === 'ledger') {
-        const list = mockData.ledger;
-        const reconciledSum = list.filter(function(i) { return i.status === 'Reconciled'; }).reduce(function(s, i) { return s + Number(i.gl_bal); }, 0);
-        const varianceSum   = list.filter(function(i) { return i.status !== 'Reconciled'; }).reduce(function(s, i) { return s + Math.abs(Number(i.gl_bal) - Number(i.sl_bal)); }, 0);
-        leftTitle.textContent = 'Control Accounts Matching'; leftValue.textContent = formatCurrency(reconciledSum); leftValue.style.color = '#10B981';
-        leftDesc.textContent = 'General ledger in alignment'; leftIcon.className = 'ti ti-scale'; leftIcon.style.color = '#10B981';
-        midTitle.textContent = 'Subledger Variance'; midValue.textContent = formatCurrency(varianceSum); midValue.style.color = varianceSum > 0 ? '#F59E0B' : 'var(--color-text-primary)';
-        midDesc.textContent = 'Journal adjustment requirements'; midIcon.className = 'ti ti-git-compare'; midIcon.style.color = varianceSum > 0 ? '#F59E0B' : 'var(--color-text-muted)';
-        rightTitle.textContent = 'Subledgers Reconciled'; rightValue.textContent = list.length.toString(); rightValue.style.color = 'var(--color-text-primary)';
-        rightDesc.textContent = 'Control subledgers audited'; rightIcon.className = 'ti ti-layers-difference'; rightIcon.style.color = '#2563EB';
+        leftTitle.textContent = 'Control Accounts Matching'; leftValue.textContent = formatCurrency(0); leftValue.style.color = '#10B981';
+        leftDesc.textContent = 'Primary general ledger aligned'; leftIcon.className = 'ti ti-scale'; leftIcon.style.color = '#10B981';
+        midTitle.textContent = 'Subledger Variance'; midValue.textContent = formatCurrency(0); midValue.style.color = 'var(--color-text-muted)';
+        midDesc.textContent = 'No unposted control entries'; midIcon.className = 'ti ti-git-compare'; midIcon.style.color = 'var(--color-text-muted)';
+        rightTitle.textContent = 'Subledgers Reconciled'; rightValue.textContent = '0'; rightValue.style.color = 'var(--color-text-primary)';
+        rightDesc.textContent = 'Direct GL posting mode active'; rightIcon.className = 'ti ti-layers-difference'; rightIcon.style.color = '#2563EB';
     }
 }
 
@@ -313,7 +168,19 @@ function renderTable() {
             '</tr>';
 
         if (brsRecords.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="8" style="padding:28px;text-align:center;color:var(--color-text-muted);">No BRS records yet. Reconcile a bank statement with a voucher to create entries automatically.</td></tr>';
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="8">
+                        <div class="vyom-empty-state">
+                            <i class="ti ti-building-bank"></i>
+                            <div class="empty-title">No Bank Reconciliation (BRS) Records Found</div>
+                            <div class="empty-desc">
+                                BRS entries are automatically generated when bank statement lines in <a href="../bank-statements/bank-statements.html" style="color:var(--color-primary);text-decoration:underline;">Bank Statements</a> are reconciled against cash or bank vouchers.
+                            </div>
+                        </div>
+                    </td>
+                </tr>
+            `;
             return;
         }
 
@@ -324,28 +191,17 @@ function renderTable() {
             tr.onmouseenter = function() { tr.style.background = 'rgba(118,159,205,0.07)'; };
             tr.onmouseleave = function() { tr.style.background = ''; };
             tr.innerHTML =
-                '<td style="' + TD_S + 'color:#38bdf8;font-family:monospace;font-weight:600;">#' + r.transaction_id + '</td>' +
-                '<td style="' + TD_S + 'color:#a78bfa;font-family:monospace;font-weight:600;">' + (r.voucher_no || '\u2014') + '</td>' +
+                '<td style="' + TD_S + 'color:#38bdf8;font-weight:600;font-family:monospace;">' + (r.transaction_id || ('TXN-' + r.id)) + '</td>' +
+                '<td style="' + TD_S + 'font-family:monospace;color:var(--color-primary);font-weight:600;">' + (r.voucher_no || '\u2014') + '</td>' +
                 '<td style="' + TD_S + 'color:var(--color-text-secondary);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + (r.description || '') + '">' + (r.description || '\u2014') + '</td>' +
                 '<td style="' + TD_S + 'text-align:right;color:var(--color-text-primary);">' + formatCurrency(r.amount) + '</td>' +
-                '<td style="' + TD_S + 'text-align:right;color:#2563EB;">' + formatCurrency(r.gst_amount) + '</td>' +
+                '<td style="' + TD_S + 'text-align:right;color:var(--color-text-secondary);">' + formatCurrency(r.gst_amount) + '</td>' +
                 '<td style="' + TD_S + 'text-align:right;font-weight:700;color:#10B981;">' + formatCurrency(total) + '</td>' +
-                '<td style="' + TD_S + '">' + getStatusBadge('Cleared') + '</td>' +
-                '<td style="' + TD_S + 'text-align:right;position:relative;">' +
-                    '<button onclick="event.stopPropagation(); toggleBRSDropdown(event,' + r.id + ')" ' +
-                        'style="background:none;border:none;color:var(--color-text-secondary);cursor:pointer;font-size:16px;padding:4px;border-radius:4px;">' +
-                        '<i class="ti ti-dots-vertical"></i></button>' +
-                    '<div class="brs-dropdown" id="brs-dd-' + r.id + '" ' +
-                        'style="position:absolute;right:16px;top:100%;z-index:200;background:rgba(17,27,48,0.98);' +
-                               'border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:6px;min-width:130px;' +
-                               'box-shadow:0 8px 32px rgba(0,0,0,0.4);">' +
-                        '<div onclick="triggerRemoveBRS(' + r.id + ')" ' +
-                            'style="padding:8px 12px;border-radius:6px;cursor:pointer;font-size:12px;font-weight:600;' +
-                                   'color:#f87171;display:flex;align-items:center;gap:8px;" ' +
-                            'onmouseenter="this.style.background=\'rgba(248,113,113,0.1)\'" ' +
-                            'onmouseleave="this.style.background=\'\'">' +
-                            '<i class="ti ti-trash"></i> Remove' +
-                        '</div>' +
+                '<td style="' + TD_S + '">' + getStatusBadge(r.status || 'Cleared') + '</td>' +
+                '<td style="' + TD_S + 'position:relative;">' +
+                    '<button class="action-btn" style="background:none;border:none;color:var(--color-text-secondary);cursor:pointer;font-size:16px;padding:4px;" onclick="toggleBRSDropdown(event, ' + r.id + ')"><i class="ti ti-dots-vertical"></i></button>' +
+                    '<div class="action-dropdown brs-dropdown" id="brs-dd-' + r.id + '" style="right:16px;top:40px;">' +
+                        '<div class="action-dropdown-item remove" onclick="deleteBRSRecord(' + r.id + ')"><i class="ti ti-trash"></i> Delete Entry</div>' +
                     '</div>' +
                 '</td>';
             tbody.appendChild(tr);
@@ -360,23 +216,20 @@ function renderTable() {
             '<th style="' + TH_S + '">Vendor Name</th><th style="' + TH_S + '">Invoice Details</th><th style="' + TH_S + '">Invoice Date</th>' +
             '<th style="' + THR_S + '">Statement Amt</th><th style="' + THR_S + '">Ledger Amt</th><th style="' + THR_S + '">Difference</th>' +
             '<th style="' + TH_S + '">Status</th><th style="' + TH_S + '">Remarks</th></tr>';
-        mockData.vendor.forEach(function(item) {
-            const diff = Number(item.stmt_amt) - Number(item.ledger_amt);
-            const diffColor = diff === 0 ? '#10B981' : '#F59E0B';
-            const tr = document.createElement('tr');
-            tr.style.cssText = 'border-bottom:1px solid var(--color-border);transition:background .2s;';
-            tr.onmouseenter = function() { tr.style.background = 'rgba(118,159,205,0.07)'; };
-            tr.onmouseleave = function() { tr.style.background = ''; };
-            tr.innerHTML = '<td style="' + TD_S + 'color:var(--color-text-primary);font-weight:500;">' + item.vendor_name + '</td>' +
-                '<td style="' + TD_S + 'font-family:monospace;color:#2563EB;font-weight:600;">' + item.invoice_no + '</td>' +
-                '<td style="' + TD_S + 'color:var(--color-text-secondary);">' + displayDate(item.date) + '</td>' +
-                '<td style="' + TD_S + 'text-align:right;color:var(--color-text-primary);">' + formatCurrency(item.stmt_amt) + '</td>' +
-                '<td style="' + TD_S + 'text-align:right;color:var(--color-text-primary);">' + formatCurrency(item.ledger_amt) + '</td>' +
-                '<td style="' + TD_S + 'text-align:right;font-weight:700;color:' + diffColor + ';">' + formatCurrency(diff) + '</td>' +
-                '<td style="' + TD_S + '">' + getStatusBadge(item.status) + '</td>' +
-                '<td style="' + TD_S + 'color:var(--color-text-secondary);">' + (item.remarks || '\u2014') + '</td>';
-            tbody.appendChild(tr);
-        });
+
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="8">
+                    <div class="vyom-empty-state">
+                        <i class="ti ti-truck-off"></i>
+                        <div class="empty-title">No External Vendor Statements Uploaded</div>
+                        <div class="empty-desc">
+                            Vendor reconciliation cross-checks external supplier account statements (CSV or Excel) against purchase vouchers recorded in your books. Once a vendor statement file is imported, automatic invoice-level variance and trade discount auditing will reflect here.
+                        </div>
+                    </div>
+                </td>
+            </tr>
+        `;
 
     /* -- Customer tab -- */
     } else if (activeTab === 'customer') {
@@ -385,23 +238,20 @@ function renderTable() {
             '<th style="' + TH_S + '">Customer Name</th><th style="' + TH_S + '">Doc Reference</th><th style="' + TH_S + '">Transaction Date</th>' +
             '<th style="' + THR_S + '">Client Stmt Bal</th><th style="' + THR_S + '">Internal Ledger Bal</th><th style="' + THR_S + '">Difference</th>' +
             '<th style="' + TH_S + '">Status</th><th style="' + TH_S + '">Remarks</th></tr>';
-        mockData.customer.forEach(function(item) {
-            const diff = Number(item.stmt_bal) - Number(item.ledger_bal);
-            const diffColor = diff === 0 ? '#10B981' : '#F59E0B';
-            const tr = document.createElement('tr');
-            tr.style.cssText = 'border-bottom:1px solid var(--color-border);transition:background .2s;';
-            tr.onmouseenter = function() { tr.style.background = 'rgba(118,159,205,0.07)'; };
-            tr.onmouseleave = function() { tr.style.background = ''; };
-            tr.innerHTML = '<td style="' + TD_S + 'color:var(--color-text-primary);font-weight:500;">' + item.customer_name + '</td>' +
-                '<td style="' + TD_S + 'font-family:monospace;color:#2563EB;font-weight:600;">' + item.document_ref + '</td>' +
-                '<td style="' + TD_S + 'color:var(--color-text-secondary);">' + displayDate(item.date) + '</td>' +
-                '<td style="' + TD_S + 'text-align:right;color:var(--color-text-primary);">' + formatCurrency(item.stmt_bal) + '</td>' +
-                '<td style="' + TD_S + 'text-align:right;color:var(--color-text-primary);">' + formatCurrency(item.ledger_bal) + '</td>' +
-                '<td style="' + TD_S + 'text-align:right;font-weight:700;color:' + diffColor + ';">' + formatCurrency(diff) + '</td>' +
-                '<td style="' + TD_S + '">' + getStatusBadge(item.status) + '</td>' +
-                '<td style="' + TD_S + 'color:var(--color-text-secondary);">' + (item.remarks || '\u2014') + '</td>';
-            tbody.appendChild(tr);
-        });
+
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="8">
+                    <div class="vyom-empty-state">
+                        <i class="ti ti-user-off"></i>
+                        <div class="empty-title">No Customer Balance Confirmations Imported</div>
+                        <div class="empty-desc">
+                            Customer reconciliation compares debtor remittance advices and balance confirmations against your recorded sales invoices. Once confirmation statements are uploaded, collection timing differences and TDS reconciliation will appear here.
+                        </div>
+                    </div>
+                </td>
+            </tr>
+        `;
 
     /* -- GST tab -- */
     } else if (activeTab === 'gst') {
@@ -410,22 +260,20 @@ function renderTable() {
             '<th style="' + TH_S + '">Supplier GSTIN</th><th style="' + TH_S + '">Supplier Name</th>' +
             '<th style="' + THR_S + '">GSTR-2B ITC</th><th style="' + THR_S + '">Books ITC</th><th style="' + THR_S + '">Difference</th>' +
             '<th style="' + TH_S + '">Status</th><th style="' + TH_S + '">ITC Eligibility</th></tr>';
-        mockData.gst.forEach(function(item) {
-            const diff = Number(item.portal_itc) - Number(item.books_itc);
-            const diffColor = diff === 0 ? '#10B981' : '#F59E0B';
-            const tr = document.createElement('tr');
-            tr.style.cssText = 'border-bottom:1px solid var(--color-border);transition:background .2s;';
-            tr.onmouseenter = function() { tr.style.background = 'rgba(118,159,205,0.07)'; };
-            tr.onmouseleave = function() { tr.style.background = ''; };
-            tr.innerHTML = '<td style="' + TD_S + 'font-family:monospace;color:#2563EB;">' + item.gstin + '</td>' +
-                '<td style="' + TD_S + 'color:var(--color-text-primary);font-weight:500;">' + item.supplier_name + '</td>' +
-                '<td style="' + TD_S + 'text-align:right;color:var(--color-text-primary);">' + formatCurrency(item.portal_itc) + '</td>' +
-                '<td style="' + TD_S + 'text-align:right;color:var(--color-text-primary);">' + formatCurrency(item.books_itc) + '</td>' +
-                '<td style="' + TD_S + 'text-align:right;font-weight:700;color:' + diffColor + ';">' + formatCurrency(diff) + '</td>' +
-                '<td style="' + TD_S + '">' + getStatusBadge(item.status) + '</td>' +
-                '<td style="' + TD_S + '">' + getStatusBadge(item.eligibility) + '</td>';
-            tbody.appendChild(tr);
-        });
+
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="7">
+                    <div class="vyom-empty-state">
+                        <i class="ti ti-file-search"></i>
+                        <div class="empty-title">GSTR-2B Portal Synchronization Pending</div>
+                        <div class="empty-desc">
+                            Automated 3-way GST portal reconciliation requires importing your monthly GSTR-2B JSON return file from the GST portal. You can view and manage your verified purchase entries and live claimable credits in the <a href="../reports/ITC/ITC.html" style="color:var(--color-primary);text-decoration:underline;">ITC Module</a>.
+                        </div>
+                    </div>
+                </td>
+            </tr>
+        `;
 
     /* -- Ledger tab -- */
     } else if (activeTab === 'ledger') {
@@ -434,34 +282,48 @@ function renderTable() {
             '<th style="' + TH_S + '">Account/Subledger</th><th style="' + TH_S + '">Voucher Ref</th><th style="' + TH_S + '">As of Date</th>' +
             '<th style="' + THR_S + '">General Ledger Bal</th><th style="' + THR_S + '">Subledger Bal</th><th style="' + THR_S + '">Variance</th>' +
             '<th style="' + TH_S + '">Status</th><th style="' + TH_S + '">Remarks</th></tr>';
-        mockData.ledger.forEach(function(item) {
-            const diff = Number(item.gl_bal) - Number(item.sl_bal);
-            const diffColor = diff === 0 ? '#10B981' : '#F59E0B';
-            const tr = document.createElement('tr');
-            tr.style.cssText = 'border-bottom:1px solid var(--color-border);transition:background .2s;';
-            tr.onmouseenter = function() { tr.style.background = 'rgba(118,159,205,0.07)'; };
-            tr.onmouseleave = function() { tr.style.background = ''; };
-            tr.innerHTML = '<td style="' + TD_S + 'color:var(--color-text-primary);font-weight:500;">' + item.ledger_name + '</td>' +
-                '<td style="' + TD_S + 'font-family:monospace;color:#2563EB;font-weight:600;">' + item.reference + '</td>' +
-                '<td style="' + TD_S + 'color:var(--color-text-secondary);">' + displayDate(item.date) + '</td>' +
-                '<td style="' + TD_S + 'text-align:right;color:var(--color-text-primary);">' + formatCurrency(item.gl_bal) + '</td>' +
-                '<td style="' + TD_S + 'text-align:right;color:var(--color-text-primary);">' + formatCurrency(item.sl_bal) + '</td>' +
-                '<td style="' + TD_S + 'text-align:right;font-weight:700;color:' + diffColor + ';">' + formatCurrency(diff) + '</td>' +
-                '<td style="' + TD_S + '">' + getStatusBadge(item.status) + '</td>' +
-                '<td style="' + TD_S + 'color:var(--color-text-secondary);">' + (item.remarks || '\u2014') + '</td>';
-            tbody.appendChild(tr);
-        });
+
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="8">
+                    <div class="vyom-empty-state">
+                        <i class="ti ti-notebook"></i>
+                        <div class="empty-title">No Specialized Subledger Control Accounts Configured</div>
+                        <div class="empty-desc">
+                            All current financial vouchers post directly to the primary General Ledger with real-time balance integrity. Subledger reconciliation activates when independent control subledgers (such as fixed asset registers or branch subledgers) are designated.
+                        </div>
+                    </div>
+                </td>
+            </tr>
+        `;
     }
 }
 
 /* ------------------------------------------------------------------ */
-/*  Inject dropdown CSS                                                 */
+/*  Actions: Delete BRS                                                 */
 /* ------------------------------------------------------------------ */
-(function() {
-    var s = document.createElement('style');
-    s.textContent = '.brs-dropdown { display:none !important; } .brs-dropdown.show { display:block !important; }';
-    document.head.appendChild(s);
-})();
+async function deleteBRSRecord(id) {
+    const ok = window.VyomPrompt
+        ? await window.VyomPrompt.confirm('Are you sure you want to remove this BRS reconciliation record?', { title: 'Remove BRS Entry', confirmText: 'Remove', type: 'danger' })
+        : confirm('Are you sure you want to remove this BRS reconciliation record?');
+    if (!ok) return;
+
+    try {
+        const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
+        const res = await fetch(window.API_BASE + '/BRS/' + id, { method: 'DELETE', credentials: 'include', headers: headers });
+        if (!res.ok) throw new Error('Server returned ' + res.status);
+        if (window.VyomPrompt) {
+            window.VyomPrompt.alert('BRS entry deleted successfully.', { title: 'Deleted', type: 'success' });
+        }
+        await loadBRS();
+    } catch (err) {
+        console.error('[Reconciliations] Failed to delete BRS record:', err);
+        if (window.VyomPrompt) {
+            window.VyomPrompt.alert('Could not delete BRS record: ' + err.message, { title: 'Delete Failed', type: 'error' });
+        }
+    }
+}
+window.deleteBRSRecord = deleteBRSRecord;
 
 /* ------------------------------------------------------------------ */
 /*  Tabs & Init                                                         */

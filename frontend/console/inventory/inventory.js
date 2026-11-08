@@ -538,10 +538,171 @@ async function fetchStockItems() {
         const data = await response.json();
         availableStockItems = Array.isArray(data) ? data : [];
         await renderStockItems(availableStockItems);
+        updateDashboardMetrics(availableStockItems, availableGodowns);
     } catch (err) {
         console.error('[Inventory] Failed to load stock items', err);
         availableStockItems = [];
         await renderStockItems([]);
+        updateDashboardMetrics([], availableGodowns);
+    }
+}
+
+function updateDashboardMetrics(stockItems, godowns) {
+    const totalValEl = document.getElementById('dash-stock-val');
+    const totalSkusEl = document.getElementById('dash-skus-count');
+    const lowStockEl = document.getElementById('dash-low-stock');
+    const outStockEl = document.getElementById('dash-out-stock');
+    const dashTbody = document.getElementById('dash-stock-tbody');
+    const reportsValTbody = document.getElementById('reports-val-tbody');
+
+    const items = stockItems || [];
+    let totalVal = 0;
+    let lowCount = 0;
+    let outCount = 0;
+
+    items.forEach(it => {
+        const qty = Number(it.quantity) || 0;
+        const rate = Number(it.rate) || 0;
+        totalVal += (qty * rate);
+        if (qty <= 0) outCount++;
+        else if (qty <= 5) lowCount++;
+    });
+
+    if (totalValEl) totalValEl.textContent = '₹' + Math.round(totalVal).toLocaleString('en-IN');
+    if (totalSkusEl) totalSkusEl.textContent = items.length.toString();
+    if (lowStockEl) lowStockEl.textContent = lowCount.toString();
+    if (outStockEl) outStockEl.textContent = outCount.toString();
+
+    // Render Dashboard Stock Items Preview
+    if (dashTbody) {
+        if (items.length === 0) {
+            dashTbody.innerHTML = '<tr><td colspan="6"><div class="vyom-empty-state" style="padding:28px 16px;text-align:center;"><i class="ti ti-box" style="font-size:28px;color:var(--color-text-muted);display:block;margin-bottom:6px;"></i><h4 style="margin:0 0 4px;font-size:13.5px;color:var(--color-text-primary);">No Stock Items in Inventory</h4><p style="margin:0;font-size:12px;color:var(--color-text-muted);">Add your first stock item in the Stock Items tab or record a purchase voucher.</p></div></td></tr>';
+        } else {
+            dashTbody.innerHTML = items.slice(0, 10).map(it => {
+                const qty = Number(it.quantity) || 0;
+                const rate = Number(it.rate) || 0;
+                const val = qty * rate;
+                const godownNames = (it.godowns && it.godowns.length > 0)
+                    ? it.godowns.map(g => g.godown_name || g.name || 'Warehouse').join(', ')
+                    : 'Unassigned';
+                const statusBadge = qty <= 0
+                    ? '<span class="badge badge-red">Out of Stock</span>'
+                    : (qty <= 5 ? '<span class="badge badge-amber">Low Stock</span>' : '<span class="badge badge-green">In Stock</span>');
+                const levelPct = Math.min(100, Math.max(8, Math.round((qty / 50) * 100)));
+                const barColor = qty <= 0 ? 'var(--red)' : (qty <= 5 ? 'var(--amber)' : 'var(--green)');
+
+                return `
+                    <tr>
+                        <td style="font-weight:600;">${it.item || ''}</td>
+                        <td style="font-size:12px;color:var(--color-text-muted);">${godownNames}</td>
+                        <td style="text-align:right;font-weight:600;">${qty} ${it.unit || ''}</td>
+                        <td>
+                            <div style="width:80px;height:5px;background:rgba(255,255,255,0.08);border-radius:3px;overflow:hidden;">
+                                <div style="width:${levelPct}%;height:100%;background:${barColor};border-radius:3px;"></div>
+                            </div>
+                        </td>
+                        <td style="text-align:right;">₹${Math.round(val).toLocaleString('en-IN')}</td>
+                        <td>${statusBadge}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+    }
+
+    // Render Valuation Report Preview
+    if (reportsValTbody) {
+        if (items.length === 0) {
+            reportsValTbody.innerHTML = '<tr><td colspan="5"><div class="vyom-empty-state" style="padding:28px 16px;text-align:center;"><i class="ti ti-chart-bar" style="font-size:28px;color:var(--color-text-muted);display:block;margin-bottom:6px;"></i><h4 style="margin:0 0 4px;font-size:13.5px;color:var(--color-text-primary);">No Inventory Available for Valuation</h4><p style="margin:0;font-size:12px;color:var(--color-text-muted);">Live valuation tables reflect real-time on-hand quantities and FIFO cost rates from active stock items.</p></div></td></tr>';
+        } else {
+            reportsValTbody.innerHTML = items.map(it => {
+                const qty = Number(it.quantity) || 0;
+                const rate = Number(it.rate) || 0;
+                const val = qty * rate;
+                return `
+                    <tr>
+                        <td style="font-weight:600;">${it.item || ''}</td>
+                        <td><span class="badge badge-blue">FIFO</span></td>
+                        <td style="text-align:right;">${qty} ${it.unit || ''}</td>
+                        <td style="text-align:right;">₹${Number(rate).toLocaleString('en-IN')}</td>
+                        <td style="text-align:right;font-weight:700;">₹${Math.round(val).toLocaleString('en-IN')}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+    }
+}
+
+function renderDashboardGodowns(godowns) {
+    const listEl = document.getElementById('dash-godowns-list');
+    if (!listEl) return;
+    const gds = godowns || [];
+    if (gds.length === 0) {
+        listEl.innerHTML = '<div class="vyom-empty-state" style="padding:24px 16px;text-align:center;"><i class="ti ti-building-warehouse" style="font-size:26px;color:var(--color-text-muted);display:block;margin-bottom:6px;"></i><h4 style="margin:0 0 4px;font-size:13px;color:var(--color-text-primary);">No Godowns Created</h4><p style="margin:0;font-size:12px;color:var(--color-text-muted);">Create warehouse storage facilities in the Godowns tab to monitor location-based stock.</p></div>';
+        return;
+    }
+    listEl.innerHTML = gds.map(g => {
+        const itemCount = getItemCount(g.items);
+        return `
+            <div class="row-item" style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid rgba(255,255,255,0.04);">
+                <div style="display:flex;align-items:center;gap:10px;">
+                    <div style="width:32px;height:32px;border-radius:8px;background:rgba(37,99,235,0.12);color:var(--blue-light);display:flex;align-items:center;justify-content:center;font-size:16px;">
+                        <i class="ti ti-building-warehouse"></i>
+                    </div>
+                    <div>
+                        <div style="font-weight:600;font-size:13px;">${g.godown_name || ''}</div>
+                        <div style="font-size:11.5px;color:var(--color-text-muted);">${g.location || 'Primary Location'}</div>
+                    </div>
+                </div>
+                <div style="font-size:12.5px;font-weight:600;color:var(--color-text-primary);">${itemCount} SKU${itemCount === 1 ? '' : 's'}</div>
+            </div>
+        `;
+    }).join('');
+}
+
+async function fetchRecentMovements() {
+    const listEl = document.getElementById('dash-movements-list');
+    if (!listEl) return;
+    try {
+        const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
+        const res = await fetch(window.API_BASE + '/vouchers', { credentials: 'include', headers });
+        if (!res.ok) throw new Error('Failed to load vouchers');
+        const vouchers = await res.json();
+        const movements = (Array.isArray(vouchers) ? vouchers : []).filter(v => {
+            const t = (v.voucher_type || '').toLowerCase();
+            return t.includes('purchase') || t.includes('sale') || t.includes('material') || t.includes('journal');
+        }).slice(0, 5);
+
+        if (movements.length === 0) {
+            listEl.innerHTML = '<div class="vyom-empty-state" style="padding:24px 16px;text-align:center;"><i class="ti ti-arrows-transfer-down" style="font-size:26px;color:var(--color-text-muted);display:block;margin-bottom:6px;"></i><h4 style="margin:0 0 4px;font-size:13px;color:var(--color-text-primary);">No Recent Stock Movements</h4><p style="margin:0;font-size:12px;color:var(--color-text-muted);">Real-time inventory transactions are recorded when purchase or sales vouchers are approved.</p></div>';
+            return;
+        }
+
+        listEl.innerHTML = movements.map(v => {
+            const isPurchase = (v.voucher_type || '').toLowerCase().includes('purchase');
+            const icon = isPurchase ? 'ti ti-arrow-down-left' : 'ti ti-arrow-up-right';
+            const color = isPurchase ? 'var(--green)' : 'var(--blue-light)';
+            const bg = isPurchase ? 'rgba(16,185,129,0.12)' : 'rgba(37,99,235,0.12)';
+            const party = v.party_name || v.supplier || v.customer || 'Party';
+            const date = v.date || v.voucher_date || '';
+            const amount = Number(v.total_amount || v.amount || 0);
+
+            return `
+                <div class="row-item" style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid rgba(255,255,255,0.04);">
+                    <div style="display:flex;align-items:center;gap:10px;">
+                        <div style="width:32px;height:32px;border-radius:8px;background:${bg};color:${color};display:flex;align-items:center;justify-content:center;font-size:16px;">
+                            <i class="${icon}"></i>
+                        </div>
+                        <div>
+                            <div style="font-weight:600;font-size:13px;">${v.voucher_number || v.voucher_type}</div>
+                            <div style="font-size:11.5px;color:var(--color-text-muted);">${party} &middot; ${date}</div>
+                        </div>
+                    </div>
+                    <div style="font-size:12.5px;font-weight:600;color:var(--color-text-primary);">₹${Math.round(amount).toLocaleString('en-IN')}</div>
+                </div>
+            `;
+        }).join('');
+    } catch (e) {
+        listEl.innerHTML = '<div class="vyom-empty-state" style="padding:24px 16px;text-align:center;"><i class="ti ti-arrows-transfer-down" style="font-size:26px;color:var(--color-text-muted);display:block;margin-bottom:6px;"></i><h4 style="margin:0 0 4px;font-size:13px;color:var(--color-text-primary);">No Movements Recorded</h4><p style="margin:0;font-size:12px;color:var(--color-text-muted);">Stock transactions will appear here when inventory vouchers are posted.</p></div>';
     }
 }
 
@@ -669,11 +830,14 @@ async function fetchGodowns() {
             throw new Error(`Server returned ${response.status}`);
         }
         const data = await response.json();
-        // renderGodowns will build the table rows and append them atomically
-        await renderGodowns(data);
+        availableGodowns = Array.isArray(data) ? data : [];
+        await renderGodowns(availableGodowns);
+        renderDashboardGodowns(availableGodowns);
     } catch (err) {
         console.error('[Inventory] Failed to load godowns', err);
+        availableGodowns = [];
         godownsTbody.innerHTML = '<tr><td colspan="4" style="padding:24px;text-align:center;color:var(--color-text-muted);">Unable to load godowns.</td></tr>';
+        renderDashboardGodowns([]);
     }
 }
 
@@ -878,6 +1042,8 @@ Promise.all([fetchUnits(), fetchGodownsList()]).then(() => {
     resetUnitForm();
     resetStockForm();
     fetchStockItems();
+    fetchGodowns();
+    fetchRecentMovements();
     
     // Restore tab from localStorage or default to dashboard
     const savedTab = localStorage.getItem('activeInventoryTab') || 'dashboard';

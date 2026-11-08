@@ -79,25 +79,25 @@
                     <div style="margin-top:16px;font-size:12px;color:#2563EB;font-weight:600;display:flex;align-items:center;gap:6px;">Generate <i class="ti ti-arrow-right"></i></div>
                 </div>
 
-                <div class="glass-card" style="padding:24px;cursor:pointer;transition:all .2s;" onmouseenter="this.style.borderColor='rgba(255,255,255,.18)';this.style.transform='translateY(-2px)'" onmouseleave="this.style.borderColor='rgba(255,255,255,.09)';this.style.transform=''">
+                <div class="glass-card" onclick="location.href='../overview/overview.html'" style="padding:24px;cursor:pointer;transition:all .2s;" onmouseenter="this.style.borderColor='rgba(255,255,255,.18)';this.style.transform='translateY(-2px)'" onmouseleave="this.style.borderColor='rgba(255,255,255,.09)';this.style.transform=''">
                     <div style="width:44px;height:44px;background:rgba(16,185,129,.12);border-radius:12px;display:flex;align-items:center;justify-content:center;margin-bottom:16px;"><i class="ti ti-trending-up" style="color:#10B981;font-size:22px;"></i></div>
                     <div style="font-size:16px;font-weight:700;color:var(--color-text-primary);margin-bottom:6px;">Profit &amp; Loss Statement</div>
                     <div style="font-size:13px;color:var(--color-text-secondary);line-height:1.5;">Detailed income and expense report with gross profit, operating expenses, and net margins.</div>
-                    <div style="margin-top:16px;font-size:12px;color:#10B981;font-weight:600;display:flex;align-items:center;gap:6px;">Generate <i class="ti ti-arrow-right"></i></div>
+                    <div style="margin-top:16px;font-size:12px;color:#10B981;font-weight:600;display:flex;align-items:center;gap:6px;">View in Overview <i class="ti ti-arrow-right"></i></div>
                 </div>
 
-                <div class="glass-card" style="padding:24px;cursor:pointer;transition:all .2s;" onmouseenter="this.style.borderColor='rgba(255,255,255,.18)';this.style.transform='translateY(-2px)'" onmouseleave="this.style.borderColor='rgba(255,255,255,.09)';this.style.transform=''">
+                <div class="glass-card" onclick="localStorage.setItem('activeInventoryTab', 'reports');location.href='../inventory/inventory.html'" style="padding:24px;cursor:pointer;transition:all .2s;" onmouseenter="this.style.borderColor='rgba(255,255,255,.18)';this.style.transform='translateY(-2px)'" onmouseleave="this.style.borderColor='rgba(255,255,255,.09)';this.style.transform=''">
                     <div style="width:44px;height:44px;background:rgba(245,158,11,.12);border-radius:12px;display:flex;align-items:center;justify-content:center;margin-bottom:16px;"><i class="ti ti-packages" style="color:#F59E0B;font-size:22px;"></i></div>
                     <div style="font-size:16px;font-weight:700;color:var(--color-text-primary);margin-bottom:6px;">Inventory Valuation Report</div>
                     <div style="font-size:13px;color:var(--color-text-secondary);line-height:1.5;">Stock-wise valuation with GST rate mapping, closing stock value, and reorder recommendations.</div>
-                    <div style="margin-top:16px;font-size:12px;color:#F59E0B;font-weight:600;display:flex;align-items:center;gap:6px;">Generate <i class="ti ti-arrow-right"></i></div>
+                    <div style="margin-top:16px;font-size:12px;color:#F59E0B;font-weight:600;display:flex;align-items:center;gap:6px;">Open Valuation Report <i class="ti ti-arrow-right"></i></div>
                 </div>
 
-                <div class="glass-card" style="padding:24px;cursor:pointer;transition:all .2s;" onmouseenter="this.style.borderColor='rgba(255,255,255,.18)';this.style.transform='translateY(-2px)'" onmouseleave="this.style.borderColor='rgba(255,255,255,.09)';this.style.transform=''">
+                <div class="glass-card" onclick="generateReportNotice('GSTR-1 Outward Supplies', 'GSTR-1 JSON export compiles all B2B and B2C sales vouchers. Ensure all outward invoices are approved in the Vouchers module prior to return generation.')" style="padding:24px;cursor:pointer;transition:all .2s;" onmouseenter="this.style.borderColor='rgba(255,255,255,.18)';this.style.transform='translateY(-2px)'" onmouseleave="this.style.borderColor='rgba(255,255,255,.09)';this.style.transform=''">
                     <div style="width:44px;height:44px;background:rgba(37,99,235,.12);border-radius:12px;display:flex;align-items:center;justify-content:center;margin-bottom:16px;"><i class="ti ti-receipt" style="color:#2563EB;font-size:22px;"></i></div>
                     <div style="font-size:16px;font-weight:700;color:var(--color-text-primary);margin-bottom:6px;">Outward Supplies (GSTR-1)</div>
                     <div style="font-size:13px;color:var(--color-text-secondary);line-height:1.5;">Monthly details of all B2B and B2C sales with HSN summary and tax invoice register.</div>
-                    <div style="margin-top:16px;font-size:12px;color:#2563EB;font-weight:600;display:flex;align-items:center;gap:6px;">Generate <i class="ti ti-arrow-right"></i></div>
+                    <div style="margin-top:16px;font-size:12px;color:#2563EB;font-weight:600;display:flex;align-items:center;gap:6px;">Generate GSTR-1 <i class="ti ti-arrow-right"></i></div>
                 </div>
 
                 <div class="glass-card" onclick="location.href='./ITC/ITC.html'" style="padding:24px;cursor:pointer;transition:all .2s;" onmouseenter="this.style.borderColor='rgba(255,255,255,.18)';this.style.transform='translateY(-2px)'" onmouseleave="this.style.borderColor='rgba(255,255,255,.09)';this.style.transform=''">
@@ -112,11 +112,11 @@
                     <div style="font-size:12px;color:#10B981;font-weight:600;display:flex;align-items:center;gap:6px;">View ITC Details <i class="ti ti-arrow-right"></i></div>
                 </div>
 
-                <div class="glass-card" style="padding:24px;cursor:pointer;transition:all .2s;" onmouseenter="this.style.borderColor='rgba(255,255,255,.18)';this.style.transform='translateY(-2px)'" onmouseleave="this.style.borderColor='rgba(255,255,255,.09)';this.style.transform=''">
+                <div class="glass-card" onclick="generateReportNotice('GSTR-9 Annual Return', 'GSTR-9 is a consolidated annual GST return. It requires reconciled monthly returns (GSTR-1 and GSTR-3B) for the financial year before the portal filing payload can be created.')" style="padding:24px;cursor:pointer;transition:all .2s;" onmouseenter="this.style.borderColor='rgba(255,255,255,.18)';this.style.transform='translateY(-2px)'" onmouseleave="this.style.borderColor='rgba(255,255,255,.09)';this.style.transform=''">
                     <div style="width:44px;height:44px;background:rgba(239,68,68,.12);border-radius:12px;display:flex;align-items:center;justify-content:center;margin-bottom:16px;"><i class="ti ti-file-certificate" style="color:#EF4444;font-size:22px;"></i></div>
                     <div style="font-size:16px;font-weight:700;color:var(--color-text-primary);margin-bottom:6px;">Annual Return (GSTR-9)</div>
                     <div style="font-size:13px;color:var(--color-text-secondary);line-height:1.5;">Consolidated annual GST return compiling all monthly filings, eligible ITC, and tax paid summary.</div>
-                    <div style="margin-top:16px;font-size:12px;color:#EF4444;font-weight:600;display:flex;align-items:center;gap:6px;">Generate <i class="ti ti-arrow-right"></i></div>
+                    <div style="margin-top:16px;font-size:12px;color:#EF4444;font-weight:600;display:flex;align-items:center;gap:6px;">Generate GSTR-9 <i class="ti ti-arrow-right"></i></div>
                 </div>
 
             </div>
@@ -130,6 +130,14 @@
     <script src="../shared/skeleton.js"></script>
 <script src="../shared/notifications.js"></script>
 <script>
+    function generateReportNotice(title, message) {
+        if (window.VyomPrompt) {
+            window.VyomPrompt.alert({ title: title, message: message, type: 'info', okText: 'Understood' });
+        } else {
+            alert(title + ':\n' + message);
+        }
+    }
+
     async function loadITCCardStats() {
         const statsEl = document.getElementById('itc-card-stats');
         try {

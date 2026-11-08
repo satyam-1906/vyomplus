@@ -94,9 +94,9 @@ tbody tr:hover{background:var(--color-bg-card);}
 .godown-row:hover{background:var(--color-bg-card);}
 .godown-row td:first-child{display:flex;align-items:center;gap:10px;}
 .expand-toggle{width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--color-bg-card);color:var(--text-hi);font-weight:700;}
-.godown-details-row{background:var(--color-bg-card);}
+.godown-details-row{background:var(--color-bg-card); transition:background 0.2s ease;}
 .godown-details-row.hidden{display:none;}
-.godown-detail-panel{padding:14px 18px;}
+.godown-details-row:not(.hidden) .godown-detail-panel{animation: vyomFadeSlideUp 0.22s cubic-bezier(0.16,1,0.3,1); padding:14px 18px;}
 .detail-list{display:grid;gap:10px;}
 .detail-entry{display:grid;grid-template-columns:1fr auto;gap:10px;padding:10px 12px;border-radius:10px;background:var(--color-bg-surface);border:1px solid var(--border);}
 .detail-name{font-weight:600;color:var(--text-hi);}
@@ -380,19 +380,19 @@ tbody tr:hover{background:var(--color-bg-card);}
             <div class="stat-grid">
                 <div class="glass-card stat-card">
                     <div class="stat-top"><div class="stat-label">Total Stock Value</div><div class="stat-icon" style="background:rgba(37,99,235,.12);"><i class="ti ti-currency-rupee" style="color:var(--blue-light);"></i></div></div>
-                    <div class="stat-value">&#8377;18,42,600</div><div class="stat-sub">Across 6 godowns &middot; 214 SKUs</div>
+                    <div class="stat-value" id="dash-stock-val">&#8377;0</div><div class="stat-sub" id="dash-stock-sub">Live valuation across godowns</div>
                 </div>
                 <div class="glass-card stat-card">
                     <div class="stat-top"><div class="stat-label">Total SKUs</div><div class="stat-icon" style="background:rgba(16,185,129,.12);"><i class="ti ti-box" style="color:var(--green);"></i></div></div>
-                    <div class="stat-value">214</div><div class="stat-sub">18 groups &middot; 42 categories</div>
+                    <div class="stat-value" id="dash-skus-count">0</div><div class="stat-sub" id="dash-skus-sub">Active inventory items</div>
                 </div>
                 <div class="glass-card stat-card" style="border-color:rgba(245,158,11,0.25);">
                     <div class="stat-top"><div class="stat-label">Low Stock Alerts</div><div class="stat-icon" style="background:rgba(245,158,11,.12);"><i class="ti ti-alert-triangle" style="color:var(--amber);"></i></div></div>
-                    <div class="stat-value" style="color:var(--amber);">9</div><div class="stat-sub">Below reorder level</div>
+                    <div class="stat-value" id="dash-low-stock" style="color:var(--amber);">0</div><div class="stat-sub">Below reorder threshold</div>
                 </div>
                 <div class="glass-card stat-card" style="border-color:rgba(239,68,68,0.25);">
-                    <div class="stat-top"><div class="stat-label">Expiring in 30 Days</div><div class="stat-icon" style="background:rgba(239,68,68,.12);"><i class="ti ti-clock-exclamation" style="color:var(--red);"></i></div></div>
-                    <div class="stat-value" style="color:var(--red);">4</div><div class="stat-sub">Batch-tracked items</div>
+                    <div class="stat-top"><div class="stat-label">Out of Stock</div><div class="stat-icon" style="background:rgba(239,68,68,.12);"><i class="ti ti-package-off" style="color:var(--red);"></i></div></div>
+                    <div class="stat-value" id="dash-out-stock" style="color:var(--red);">0</div><div class="stat-sub">Zero inventory items</div>
                 </div>
             </div>
             <div class="two-col">
@@ -400,28 +400,22 @@ tbody tr:hover{background:var(--color-bg-card);}
                     <div class="glass-card-header"><h3><i class="ti ti-list-details"></i> Stock Items</h3><a class="card-link" data-goto="items">View All &rarr;</a></div>
                     <div style="overflow-x:auto;"><table>
                         <thead><tr><th>Item</th><th>Godown</th><th style="text-align:right;">On Hand</th><th>Level</th><th style="text-align:right;">Value</th><th>Status</th></tr></thead>
-                        <tbody>
-                            <tr><td><div class="item-name-cell"><span style="font-weight:600;">Samsung Galaxy A15 (128GB)</span><span class="item-sub mono">SKU-EL-0231</span></div></td><td>Main Warehouse</td><td style="text-align:right;font-weight:600;">128 Pcs</td><td><div class="progress-track stock-bar"><div class="progress-fill" style="width:78%;background:var(--green);"></div></div></td><td style="text-align:right;font-weight:600;">&#8377;2,24,000</td><td><span class="badge badge-green"><i class="ti ti-check"></i> In Stock</span></td></tr>
-                            <tr><td><div class="item-name-cell"><span style="font-weight:600;">HP DeskJet Ink Cartridge 680</span><span class="item-sub mono">SKU-OF-0112</span></div></td><td>Andheri Godown</td><td style="text-align:right;font-weight:600;">14 Pcs</td><td><div class="progress-track stock-bar"><div class="progress-fill" style="width:18%;background:var(--amber);"></div></div></td><td style="text-align:right;font-weight:600;">&#8377;8,260</td><td><span class="badge badge-amber"><i class="ti ti-alert-triangle"></i> Low Stock</span></td></tr>
-                            <tr><td><div class="item-name-cell"><span style="font-weight:600;">Steel Almirah 3-Door</span><span class="item-sub mono">SKU-FN-0045</span></div></td><td>Main Warehouse</td><td style="text-align:right;font-weight:600;">0 Pcs</td><td><div class="progress-track stock-bar"><div class="progress-fill" style="width:0%;background:var(--red);"></div></div></td><td style="text-align:right;font-weight:600;">&#8377;0</td><td><span class="badge badge-red"><i class="ti ti-ban"></i> Out of Stock</span></td></tr>
+                        <tbody id="dash-stock-tbody">
+                            <tr><td colspan="6" style="padding:28px;text-align:center;color:var(--color-text-muted);">Loading real-time stock balances...</td></tr>
                         </tbody>
                     </table></div>
                 </div>
                 <div style="display:flex;flex-direction:column;gap:20px;">
                     <div class="glass-card">
                         <div class="glass-card-header"><h3><i class="ti ti-building-warehouse"></i> Stock by Godown</h3></div>
-                        <div>
-                            <div class="row-item"><div><div class="row-name">Main Warehouse</div><div class="row-meta">86 SKUs</div></div><div class="row-value">&#8377;9,14,200</div></div>
-                            <div class="row-item"><div><div class="row-name">Andheri Godown</div><div class="row-meta">54 SKUs</div></div><div class="row-value">&#8377;4,02,150</div></div>
-                            <div class="row-item"><div><div class="row-name">Cold Storage &ndash; B2</div><div class="row-meta">21 SKUs</div></div><div class="row-value">&#8377;1,88,900</div></div>
+                        <div id="dash-godowns-list">
+                            <div class="row-item" style="color:var(--color-text-muted);font-size:12.5px;padding:16px;text-align:center;">Loading godown balances...</div>
                         </div>
                     </div>
                     <div class="glass-card">
                         <div class="glass-card-header"><h3><i class="ti ti-transfer"></i> Recent Movements</h3></div>
-                        <div>
-                            <div class="row-item"><div><div class="row-name">GRN #GR-2231</div><div class="row-meta">Radiant Electro &middot; +40 Pcs</div></div><span class="badge badge-blue">Inward</span></div>
-                            <div class="row-item"><div><div class="row-name">Stock Journal #SJ-0091</div><div class="row-meta">Main &rarr; Pune &middot; 15 Pcs</div></div><span class="badge badge-gray">Transfer</span></div>
-                            <div class="row-item"><div><div class="row-name">Delivery Note #DN-1187</div><div class="row-meta">Nexus Office &middot; &minus;8 Pcs</div></div><span class="badge badge-blue">Outward</span></div>
+                        <div id="dash-movements-list">
+                            <div class="row-item" style="color:var(--color-text-muted);font-size:12.5px;padding:16px;text-align:center;">Loading movements...</div>
                         </div>
                     </div>
                 </div>
@@ -444,7 +438,7 @@ tbody tr:hover{background:var(--color-bg-card);}
                     <div class="glass-card-header"><h3><i class="ti ti-square-plus"></i> New Stock Item</h3></div>
                     <form id="stock-form">
                         <div class="form-grid" style="grid-template-columns:1fr;">
-                            <div class="form-group"><label for="stock-item-name">Item Name</label><input id="stock-item-name" type="text" placeholder="e.g. Samsung Galaxy A15 (128GB)" required></div>
+                            <div class="form-group"><label for="stock-item-name">Item Name</label><input id="stock-item-name" type="text" placeholder="e.g. Raw Material A, Office Chair..." required></div>
                             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
                                 <div class="form-group"><label for="stock-item-quantity">Quantity</label><input id="stock-item-quantity" type="number" min="0" step="0.01" placeholder="0" required></div>
                                 <div class="form-group"><label for="stock-item-unit">Unit</label><select id="stock-item-unit" required><option value="">Select unit</option></select></div>
@@ -596,22 +590,19 @@ tbody tr:hover{background:var(--color-bg-card);}
                 </div>
                 <div style="overflow-x:auto;"><table>
                     <thead><tr><th>Doc No.</th><th>Type</th><th>Supplier</th><th>Godown</th><th style="text-align:right;">Qty</th><th>Date</th><th>Status</th></tr></thead>
-                    <tbody>
-                        <tr><td class="mono">PO-4471</td><td><span class="badge badge-blue">Order</span></td><td>Radiant Electro Distributors</td><td>Main Warehouse</td><td style="text-align:right;">60 Pcs</td><td>02 Jul 2026</td><td><span class="badge badge-amber">Pending GRN</span></td></tr>
-                        <tr><td class="mono">GR-2231</td><td><span class="badge badge-purple">GRN</span></td><td>Radiant Electro Distributors</td><td>Main Warehouse</td><td style="text-align:right;">40 Pcs</td><td>05 Jul 2026</td><td><span class="badge badge-green">Received</span></td></tr>
-                        <tr><td class="mono">PO-4468</td><td><span class="badge badge-blue">Order</span></td><td>Nexus Office Suppliers</td><td>Andheri Godown</td><td style="text-align:right;">200 Pcs</td><td>28 Jun 2026</td><td><span class="badge badge-green">Fully Received</span></td></tr>
-                        <tr><td class="mono">GR-2219</td><td><span class="badge badge-purple">GRN</span></td><td>Nexus Office Suppliers</td><td>Andheri Godown</td><td style="text-align:right;">200 Pcs</td><td>30 Jun 2026</td><td><span class="badge badge-gray">Invoiced Later</span></td></tr>
+                    <tbody id="purchase-orders-tbody">
+                        <tr><td colspan="7"><div class="vyom-empty-state" style="padding:36px 20px;text-align:center;"><i class="ti ti-truck-delivery" style="font-size:32px;color:var(--color-text-muted);display:block;margin-bottom:8px;"></i><h4 style="margin:0 0 4px;font-size:14px;color:var(--color-text-primary);">No Purchase Orders or GRNs Recorded</h4><p style="margin:0;font-size:12.5px;color:var(--color-text-muted);max-width:440px;margin-inline:auto;">Purchase orders, receipt notes (GRN), and inward supply records are generated when goods are ordered or received. Post purchase vouchers in the Vouchers module to track receipts.</p></div></td></tr>
                     </tbody>
                 </table></div>
             </div>
             <div class="glass-card">
                 <div class="glass-card-header"><h3><i class="ti ti-square-plus"></i> New Receipt Note (GRN)</h3></div>
                 <div class="form-grid cols-3">
-                    <div class="form-group"><label>Against PO</label><select><option>PO-4471 &middot; Radiant Electro</option><option>PO-4468 &middot; Nexus Office</option></select></div>
-                    <div class="form-group"><label>Supplier</label><input type="text" value="Radiant Electro Distributors" readonly></div>
+                    <div class="form-group"><label>Against PO</label><select><option value="">Select Purchase Order</option></select></div>
+                    <div class="form-group"><label>Supplier</label><input type="text" placeholder="Supplier name"></div>
                     <div class="form-group"><label>Receipt Date</label><input type="date"></div>
-                    <div class="form-group"><label>Godown</label><select><option>Main Warehouse</option><option>Andheri Godown</option></select></div>
-                    <div class="form-group"><label>Item</label><select><option>Samsung Galaxy A15 (128GB)</option></select></div>
+                    <div class="form-group"><label>Godown</label><select><option value="">Select Godown</option></select></div>
+                    <div class="form-group"><label>Item</label><select><option value="">Select Stock Item</option></select></div>
                     <div class="form-group"><label>Qty Received</label><input type="number" placeholder="0"></div>
                 </div>
                 <div class="form-actions"><button class="mini-btn">Save Draft</button><button class="mini-btn primary"><i class="ti ti-check"></i> Confirm Receipt</button></div>
@@ -634,10 +625,8 @@ tbody tr:hover{background:var(--color-bg-card);}
                 </div>
                 <div style="overflow-x:auto;"><table>
                     <thead><tr><th>Doc No.</th><th>Type</th><th>Customer</th><th>Godown</th><th style="text-align:right;">Qty</th><th>Date</th><th>Status</th></tr></thead>
-                    <tbody>
-                        <tr><td class="mono">SO-3391</td><td><span class="badge badge-blue">Order</span></td><td>Nexus Office Suppliers</td><td>Andheri Godown</td><td style="text-align:right;">8 Pcs</td><td>06 Jul 2026</td><td><span class="badge badge-green">Delivered</span></td></tr>
-                        <tr><td class="mono">DN-1187</td><td><span class="badge badge-purple">Delivery</span></td><td>Nexus Office Suppliers</td><td>Andheri Godown</td><td style="text-align:right;">8 Pcs</td><td>07 Jul 2026</td><td><span class="badge badge-amber">Awaiting Invoice</span></td></tr>
-                        <tr><td class="mono">SO-3388</td><td><span class="badge badge-blue">Order</span></td><td>Vertex Retail Pvt Ltd</td><td>Main Warehouse</td><td style="text-align:right;">15 Pcs</td><td>03 Jul 2026</td><td><span class="badge badge-red">Partially Delivered</span></td></tr>
+                    <tbody id="sales-orders-tbody">
+                        <tr><td colspan="7"><div class="vyom-empty-state" style="padding:36px 20px;text-align:center;"><i class="ti ti-package-export" style="font-size:32px;color:var(--color-text-muted);display:block;margin-bottom:8px;"></i><h4 style="margin:0 0 4px;font-size:14px;color:var(--color-text-primary);">No Sales Orders or Delivery Notes</h4><p style="margin:0;font-size:12.5px;color:var(--color-text-muted);max-width:440px;margin-inline:auto;">Sales orders and delivery notes track inventory dispatches against buyer commitments. Generate invoices in Billing & Invoicing to view live order execution.</p></div></td></tr>
                     </tbody>
                 </table></div>
             </div>
@@ -645,9 +634,8 @@ tbody tr:hover{background:var(--color-bg-card);}
                 <div class="glass-card-header"><h3><i class="ti ti-corner-up-left"></i> Debit / Credit Notes</h3><button class="mini-btn primary"><i class="ti ti-plus"></i> New Note</button></div>
                 <div style="overflow-x:auto;"><table>
                     <thead><tr><th>Note No.</th><th>Type</th><th>Party</th><th>Reason</th><th style="text-align:right;">Qty</th><th>Date</th></tr></thead>
-                    <tbody>
-                        <tr><td class="mono">CN-0091</td><td><span class="badge badge-green">Credit Note</span></td><td>Nexus Office Suppliers</td><td>Sales Return &ndash; Damaged</td><td style="text-align:right;">2 Pcs</td><td>06 Jul 2026</td></tr>
-                        <tr><td class="mono">DN-0044</td><td><span class="badge badge-red">Debit Note</span></td><td>Radiant Electro Distributors</td><td>Purchase Return &ndash; Wrong Item</td><td style="text-align:right;">5 Pcs</td><td>01 Jul 2026</td></tr>
+                    <tbody id="notes-tbody">
+                        <tr><td colspan="6"><div class="vyom-empty-state" style="padding:36px 20px;text-align:center;"><i class="ti ti-corner-up-left" style="font-size:32px;color:var(--color-text-muted);display:block;margin-bottom:8px;"></i><h4 style="margin:0 0 4px;font-size:14px;color:var(--color-text-primary);">No Return Notes Recorded</h4><p style="margin:0;font-size:12.5px;color:var(--color-text-muted);max-width:440px;margin-inline:auto;">Debit notes (purchase returns) and credit notes (sales returns) update real-time stock balances when issued in compliance with GST provisions.</p></div></td></tr>
                     </tbody>
                 </table></div>
             </div>
@@ -660,11 +648,9 @@ tbody tr:hover{background:var(--color-bg-card);}
                     <div class="glass-card-header"><h3><i class="ti ti-arrows-transfer-up"></i> Stock Journal &ndash; Transfers &amp; Adjustments</h3></div>
                     <div style="overflow-x:auto;"><table>
                         <thead><tr><th>Journal No.</th><th>From Godown</th><th>To Godown</th><th>Item</th><th style="text-align:right;">Qty</th><th>Date</th></tr></thead>
-                        <tbody>
-                            <tr><td class="mono">SJ-0091</td><td>Main Warehouse</td><td>Pune Branch</td><td>Bosch Cordless Drill GSR120</td><td style="text-align:right;">15 Pcs</td><td>06 Jul 2026</td></tr>
-                            <tr><td class="mono">SJ-0089</td><td>Andheri Godown</td><td>Main Warehouse</td><td>HP DeskJet Ink 680</td><td style="text-align:right;">30 Pcs</td><td>02 Jul 2026</td></tr>
-                            <tr><td class="mono">SJ-0085</td><td>Main Warehouse</td><td>Cold Storage &ndash; B2</td><td>Amul Fresh Cream 1L</td><td style="text-align:right;">60 Ltr</td><td>28 Jun 2026</td></tr>
-                        </tbody>
+                        <tbody id="journal-tbody">
+                        <tr><td colspan="6"><div class="vyom-empty-state" style="padding:36px 20px;text-align:center;"><i class="ti ti-arrows-transfer-up" style="font-size:32px;color:var(--color-text-muted);display:block;margin-bottom:8px;"></i><h4 style="margin:0 0 4px;font-size:14px;color:var(--color-text-primary);">No Inter-Godown Transfers Recorded</h4><p style="margin:0;font-size:12.5px;color:var(--color-text-muted);max-width:440px;margin-inline:auto;">Stock journals transfer goods between registered godowns or record internal consumption without generating commercial tax invoices.</p></div></td></tr>
+                    </tbody>
                     </table></div>
                 </div>
                 <div class="glass-card">
@@ -673,10 +659,10 @@ tbody tr:hover{background:var(--color-bg-card);}
                         <div class="form-group"><label>Journal Type</label>
                             <div class="tag-row"><div class="tag selected">Transfer</div><div class="tag">Consumption</div><div class="tag">Adjustment</div></div>
                         </div>
-                        <div class="form-group"><label>Item</label><select><option>Bosch Cordless Drill GSR120</option></select></div>
+                        <div class="form-group"><label>Item</label><select><option value="">Select stock item</option></select></div>
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
                             <div class="form-group"><label>From Godown</label><select><option>Main Warehouse</option></select></div>
-                            <div class="form-group"><label>To Godown</label><select><option>Pune Branch</option></select></div>
+                            <div class="form-group"><label>To Godown</label><select><option value="">Select destination</option></select></div>
                         </div>
                         <div class="form-group"><label>Quantity</label><input type="number" placeholder="0"></div>
                         <div class="form-group"><label>Remarks</label><textarea placeholder="Optional note"></textarea></div>
@@ -696,18 +682,15 @@ tbody tr:hover{background:var(--color-bg-card);}
                     </div>
                     <div style="overflow-x:auto;"><table>
                         <thead><tr><th>Raw Material</th><th style="text-align:right;">Qty per Unit</th><th>Unit</th><th style="text-align:right;">Rate</th></tr></thead>
-                        <tbody>
-                            <tr><td>MDF Board 18mm</td><td style="text-align:right;">2</td><td>Pcs</td><td style="text-align:right;">&#8377;850</td></tr>
-                            <tr><td>Steel Leg Set</td><td style="text-align:right;">1</td><td>Set</td><td style="text-align:right;">&#8377;620</td></tr>
-                            <tr><td>Laminate Sheet</td><td style="text-align:right;">1.5</td><td>Sq.m</td><td style="text-align:right;">&#8377;340</td></tr>
-                            <tr><td>Wood Screws (Assorted)</td><td style="text-align:right;">24</td><td>Pcs</td><td style="text-align:right;">&#8377;4</td></tr>
+                        <tbody id="bom-tbody">
+                            <tr><td colspan="4"><div class="vyom-empty-state" style="padding:36px 20px;text-align:center;"><i class="ti ti-settings-cog" style="font-size:32px;color:var(--color-text-muted);display:block;margin-bottom:8px;"></i><h4 style="margin:0 0 4px;font-size:14px;color:var(--color-text-primary);">No Bill of Materials (BOM) Defined</h4><p style="margin:0;font-size:12.5px;color:var(--color-text-muted);max-width:440px;margin-inline:auto;">Bills of Materials specify component formulas used to automatically deduct raw inventory upon finished good manufacture.</p></div></td></tr>
                         </tbody>
                     </table></div>
                 </div>
                 <div class="glass-card">
                     <div class="glass-card-header"><h3><i class="ti ti-square-plus"></i> Manufacturing Journal</h3></div>
                     <div class="form-grid" style="grid-template-columns:1fr;">
-                        <div class="form-group"><label>Finished Good (BOM)</label><select><option>Office Desk Combo</option></select></div>
+                        <div class="form-group"><label>Finished Good (BOM)</label><select><option value="">No active BOM configured</option></select></div>
                         <div class="form-group"><label>Godown</label><select><option>Main Warehouse</option></select></div>
                         <div class="form-group"><label>Units to Produce</label><input type="number" placeholder="0"></div>
                         <div class="form-group"><label>Auto-consume Raw Materials</label>
@@ -729,10 +712,8 @@ tbody tr:hover{background:var(--color-bg-card);}
                 </div>
                 <div style="overflow-x:auto;"><table>
                     <thead><tr><th>Item</th><th style="text-align:right;">System Qty</th><th style="text-align:right;">Counted Qty</th><th style="text-align:right;">Variance</th><th>Status</th></tr></thead>
-                    <tbody>
-                        <tr><td>Samsung Galaxy A15 (128GB)</td><td style="text-align:right;">128</td><td style="text-align:right;">128</td><td style="text-align:right;color:var(--green);">0</td><td><span class="badge badge-green">Matched</span></td></tr>
-                        <tr><td>HP DeskJet Ink Cartridge 680</td><td style="text-align:right;">14</td><td style="text-align:right;">12</td><td style="text-align:right;color:var(--red);">&minus;2</td><td><span class="badge badge-red">Shortage</span></td></tr>
-                        <tr><td>Bosch Cordless Drill GSR120</td><td style="text-align:right;">22</td><td style="text-align:right;">24</td><td style="text-align:right;color:var(--amber);">+2</td><td><span class="badge badge-amber">Excess</span></td></tr>
+                    <tbody id="physical-tbody">
+                        <tr><td colspan="5"><div class="vyom-empty-state" style="padding:36px 20px;text-align:center;"><i class="ti ti-clipboard-check" style="font-size:32px;color:var(--color-text-muted);display:block;margin-bottom:8px;"></i><h4 style="margin:0 0 4px;font-size:14px;color:var(--color-text-primary);">No Physical Audit Sheets Recorded</h4><p style="margin:0;font-size:12.5px;color:var(--color-text-muted);max-width:440px;margin-inline:auto;">Physical stock counts allow reconciliation between on-floor warehouse stock checks and computer balances, creating automatic adjustment entries.</p></div></td></tr>
                     </tbody>
                 </table></div>
                 <div class="form-actions"><button class="mini-btn">Discard</button><button class="mini-btn primary"><i class="ti ti-check"></i> Post Adjustment Entries</button></div>
@@ -746,10 +727,8 @@ tbody tr:hover{background:var(--color-bg-card);}
                     <div class="glass-card-header"><h3><i class="ti ti-barcode"></i> Batch / Lot Tracking</h3></div>
                     <div style="overflow-x:auto;"><table>
                         <thead><tr><th>Batch No.</th><th>Item</th><th>Mfg Date</th><th>Expiry Date</th><th style="text-align:right;">Qty</th><th>Status</th></tr></thead>
-                        <tbody>
-                            <tr><td class="mono">B-AMUL-0621</td><td>Amul Fresh Cream 1L</td><td>15 Jun 2026</td><td>22 Jul 2026</td><td style="text-align:right;">40 Ltr</td><td><span class="badge badge-red">Expiring Soon</span></td></tr>
-                            <tr><td class="mono">B-AMUL-0598</td><td>Amul Fresh Cream 1L</td><td>28 May 2026</td><td>05 Jul 2026</td><td style="text-align:right;">0 Ltr</td><td><span class="badge badge-gray">Expired &amp; Cleared</span></td></tr>
-                            <tr><td class="mono">B-MED-1102</td><td>Dettol Handwash 500ml</td><td>10 Jun 2026</td><td>10 Dec 2027</td><td style="text-align:right;">120 Pcs</td><td><span class="badge badge-green">Healthy</span></td></tr>
+                        <tbody id="batch-tbody">
+                            <tr><td colspan="6"><div class="vyom-empty-state" style="padding:36px 20px;text-align:center;"><i class="ti ti-barcode" style="font-size:32px;color:var(--color-text-muted);display:block;margin-bottom:8px;"></i><h4 style="margin:0 0 4px;font-size:14px;color:var(--color-text-primary);">No Batch / Lot Numbers Tracked</h4><p style="margin:0;font-size:12.5px;color:var(--color-text-muted);max-width:380px;margin-inline:auto;">Batch tracking records manufacturing and expiration dates for perishable or lot-controlled inventory items.</p></div></td></tr>
                         </tbody>
                     </table></div>
                 </div>
@@ -757,10 +736,8 @@ tbody tr:hover{background:var(--color-bg-card);}
                     <div class="glass-card-header"><h3><i class="ti ti-qrcode"></i> Serial Number Tracking</h3></div>
                     <div style="overflow-x:auto;"><table>
                         <thead><tr><th>Serial No.</th><th>Item</th><th>Godown</th><th>Status</th></tr></thead>
-                        <tbody>
-                            <tr><td class="mono">BSH-DRL-88291</td><td>Bosch Cordless Drill</td><td>Pune Branch</td><td><span class="badge badge-green">In Stock</span></td></tr>
-                            <tr><td class="mono">BSH-DRL-88292</td><td>Bosch Cordless Drill</td><td>Pune Branch</td><td><span class="badge badge-blue">Sold</span></td></tr>
-                            <tr><td class="mono">BSH-DRL-88293</td><td>Bosch Cordless Drill</td><td>Main Warehouse</td><td><span class="badge badge-green">In Stock</span></td></tr>
+                        <tbody id="serial-tbody">
+                            <tr><td colspan="4"><div class="vyom-empty-state" style="padding:36px 20px;text-align:center;"><i class="ti ti-qrcode" style="font-size:32px;color:var(--color-text-muted);display:block;margin-bottom:8px;"></i><h4 style="margin:0 0 4px;font-size:14px;color:var(--color-text-primary);">No Serial Numbers Registered</h4><p style="margin:0;font-size:12.5px;color:var(--color-text-muted);max-width:380px;margin-inline:auto;">Serial number registers assign unique hardware identifiers to individual machines, electronics, and warranty assets.</p></div></td></tr>
                         </tbody>
                     </table></div>
                 </div>
@@ -773,9 +750,8 @@ tbody tr:hover{background:var(--color-bg-card);}
                 <div class="glass-card-header"><h3><i class="ti ti-tool"></i> Job Work In / Out</h3><button class="mini-btn primary"><i class="ti ti-plus"></i> New Job Work Entry</button></div>
                 <div style="overflow-x:auto;"><table>
                     <thead><tr><th>Entry No.</th><th>Type</th><th>Party (Job Worker)</th><th>Item Sent</th><th style="text-align:right;">Qty</th><th>Expected Return</th><th>Status</th></tr></thead>
-                    <tbody>
-                        <tr><td class="mono">JW-0031</td><td><span class="badge badge-blue">Out</span></td><td>Precision Powder Coaters</td><td>Steel Leg Set (Raw)</td><td style="text-align:right;">100 Sets</td><td>15 Jul 2026</td><td><span class="badge badge-amber">In Process</span></td></tr>
-                        <tr><td class="mono">JW-0028</td><td><span class="badge badge-purple">In</span></td><td>Precision Powder Coaters</td><td>Steel Leg Set (Coated)</td><td style="text-align:right;">80 Sets</td><td>&mdash;</td><td><span class="badge badge-green">Received</span></td></tr>
+                    <tbody id="jobwork-tbody">
+                        <tr><td colspan="7"><div class="vyom-empty-state" style="padding:36px 20px;text-align:center;"><i class="ti ti-tool" style="font-size:32px;color:var(--color-text-muted);display:block;margin-bottom:8px;"></i><h4 style="margin:0 0 4px;font-size:14px;color:var(--color-text-primary);">No Job Work Challans Recorded</h4><p style="margin:0;font-size:12.5px;color:var(--color-text-muted);max-width:440px;margin-inline:auto;">Job work challans track materials sent to or received from registered third-party job workers under GST Rule 45.</p></div></td></tr>
                     </tbody>
                 </table></div>
             </div>
@@ -821,10 +797,8 @@ tbody tr:hover{background:var(--color-bg-card);}
                 </div>
                 <div style="overflow-x:auto;"><table>
                     <thead><tr><th>Item</th><th>Valuation Method</th><th style="text-align:right;">Qty</th><th style="text-align:right;">Avg Cost</th><th style="text-align:right;">Total Value</th></tr></thead>
-                    <tbody>
-                        <tr><td>Samsung Galaxy A15 (128GB)</td><td><span class="badge badge-blue">FIFO</span></td><td style="text-align:right;">128</td><td style="text-align:right;">&#8377;17,500</td><td style="text-align:right;font-weight:700;">&#8377;22,40,000</td></tr>
-                        <tr><td>Amul Fresh Cream 1L</td><td><span class="badge badge-purple">Weighted Avg</span></td><td style="text-align:right;">40</td><td style="text-align:right;">&#8377;170</td><td style="text-align:right;font-weight:700;">&#8377;6,800</td></tr>
-                        <tr><td>Bosch Cordless Drill GSR120</td><td><span class="badge badge-blue">FIFO</span></td><td style="text-align:right;">22</td><td style="text-align:right;">&#8377;6,000</td><td style="text-align:right;font-weight:700;">&#8377;1,32,000</td></tr>
+                    <tbody id="reports-val-tbody">
+                        <tr><td colspan="5" style="padding:24px;text-align:center;color:var(--color-text-muted);">Loading real-time stock valuation...</td></tr>
                     </tbody>
                 </table></div>
             </div>

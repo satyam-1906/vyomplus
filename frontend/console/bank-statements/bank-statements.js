@@ -50,29 +50,20 @@ function maskAccount(acc) {
 /* ------------------------------------------------------------------ */
 /*  Voucher list & Autocomplete Helpers                               */
 /* ------------------------------------------------------------------ */
-function getMockVouchers() {
-    return [
-        { id: 101, voucher_type: 'Sales', date: '2026-06-20', voucher_no: 'VCH-2026-0449', party: 'Zenith Tech Labs', amount: 290000, gst_amount: 5000, status: 'pending' },
-        { id: 102, voucher_type: 'Purchase', date: '2026-06-22', voucher_no: 'VCH-2026-0398', party: 'Apex Suppliers', amount: 80000, gst_amount: 8500, status: 'pending' },
-        { id: 103, voucher_type: 'Sales', date: '2026-06-25', voucher_no: 'VCH-2026-0451', party: 'Orion Retail', amount: 150000, gst_amount: 26400, status: 'pending' },
-        { id: 104, voucher_type: 'Sales', date: '2026-06-28', voucher_no: 'VCH-2026-0452', party: 'BlueStar Solutions', amount: 500000, gst_amount: 20000, status: 'pending' },
-    ];
-}
-
 async function fetchVouchers() {
     try {
         const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
         const res = await fetch(window.API_BASE + '/vouchers', { credentials: 'include', headers: headers });
         if (res.ok) {
             allVouchers = await res.json();
-            pendingVouchers = allVouchers.filter(v => (v.status || '').toLowerCase() === 'pending');
+            pendingVouchers = (Array.isArray(allVouchers) ? allVouchers : []).filter(v => (v.status || '').toLowerCase() === 'pending');
         } else {
             throw new Error('Server error: ' + res.status);
         }
     } catch (err) {
-        console.warn('[BankStatements] Failed to load vouchers from server, using demo vouchers:', err.message);
-        allVouchers = getMockVouchers();
-        pendingVouchers = allVouchers.filter(v => (v.status || '').toLowerCase() === 'pending');
+        console.warn('[BankStatements] Failed to load vouchers from server:', err.message);
+        allVouchers = [];
+        pendingVouchers = [];
     }
 }
 
@@ -175,7 +166,22 @@ function renderStatements() {
     });
 
     if (filtered.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" style="padding:28px;text-align:center;color:var(--color-text-muted);">No statement entries found.</td></tr>';
+        const isSearch = query.length > 0 || typeFilter !== 'All Types' || statFilter !== 'All Statuses';
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="8">
+                    <div class="vyom-empty-state">
+                        <i class="ti ${isSearch ? 'ti-search-off' : 'ti-building-bank'}"></i>
+                        <div class="empty-title">${isSearch ? 'No matching statement entries' : 'No bank statement records found'}</div>
+                        <div class="empty-desc">
+                            ${isSearch
+                                ? 'No records match your active search or filters. Clear the search box or reset type/status filters.'
+                                : 'Click "<strong>+ Add New Statement</strong>" above or import a bank statement file to record transaction entries and reconcile against accounting vouchers.'}
+                        </div>
+                    </div>
+                </td>
+            </tr>
+        `;
         return;
     }
 

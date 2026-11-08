@@ -152,3 +152,112 @@ html.light-mode .skeleton,
     to { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes vyomFadeSlideUp {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Smooth Tab Content Switching */
+.console-content.active,
+.tab-pane.active,
+.tab-content.active,
+[data-tab-content].active,
+.step-content.active {
+    animation: vyomFadeSlideUp 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Interactive Tabs & Toggles */
+.module-tab,
+.tab-btn,
+.sidebar-toggle,
+.topbar-btn,
+.action-btn,
+.mini-btn {
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+/* Smooth Table Rows Transition on Mount / Hover */
+tbody tr {
+    transition: background 0.18s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, transform 0.2s ease;
+}
+
+/* Record Expansion & Contraction (Accordion / Details Rows) */
+.details-row {
+    transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.details-wrapper {
+    max-height: 0;
+    opacity: 0;
+    overflow: hidden;
+    transform: translateY(-4px);
+    transition: max-height 0.32s cubic-bezier(0.16, 1, 0.3, 1),
+                opacity 0.24s ease,
+                transform 0.24s ease;
+}
+.details-row.active .details-wrapper {
+    max-height: 1200px;
+    opacity: 1;
+    transform: translateY(0);
+}
+.chevron-icon {
+    display: inline-block;
+    transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.chevron-icon.rotated {
+    transform: rotate(180deg);
+}
+
+/* Action Dropdowns with Smooth Scale/Fade */
+.action-dropdown,
+.brs-dropdown,
+.row-dropdown {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+    pointer-events: none;
+    transition: opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+                transform 0.18s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+.action-dropdown.show,
+.brs-dropdown.show,
+.row-dropdown.show {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+}
+
+/* Polished Empty States */
+.vyom-empty-state {
+    padding: 38px 24px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    animation: fadeIn 0.25s ease-out;
+}
+.vyom-empty-state i {
+    font-size: 34px;
+    color: var(--color-text-muted, #64748b);
+    opacity: 0.65;
+    margin-bottom: 4px;
+}
+.vyom-empty-state .empty-title {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--color-text-primary, #eae9fc);
+}
+.vyom-empty-state .empty-desc {
+    font-size: 12.5px;
+    color: var(--color-text-muted, #94a3b8);
+    max-width: 440px;
+    line-height: 1.55;
+}
+
+

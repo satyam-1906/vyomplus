@@ -47,8 +47,8 @@
             // Inner Modal Dialog Box
             promptModalContainer.innerHTML = `
                 <div id="vyom-prompt-card" style="
-                    background: var(--surface, #0f2620);
-                    border: 1px solid var(--border-strong, rgba(213, 240, 246, 0.22));
+                    background: var(--color-bg-card, var(--surface, #0f2620));
+                    border: 1px solid var(--color-border, rgba(213, 240, 246, 0.22));
                     border-radius: 16px;
                     width: 100%;
                     max-width: 440px;
@@ -59,7 +59,7 @@
                     gap: 16px;
                     transform: scale(0.95);
                     transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-                    color: var(--text-hi, #eae9fc);
+                    color: var(--color-text-primary, var(--text-hi, #eae9fc));
                     font-family: var(--font-family, 'Kumbh Sans', sans-serif);
                     box-sizing: border-box;
                 ">
@@ -73,22 +73,24 @@
                             justify-content: center;
                             flex-shrink: 0;
                             font-size: 22px;
+                            background: rgba(245, 158, 11, 0.14);
+                            color: #f59e0b;
                         ">
-                            <i id="vyom-prompt-icon" class="ti ti-info-circle"></i>
+                            <i id="vyom-prompt-icon" class="ti ti-alert-triangle"></i>
                         </div>
                         <div style="flex:1;min-width:0;">
-                            <h3 id="vyom-prompt-title" style="margin:0 0 6px 0;font-size:16px;font-weight:700;line-height:1.3;color:var(--text-hi,#eae9fc);"></h3>
-                            <p id="vyom-prompt-message" style="margin:0;font-size:13.5px;color:var(--text-mid,#b0c9c4);line-height:1.5;word-break:break-word;"></p>
+                            <h3 id="vyom-prompt-title" style="margin:0 0 6px 0;font-size:16px;font-weight:700;line-height:1.3;color:var(--color-text-primary, var(--text-hi, #eae9fc));">Confirm Action</h3>
+                            <p id="vyom-prompt-message" style="margin:0;font-size:13.5px;color:var(--color-text-secondary, var(--text-mid, #b0c9c4));line-height:1.5;word-break:break-word;">Are you sure you want to proceed?</p>
                         </div>
                     </div>
 
                     <div id="vyom-prompt-input-wrap" style="display:none;flex-direction:column;gap:6px;">
                         <input type="text" id="vyom-prompt-input" style="
-                            background: var(--input-bg, #06140f);
-                            border: 1px solid var(--border, rgba(213, 240, 246, 0.14));
+                            background: var(--color-bg-deep, var(--input-bg, #06140f));
+                            border: 1px solid var(--color-border, rgba(213, 240, 246, 0.14));
                             border-radius: 8px;
                             padding: 10px 14px;
-                            color: var(--text-hi, #eae9fc);
+                            color: var(--color-text-primary, var(--text-hi, #eae9fc));
                             font-size: 13.5px;
                             font-family: inherit;
                             outline: none;
@@ -100,8 +102,8 @@
                     <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:4px;">
                         <button type="button" id="vyom-prompt-cancel-btn" style="
                             background: transparent;
-                            border: 1px solid var(--border, rgba(213, 240, 246, 0.18));
-                            color: var(--text-mid, #b0c9c4);
+                            border: 1px solid var(--color-border, rgba(213, 240, 246, 0.18));
+                            color: var(--color-text-secondary, var(--text-mid, #b0c9c4));
                             padding: 8px 16px;
                             border-radius: 8px;
                             font-size: 13px;
@@ -139,14 +141,22 @@
         confirm: function (messageOrOptions, options = {}) {
             return new Promise((resolve) => {
                 ensureContainer();
-                let opts = typeof messageOrOptions === 'object' ? messageOrOptions : { message: String(messageOrOptions || '') };
-                opts = Object.assign({}, opts, options);
+                let opts = {};
+                if (typeof messageOrOptions === 'string') {
+                    opts.message = messageOrOptions;
+                } else if (messageOrOptions && typeof messageOrOptions === 'object' && !(messageOrOptions instanceof Event)) {
+                    opts = Object.assign({}, messageOrOptions);
+                }
+                if (options && typeof options === 'object') {
+                    opts = Object.assign(opts, options);
+                }
 
                 const title = opts.title || 'Confirm Action';
                 const message = opts.message || 'Are you sure you want to proceed?';
                 const confirmText = opts.confirmText || 'Confirm';
                 const cancelText = opts.cancelText || 'Cancel';
-                const type = opts.type || (message.toLowerCase().includes('delete') || message.toLowerCase().includes('revoke') || message.toLowerCase().includes('suspend') || message.toLowerCase().includes('remove') ? 'danger' : 'warning');
+                const lowerMsg = message.toLowerCase();
+                const type = opts.type || (lowerMsg.includes('delete') || lowerMsg.includes('revoke') || lowerMsg.includes('suspend') || lowerMsg.includes('remove') ? 'danger' : (lowerMsg.includes('logout') || lowerMsg.includes('log out') ? 'warning' : 'warning'));
 
                 const titleEl = promptModalContainer.querySelector('#vyom-prompt-title');
                 const msgEl = promptModalContainer.querySelector('#vyom-prompt-message');
@@ -225,8 +235,15 @@
         alert: function (messageOrOptions, options = {}) {
             return new Promise((resolve) => {
                 ensureContainer();
-                let opts = typeof messageOrOptions === 'object' ? messageOrOptions : { message: String(messageOrOptions || '') };
-                opts = Object.assign({}, opts, options);
+                let opts = {};
+                if (typeof messageOrOptions === 'string') {
+                    opts.message = messageOrOptions;
+                } else if (messageOrOptions && typeof messageOrOptions === 'object' && !(messageOrOptions instanceof Event)) {
+                    opts = Object.assign({}, messageOrOptions);
+                }
+                if (options && typeof options === 'object') {
+                    opts = Object.assign(opts, options);
+                }
 
                 const title = opts.title || 'Notice';
                 const message = opts.message || '';
@@ -302,8 +319,15 @@
         prompt: function (messageOrOptions, defaultValue = '', options = {}) {
             return new Promise((resolve) => {
                 ensureContainer();
-                let opts = typeof messageOrOptions === 'object' ? messageOrOptions : { message: String(messageOrOptions || '') };
-                opts = Object.assign({}, opts, options);
+                let opts = {};
+                if (typeof messageOrOptions === 'string') {
+                    opts.message = messageOrOptions;
+                } else if (messageOrOptions && typeof messageOrOptions === 'object' && !(messageOrOptions instanceof Event)) {
+                    opts = Object.assign({}, messageOrOptions);
+                }
+                if (options && typeof options === 'object') {
+                    opts = Object.assign(opts, options);
+                }
 
                 const title = opts.title || 'Prompt';
                 const message = opts.message || 'Please enter a value:';

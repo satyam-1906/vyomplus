@@ -210,7 +210,7 @@ window.VyomUser = (function () {
 
 // Global listener to wire any logout buttons across console pages
 document.addEventListener('click', async function(e) {
-    var btn = e.target.closest('.logout-btn') || e.target.closest('[data-action="logout"]');
+    var btn = e.target.closest('.logout-btn') || e.target.closest('[data-action="logout"]') || e.target.closest('#logout-btn');
     if (btn) {
         e.preventDefault();
         var ok = window.VyomPrompt ? await window.VyomPrompt.confirm(

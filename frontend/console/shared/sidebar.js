@@ -252,7 +252,8 @@
     document.addEventListener('DOMContentLoaded', initDynamicBackground);
 
     // Auto-load VyomPrompt and VyomSkeleton if not explicitly included
-    (function ensureSharedModules() {
+    function ensureSharedModules() {
+        if (window.VyomPrompt && window.VyomSkeleton) return;
         const isSubfolder = window.location.pathname.includes('/reports/ITC/');
         const sharedPrefix = isSubfolder ? '../../shared/' : '../shared/';
         if (!window.VyomPrompt && !document.querySelector('script[src*="prompts.js"]')) {
@@ -265,5 +266,11 @@
             s.src = sharedPrefix + 'skeleton.js';
             document.head.appendChild(s);
         }
-    })();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', ensureSharedModules);
+    } else {
+        ensureSharedModules();
+    }
 })();

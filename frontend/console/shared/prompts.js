@@ -5,9 +5,23 @@
  */
 
 (function () {
+    if (window.VyomPrompt) return;
+
     let promptModalContainer = null;
 
     function ensureContainer() {
+        const existing = document.getElementById('vyom-prompt-overlay');
+        if (existing) {
+            promptModalContainer = existing;
+            const duplicates = document.querySelectorAll('#vyom-prompt-overlay');
+            if (duplicates.length > 1) {
+                for (let i = 1; i < duplicates.length; i++) {
+                    duplicates[i].remove();
+                }
+            }
+            return promptModalContainer;
+        }
+
         if (!promptModalContainer) {
             promptModalContainer = document.createElement('div');
             promptModalContainer.id = 'vyom-prompt-overlay';
@@ -134,14 +148,14 @@
                 const cancelText = opts.cancelText || 'Cancel';
                 const type = opts.type || (message.toLowerCase().includes('delete') || message.toLowerCase().includes('revoke') || message.toLowerCase().includes('suspend') || message.toLowerCase().includes('remove') ? 'danger' : 'warning');
 
-                const titleEl = document.getElementById('vyom-prompt-title');
-                const msgEl = document.getElementById('vyom-prompt-message');
-                const iconWrap = document.getElementById('vyom-prompt-icon-wrap');
-                const iconEl = document.getElementById('vyom-prompt-icon');
-                const inputWrap = document.getElementById('vyom-prompt-input-wrap');
-                const cancelBtn = document.getElementById('vyom-prompt-cancel-btn');
-                const confirmBtn = document.getElementById('vyom-prompt-confirm-btn');
-                const card = document.getElementById('vyom-prompt-card');
+                const titleEl = promptModalContainer.querySelector('#vyom-prompt-title');
+                const msgEl = promptModalContainer.querySelector('#vyom-prompt-message');
+                const iconWrap = promptModalContainer.querySelector('#vyom-prompt-icon-wrap');
+                const iconEl = promptModalContainer.querySelector('#vyom-prompt-icon');
+                const inputWrap = promptModalContainer.querySelector('#vyom-prompt-input-wrap');
+                const cancelBtn = promptModalContainer.querySelector('#vyom-prompt-cancel-btn');
+                const confirmBtn = promptModalContainer.querySelector('#vyom-prompt-confirm-btn');
+                const card = promptModalContainer.querySelector('#vyom-prompt-card');
 
                 titleEl.textContent = title;
                 msgEl.textContent = message;
@@ -219,14 +233,14 @@
                 const okText = opts.okText || 'OK';
                 const type = opts.type || 'info';
 
-                const titleEl = document.getElementById('vyom-prompt-title');
-                const msgEl = document.getElementById('vyom-prompt-message');
-                const iconWrap = document.getElementById('vyom-prompt-icon-wrap');
-                const iconEl = document.getElementById('vyom-prompt-icon');
-                const inputWrap = document.getElementById('vyom-prompt-input-wrap');
-                const cancelBtn = document.getElementById('vyom-prompt-cancel-btn');
-                const confirmBtn = document.getElementById('vyom-prompt-confirm-btn');
-                const card = document.getElementById('vyom-prompt-card');
+                const titleEl = promptModalContainer.querySelector('#vyom-prompt-title');
+                const msgEl = promptModalContainer.querySelector('#vyom-prompt-message');
+                const iconWrap = promptModalContainer.querySelector('#vyom-prompt-icon-wrap');
+                const iconEl = promptModalContainer.querySelector('#vyom-prompt-icon');
+                const inputWrap = promptModalContainer.querySelector('#vyom-prompt-input-wrap');
+                const cancelBtn = promptModalContainer.querySelector('#vyom-prompt-cancel-btn');
+                const confirmBtn = promptModalContainer.querySelector('#vyom-prompt-confirm-btn');
+                const card = promptModalContainer.querySelector('#vyom-prompt-card');
 
                 titleEl.textContent = title;
                 msgEl.textContent = message;
@@ -297,15 +311,15 @@
                 const confirmText = opts.confirmText || 'Submit';
                 const cancelText = opts.cancelText || 'Cancel';
 
-                const titleEl = document.getElementById('vyom-prompt-title');
-                const msgEl = document.getElementById('vyom-prompt-message');
-                const iconWrap = document.getElementById('vyom-prompt-icon-wrap');
-                const iconEl = document.getElementById('vyom-prompt-icon');
-                const inputWrap = document.getElementById('vyom-prompt-input-wrap');
-                const inputEl = document.getElementById('vyom-prompt-input');
-                const cancelBtn = document.getElementById('vyom-prompt-cancel-btn');
-                const confirmBtn = document.getElementById('vyom-prompt-confirm-btn');
-                const card = document.getElementById('vyom-prompt-card');
+                const titleEl = promptModalContainer.querySelector('#vyom-prompt-title');
+                const msgEl = promptModalContainer.querySelector('#vyom-prompt-message');
+                const iconWrap = promptModalContainer.querySelector('#vyom-prompt-icon-wrap');
+                const iconEl = promptModalContainer.querySelector('#vyom-prompt-icon');
+                const inputWrap = promptModalContainer.querySelector('#vyom-prompt-input-wrap');
+                const inputEl = promptModalContainer.querySelector('#vyom-prompt-input');
+                const cancelBtn = promptModalContainer.querySelector('#vyom-prompt-cancel-btn');
+                const confirmBtn = promptModalContainer.querySelector('#vyom-prompt-confirm-btn');
+                const card = promptModalContainer.querySelector('#vyom-prompt-card');
 
                 titleEl.textContent = title;
                 msgEl.textContent = message;

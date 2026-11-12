@@ -63,8 +63,11 @@ VyomPlus is an enterprise-grade financial accounting, invoice extraction, and in
   * **LangChain & LangGraph**: `langchain_google_genai`, `langgraph` (`1.2.10`) for structured LLM parsing
   * **OCR & PDF Extraction**: PyMuPDF / `fitz` (`0.0.1.dev2`), PyTesseract (`0.3.13`), Pillow (`12.3.0`)
   * **LLM Engine**: Google Gemini API (`gemini-1.5-flash` / `gemini-1.5-pro`)
-* **Report & Document Generation**: ReportLab (`5.0.0`), Pandas (`3.0.5`), SymPy (`1.14.0`)
-* **Cloud Storage & Messaging**: Boto3 (`1.43.29`), Botocore, Redis (`8.1.0`)
+* **Report & Document Generation**:
+  * **ReportLab Platypus Engine (`5.0.0`)**: Flowable document architecture (`BaseDocTemplate`, `Frame`, `PageTemplate`, `Table`, `ParagraphStyle`, `PlatypusImage`) for pixel-perfect A4 stationery billing invoices and multi-page reports.
+  * **Thumbnail Generation & Image Pipeline**: PyMuPDF (`fitz`) and Pillow (`PIL.ImageOps.contain`) for rendering real-time high-resolution JPEG thumbnails from PDF pages.
+  * **Data Analytics**: Pandas (`3.0.5`), SymPy (`1.14.0`)
+* **Cloud Storage & Messaging**: Boto3 (`1.43.29`) with thread-safe client connection pooling, Botocore, Redis (`8.1.0`)
 
 ### Microservices v2 Architecture (`v2/`)
 * **Auth Service**: FastAPI, Argon2, PyJWT, Redis OTP store
@@ -73,7 +76,11 @@ VyomPlus is an enterprise-grade financial accounting, invoice extraction, and in
 * **Result Service**: Go (Golang 1.20+), Gin Web Framework (`github.com/gin-gonic/gin`), IBM Sarama Kafka Consumer (`github.com/IBM/sarama`), Server-Sent Events (SSE)
 
 ### Frontends
-* **Web Client (`frontend/`)**: Vanilla HTML5, CSS3 (Glassmorphism design tokens, CSS Variables), JavaScript (Fetch API)
+* **Web Client (`frontend/`)**: Vanilla HTML5, CSS3 (Glassmorphism design tokens, CSS Variables, `@keyframes vyomFadeSlideUp`), JavaScript (Fetch API).
+  * **UI & Interaction Systems**:
+    * Unified Skeleton Loading Subsystem (`shared/skeleton.js`, `shared/skeleton.css`) replacing loading spinners.
+    * Themed In-Browser Modal Dialogs (`shared/prompts.js` / `window.VyomPrompt`) replacing raw browser `alert()` and `confirm()`.
+    * Client-side User & Session Cache (`shared/user-cache.js`, `shared/auto-login.js`).
 * **Modern Document Portal (`uploadfront/`)**: Next.js (`16.2.9`), React (`19.2.4`), TypeScript (`^5`), Tailwind CSS (`^4`)
 
 ---
@@ -274,8 +281,11 @@ The system relies on PostgreSQL with rich structured data and unstructured metad
 * Imports electronic bank statement lines and links them against voucher numbers.
 * Automatically updates reconciliation status (`Pending` -> `Reconciled`) and maintains audit logs in the `BRS` table.
 
-### 5. Multi-Voucher PDF & Report Generation System
-* **ReportLab Document Engine**: Dynamically generates print-ready PDF invoices for Sales, Purchases, Receipts, Payments, and Journal vouchers.
+### 5. Multi-Voucher PDF & Report Generation System (ReportLab Platypus Engine)
+* **ReportLab Platypus Integration**: Replaced legacy canvas drawing with ReportLab's flowable document framework (`BaseDocTemplate`, `Frame`, `PageTemplate`, `Table`, `ParagraphStyle`, `PlatypusImage`), producing publication-grade, responsive A4 documents with precise line breaks and cell auto-wrapping.
+* **Customizable Stationery Template Architecture**: Uses standardized A4 stationery margins (`Minimalist_Vintage_Line_A4_Stationery_Paper_Document.pdf`) containing dedicated customizable regions:
+  * **Header Region**: Dimensions $13.97 \times 4.53\text{ cm}$. Renders either user-uploaded custom branding graphics or a corporate fallback consisting of bold capitalized company name and legal entity identifiers.
+  * **Footer Region**: Dimensions $21.0 \times 2.58\text{ cm}$. Renders user-uploaded footer artwork or default centered customer appreciation message ("Thank you for your business!").
 * **Business Reports**: Automates PDF and text digest generation for **Inventory Valuation**, **Bank Reconciliation**, and **Executive Financial Summaries** over configurable time periods (Daily, Monthly, Quarterly, Yearly).
 
 ### 6. Conversational WhatsApp Integration Bot
@@ -307,6 +317,31 @@ The system relies on PostgreSQL with rich structured data and unstructured metad
 * **Cryptographic Single-Use Invitations**: High-entropy tokens hashed with SHA-256 in PostgreSQL, bound to recipient emails and organizations, expiring after 72 hours, with one-click acceptance and automatic account binding.
 * **Last-Owner Protection Invariant**: Strict database and API-level safeguard preventing demotion, suspension, or removal of the last active Business Owner without prior explicit ownership transfer.
 * **Append-Only Security Audit Logging**: Tracks invitation lifecycle, permission/role edits, member suspensions, and high-risk operations.
+
+### 12. Customizable Invoice Templates & Gallery System
+* **Template Registry & Persistence**: Managed through `backend/utils/template_manager.py` backed by Amazon S3 storage (`templates/{uid}/{template_id}/template_config.json`).
+* **Header & Footer Image Ingestion**: Users can upload bespoke header and footer image banners (`/invoice-templates/upload`). The backend validates dimensions, normalizes image formats via Pillow, stores raw assets in S3, and compiles a sample preview PDF.
+* **Automated High-Resolution Thumbnail Pipeline**: Upon template upload or listing, PyMuPDF renders the first page of the generated preview PDF into a $400 \times 565\text{ px}$ JPEG thumbnail and uploads it to S3, returning presigned viewing URLs for instant rendering in frontend gallery cards.
+* **Switchable Invoice Layouts**: Billing frontend provides an interactive template gallery allowing users to toggle between default templates and custom branded stationery with instant PDF modal previews.
+
+### 13. UI/UX Modernization — Unified Skeleton Loading & Themed Dialogs
+* **Unified Skeleton Loading Architecture (`shared/skeleton.js`, `shared/skeleton.css`)**:
+  * Replaced all legacy spinning loaders and indeterminate wheels with structured, content-aware skeleton loaders (`tableHtml`, `kpiCardHtml`, `galleryCardHtml`, `previewBoxHtml`).
+  * Provides zero-layout-shift visual placeholders across all 10 console modules during asynchronous data fetching.
+* **Non-Blocking In-Browser Modal Dialogs (`shared/prompts.js`)**:
+  * Replaced native browser `alert()`, `confirm()`, and `prompt()` with accessible, keyboard-navigable (`Escape`/`Enter`) glassmorphic dialog modals (`VyomPrompt.confirm`, `VyomPrompt.alert`, `VyomPrompt.prompt`).
+  * Features adaptive semantic styling (`danger`, `warning`, `info`, `success`), icon indicators (Tabler Icons), and dark/light mode contrast adaptation.
+
+### 14. Zero-Stub Real Data Policy & Informative Empty States
+* **Strict Real Data Guarantee**: Completely purged all hardcoded mock, placeholder, and stub data (fictional company names, fake amounts, mock inventory items, and simulated ledger rows) from every client-side page.
+* **Contextual Empty State Engine (`.vyom-empty-state`)**: When database tables or query filters yield zero records, sections render informative empty state cards explaining the valid business/operational reason (e.g., awaiting supplier statement CSV for vendor reconciliation, missing GSTR-2B JSON import, or pending purchase voucher posting).
+* **Smooth CSS Transitions**: Implemented `@keyframes vyomFadeSlideUp` for fluid tab switching, expandable godown details rows, rotating chevron indicators, and smooth dropdown animations.
+
+### 15. P0/P1 Performance Optimizations & Resource Caching
+* **Thread-Safe S3 Client Singleton**: Initialized once per process with thread locking, eliminating repetitive boto3 client allocations during high-frequency thumbnail and PDF requests.
+* **In-Memory Streaming Buffers**: Replaced temporary file disk read/write cycles in PDF generation with in-memory `io.BytesIO` streams, reducing filesystem I/O latency.
+* **Query & Index Tuning**: Indexed lookup columns (`unique_id`, `voucher_no`, `session_token`, `organization_id`) and optimized batch SQL queries to prevent N+1 overhead during multi-item invoice and inventory calculations.
+* **Client-Side Profile Caching (`user-cache.js`)**: Centralized local caching for user credentials, business details, and auth headers, preventing redundant roundtrips on every navigation.
 
 ---
 
@@ -679,14 +714,90 @@ Below is the definitive reference for every single backend API endpoint in `back
 
 ---
 
-### I. PDF Generation & Automated Reports
+### I. PDF Generation, Custom Templates & Automated Reports
 
 #### `POST /generate-invoice`
-* **Description**: Generates a professional, formatted PDF document using ReportLab based on voucher data and metadata. Supports Sales Invoices, Purchase Orders, Receipts, Payments, and Journal Vouchers.
-* **Auth**: None
-* **Request Body** (`InvoiceGenerationSchema`): Includes `voucher_type`, `invoice_no`, `issued_to`, `items`, `payment_details`, `meta`.
+* **Description**: Generates a professional, formatted A4 invoice document using the ReportLab Platypus flowable framework based on voucher data, line items, and template configuration. Supports Sales Invoices, Purchase Orders, Receipts, Payments, and Journal Vouchers. Automatically maps user-uploaded header/footer assets or applies corporate fallbacks.
+* **Auth**: None / Session / `unique_id`
+* **Request Body** (`InvoiceGenerationSchema`):
+  ```json
+  {
+    "voucher_type": "Sales",
+    "invoice_no": "INV-2026-001",
+    "issued_to": {
+      "name": "Acme Global Solutions Ltd",
+      "address": ["42 Business Park Avenue", "Tech City, TC 56001"],
+      "phone": "+91 98765 43210",
+      "email": "billing@acme.example.com"
+    },
+    "issued_date": "2026-11-12",
+    "due_date": "2026-11-20",
+    "items": [
+      { "item_name": "Industrial Screwdriver", "qty": 10, "rate": 450, "hsn": "820540", "gst": 18 }
+    ],
+    "payment_details": {
+      "bank": "HDFC Bank Ltd",
+      "account_no": "5020 0012 3456 78",
+      "ifsc": "HDFC0001234"
+    },
+    "template_id": "default", // Optional custom template ID or "default"
+    "meta": {}
+  }
+  ```
 * **Response**: `{"message": "Invoice PDF generated", "file_key": "generated_invoice_101.pdf", "download_url": "/get-file?file_key=generated_invoice_101.pdf"}`
-* **Use Case**: Printing or downloading customer invoices and vouchers.
+* **Use Case**: Printing, previewing, or downloading customer invoices and vouchers.
+
+#### `GET /invoice-templates`
+* **Description**: Lists all invoice templates available to the authenticated user, including the system Default/Classic template and custom user-uploaded templates. Generates S3 presigned URLs for template thumbnail previews.
+* **Auth**: Session Cookie / `unique_id` dependency
+* **Response**:
+  ```json
+  {
+    "templates": [
+      {
+        "template_id": "default",
+        "template_key": "templates/default/template_config.json",
+        "name": "Classic Template",
+        "preview_url": "https://s3.amazonaws.com/.../default.jpg?...",
+        "is_default": true
+      },
+      {
+        "template_id": "custom_abc123",
+        "template_key": "templates/user_id/custom_abc123/template_config.json",
+        "name": "Company Modern Blue",
+        "preview_url": "https://s3.amazonaws.com/.../custom_abc123.jpg?...",
+        "is_default": false
+      }
+    ]
+  }
+  ```
+* **Use Case**: Populates the template switcher gallery in the Billing & Invoicing module.
+
+#### `POST /invoice-templates/upload`
+* **Description**: Uploads a new custom invoice stationery design. Accepts user-provided Header ($13.97 \times 4.53\text{ cm}$) and/or Footer ($21.0 \times 2.58\text{ cm}$) graphic banners, normalizes them via Pillow, stores the config in S3, compiles a sample preview PDF, generates a JPEG thumbnail via PyMuPDF, and returns the newly registered template object.
+* **Auth**: Session Cookie / `unique_id` dependency
+* **Request Payload**: Multipart Form Data (`name: str`, `header_file: UploadFile`, `footer_file: UploadFile`)
+* **Response**:
+  ```json
+  {
+    "status": "success",
+    "template": {
+      "template_id": "custom_6f8b...",
+      "template_key": "templates/usr_123/custom_6f8b.../template_config.json",
+      "name": "Vintage Corporate Line",
+      "preview_url": "https://s3.amazonaws.com/...",
+      "is_default": false
+    }
+  }
+  ```
+* **Use Case**: Custom invoice branding setup in the Billing console.
+
+#### `DELETE /invoice-templates/{template_id}`
+* **Description**: Permanently removes a custom invoice template and its associated S3 assets (header/footer banners, JSON config, thumbnail). Protects the system `default` template from deletion.
+* **Auth**: Session Cookie / `unique_id` dependency
+* **Path Parameters**: `template_id` (string)
+* **Response**: `{"status": "success", "message": "Template deleted successfully"}`
+* **Use Case**: Removing obsolete or expired billing stationery.
 
 #### `POST /reports/generate`
 * **Description**: Generates comprehensive PDF reports and text summaries for business operations.
@@ -873,18 +984,28 @@ Below is the definitive reference for every single backend API endpoint in `back
    - `frontend/console/shared/onboarding-guard.js`: Global client-side route guard enforcing onboarding completion before granting access to accounting consoles.
 
 2. **Dashboard & Console Subsystems (`frontend/console/`)**:
-   - `overview/`: Live sales metrics, voucher ledger quick links, inventory distribution summary.
-   - `vouchers/`: Full financial voucher ledger with filtering by type, party, and date; inline PDF downloads.
-   - `billingNInvoicing/`: Desktop billing generator with line-item entry, auto stock deduction, and PDF creation.
-   - `inventory/`: Stock tracking master with HSN codes, GST rates, custom units master, and godown allocations.
-   - `bank-statements/` & `reconciliations/`: Bank statement entry and interactive BRS matching workflow.
-   - `reports/`: Period-based reporting dashboard (Inventory, BRS, Summary) with instant PDF downloads.
+   - `overview/`: Live sales metrics, real-time GST computation, live transaction feed, dynamic signatory selection, inventory distribution summary.
+   - `vouchers/`: Full financial voucher ledger with filtering by type, party, and date; inline ReportLab Platypus PDF downloads.
+   - `billingNInvoicing/`: Desktop billing generator with line-item entry, auto stock deduction, ReportLab Platypus PDF generation, interactive **Template Gallery** switcher, custom header/footer template upload modal, and live PDF preview.
+   - `inventory/`: Real-time stock tracking master with HSN codes, GST rates, custom units master, multi-godown allocations, valuation reports, and zero stub-data empty states across all tabs (PO, GRN, SO, Delivery Notes, Debit/Credit Notes, Stock Journal, Manufacturing BOM, Physical Count, Batch/Serial, Job Work).
+   - `bank-statements/` & `reconciliations/`: Bank statement entry and interactive BRS matching workflow with contextual empty state guidance.
+   - `reports/`: Period-based reporting dashboard (Inventory, BRS, Summary) with instant PDF downloads and live links to Overview and ITC modules.
    - `review/`: Review queue for AI-extracted pending vouchers with inline editing and batch acceptance.
-   - `profile/` & `settings/`: Personal info, business profile, security (password/PIN/2FA), and communication preferences.
+   - `profile/` & `settings/`: Personal info, business profile, security (password/PIN/2FA), and communication preferences with safe logout confirmation prompt.
    - `team/`: Team & Access Management console (`team.html`, `team.js`, `team.css`) for inviting members, assigning role presets/custom permissions, suspending/reactivating access, and auditing invitations.
-   - `shared/`: Shared sidebar, glassmorphic UI tokens, toast notifications (`notifications.js`), and session state.
+   - `shared/`: Shared architectural subsystem:
+     * `skeleton.js` & `skeleton.css`: Unified content-aware skeleton loaders (`VyomSkeleton`) replacing indeterminate spinners.
+     * `prompts.js`: Themed, non-blocking in-browser prompt and confirmation modals (`VyomPrompt.confirm`, `VyomPrompt.alert`, `VyomPrompt.prompt`) replacing native alerts.
+     * `user-cache.js`: Centralized client-side caching for user credentials, business metadata, and API auth headers.
+     * `auto-login.js` & `onboarding-guard.js`: Session token verification, automatic re-authentication, and onboarding route guard.
+     * `theme.js` & `sidebar.css`: Dynamic dark/light mode tokens, fluid `@keyframes vyomFadeSlideUp` tab transitions, rotating chevrons, and smooth record accordion expansion.
 
-3. **Invitation Acceptance Portal (`frontend/invitation/accept.html`)**:
+3. **Client-Side Data & UI Principles**:
+   - **Zero-Stub Real Data Policy**: No simulated, hardcoded, or mock numbers are rendered anywhere in the console. Modules reflect live PostgreSQL data exclusively.
+   - **Contextual Empty States (`.vyom-empty-state`)**: Informative placeholders displaying contextual icons and explicit business reasons when data has not yet been recorded.
+   - **Fluid Transitions**: Cubic-bezier animated transitions on all tab switches, row expansions (`.godown-details-row`), action dropdowns (`.action-dropdown`, `.row-dropdown`), and interactive toggles.
+
+4. **Invitation Acceptance Portal (`frontend/invitation/accept.html`)**:
    - Standalone, responsive landing page for invitees.
    - Reads `?token=` parameter, validates cryptographic token status via `/api/v1/invitations/verify-token`.
    - Allows existing users to join immediately or new users to specify their name and set up account credentials.

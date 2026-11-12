@@ -19,6 +19,7 @@
 11. [WhatsApp Bot — Accounting on the Go](#11-whatsapp-bot--accounting-on-the-go)
 12. [Mobile Billing — Bill from Your Phone](#12-mobile-billing--bill-from-your-phone)
 13. [Profile & Settings](#13-profile--settings)
+14. [Modern User Experience & Interface Polish](#14-modern-user-experience--interface-polish)
 
 ---
 
@@ -110,11 +111,12 @@ Fill out the billing form with:
 - **Discount**: Optional percentage or flat discount on the invoice total.
 - **Payment Details** (optional): Bank account, IFSC, UPI ID for printing payment information on the invoice.
 
-### 4.2 Generating the PDF Invoice
+### 4.2 Generating the PDF Invoice (ReportLab Platypus Engine)
 After filling the form, click **Generate Invoice**. The system:
-1. Creates a formatted PDF using your business profile details (name, address, GSTIN).
-2. Includes a proper itemized GST table with CGST, SGST, or IGST breakdowns.
-3. Returns a **download link** for the PDF immediately.
+1. Compiles a high-resolution, print-ready A4 document using the **ReportLab Platypus** flowable layout engine (`BaseDocTemplate`, `Frame`, `PageTemplate`, and `Table`).
+2. Implements automatic text wrapping, precise monetary formatting, and aligned GST breakdown columns (CGST, SGST, IGST).
+3. Embeds your business profile information (legal name, address, GSTIN, PAN, and contact information).
+4. Integrates with the selected stationery template and returns a **direct download and view link** immediately.
 
 ### 4.3 Automatic Inventory Deduction
 When a sales invoice is generated, the quantities of all line items are **automatically deducted** from the selected godown's stock. You don't need to manually adjust inventory after billing.
@@ -122,7 +124,19 @@ When a sales invoice is generated, the quantities of all line items are **automa
 ### 4.4 Automatic Voucher Creation
 The generated invoice is simultaneously saved as a **Sales voucher** in your voucher register — keeping your ledger perfectly in sync with your billing activity.
 
-### 4.5 Supported Bill Types (Advanced)
+### 4.5 Customizable Billing Templates & Stationery
+VYOM+ provides a flexible template architecture allowing businesses to personalize their invoice stationery:
+- **Default / Classic Template**: Clean, professional A4 layout featuring a bold company name header and a polite customer appreciation message in the footer.
+- **Custom Stationery Design**: Users can brand their invoices by uploading custom graphic banners for designated stationery zones:
+  - **Header Banner** ($13.97 \times 4.53\text{ cm}$): For company logos, full letterheads, branch networks, or ISO accreditations. If omitted, the template falls back to large, bold company name typography.
+  - **Footer Banner** ($21.0 \times 2.58\text{ cm}$): For custom terms & conditions, bank details, authorized signature lines, or certification stamps. If omitted, it displays a standard thank-you footer.
+
+### 4.6 Template Gallery & Live PDF Preview
+- **Interactive Template Gallery**: The Billing module features a visual card carousel displaying all available templates with real-time thumbnail previews.
+- **Instant Preview Modal**: Users can click "Preview" on any template card to inspect a sample invoice rendered with their current business profile and branding before committing it to customer invoices.
+- **Custom Template Creator**: Create and upload new templates directly within the console without leaving the billing screen. Uploaded templates are automatically stored in Amazon S3 and processed into high-resolution visual previews.
+
+### 4.7 Supported Bill Types (Advanced)
 Beyond Sales, the invoicing engine also supports generating PDFs for:
 - **Purchase Orders**
 - **Receipt Vouchers**
@@ -422,17 +436,51 @@ Control how VYOM+ communicates with you:
 
 ---
 
+## 14. Modern User Experience & Interface Polish
+
+VYOM+ is engineered with a modern, responsive user experience that emphasizes clarity, responsiveness, and zero distraction:
+
+### 14.1 Unified Skeleton Loading States
+- Replaced all legacy loading spinners, wheels, and indeterminate bars with structured **skeleton loading placeholders**.
+- Asynchronous data fetching across all console modules (Overview KPIs, Inventory tables, Voucher registers, BRS reconciliations, and Template galleries) displays content-aware skeleton shapes.
+- Eliminates layout shifting (CLS) and provides a fast, polished app feel.
+
+### 14.2 Themed In-Browser Modal Prompts
+- Replaced unstyled, blocking browser popups (`alert`, `confirm`, `prompt`) with elegant glassmorphic in-browser dialog modals.
+- Supported dialog modes:
+  - **Confirmations**: Dangerous operations (voucher deletion, godown removal, member suspension, logout) trigger themed confirmation modals with clear action labels.
+  - **Alerts**: Information and warning notices with color-coded iconography.
+  - **Inputs**: Inline value prompts with validation.
+- Fully accessible with keyboard navigation (`Escape` to cancel, `Enter` to confirm) and dark/light mode contrast adaptation.
+
+### 14.3 Zero-Stub Real Data Guarantee
+- The entire web application strictly displays **real, live operational data** from your database.
+- Fictional placeholder names, simulated amounts, and hardcoded stub rows have been completely removed.
+- When a table or section has no recorded transactions, it renders a **Contextual Empty State** (`.vyom-empty-state`) featuring an illustrative icon, title, and clear operational guidance explaining why data is absent and what workflow generates it.
+
+### 14.4 Fluid Animations & Micro-Interactions
+- Smooth tab switching animations powered by cubic-bezier `@keyframes vyomFadeSlideUp`.
+- Interactive record expansion and accordion unfolding for multi-warehouse godown stock breakdowns and voucher detail rows.
+- Rotating chevron indicators and smooth scaling action dropdown menus.
+
+### 14.5 Frictionless Session Management & Auto-Login
+- Automatic session token synchronization across cookies and local storage.
+- Intelligent auto-login prevents unnecessary login prompts when returning to the console within active sessions.
+- Secure, bulletproof logout confirmation that cleanly purges active tokens, cookies, and local session caches.
+
+---
+
 ## Summary: VYOM+ at a Glance
 
 | Module | What it does |
 |--------|-------------|
-| **Authentication** | Secure signup, OTP email verification, 7-day JWT sessions |
+| **Authentication** | Secure signup, OTP email verification, 7-day JWT sessions, automatic session restoration |
 | **Onboarding** | Full business profile setup — GST, PAN, entity type, financial year |
-| **Dashboard** | Real-time financial snapshot and quick-access navigation hub |
+| **Dashboard** | Real-time financial snapshot, live P&L, GST liability tracker, and zero-stub KPIs |
 | **Vouchers** | Complete ledger: Sales, Purchase, Payment, Receipt, Journal, Debit Note, Credit Note |
-| **Billing & Invoicing** | Professional PDF invoice generation with auto inventory sync and voucher creation |
+| **Billing & Invoicing** | Professional PDF invoice generation with ReportLab Platypus, custom stationery templates, and live preview |
 | **AI Extraction** | Upload invoices → AI reads & structures data → Pending review → Accept to ledger |
-| **Inventory** | Stock master with HSN codes, GST rates, custom units, and godown-wise tracking |
+| **Inventory** | Stock master with HSN codes, GST rates, custom units, godown allocations, and valuation reports |
 | **Godowns** | Multi-warehouse location management with location-level stock accuracy |
 | **Bank Statements** | Import and categorize bank transactions |
 | **BRS** | Match bank transactions to vouchers; track reconciliation status; un-reconcile errors |
@@ -440,6 +488,8 @@ Control how VYOM+ communicates with you:
 | **ITC Tracker** | Visualize total claimable, claimed, and remaining Input Tax Credit |
 | **WhatsApp Bot** | Reports, invoice upload, and bill generation — entirely via WhatsApp |
 | **Mobile Billing** | Touch-optimized invoice creation from any phone, accessed via WhatsApp link |
+| **Team Management** | Multi-user collaboration with RBAC presets, granular permissions, and single-use invites |
+| **Modern UX** | Content-aware skeleton loaders, themed modal prompts, zero-stub real data, and fluid animations |
 | **Profile & Settings** | User & business details, notification preferences, 2FA, transaction PIN |
 
 ---

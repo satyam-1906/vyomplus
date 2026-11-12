@@ -164,14 +164,8 @@ class BankStatements(Base):
 
 class BRS(Base):
     __tablename__ = "BRS"
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    unique_id: Mapped[Optional[str]] = mapped_column(String, index=True, nullable=True)
-    transaction_id: Mapped[int] = mapped_column(String)
-    voucher_no: Mapped[str] = mapped_column(String)
-    description: Mapped[str] = mapped_column(String)
-    amount: Mapped[float] = mapped_column(Float)
-    gst_amount: Mapped[float] = mapped_column(Float)
-    statement_amount: Mapped[float] = mapped_column(Float)
+    bank_statement_id: Mapped[int] = mapped_column(Integer, primary_key=True, unique=True, index=True)
+    voucher_id: Mapped[int] = mapped_column(Integer, primary_key=True, unique=True, index=True)
     
 class godown(Base):
     __tablename__ = "godown"

@@ -35,7 +35,7 @@ from typing import Any, List
 from utils.direct_ocr_extractor import ocr_extraction
 from botocore.exceptions import ClientError
 from schema import (
-    VoucherSchema, BankStatementInputSchema, BRSInputSchema, GodownSchema, UnitSchema, StockSchema,
+    VoucherSchema, BankStatementInputSchema, BRSInputSchema, BRSItemSchema, BRSBulkCreateSchema, GodownSchema, UnitSchema, StockSchema,
     NotificationLogSchema, InvoiceGenerationSchema, InvoiceSyncSchema, InvoiceSyncItemSchema,
     PendingVoucherInputSchema, WhatsAppResetSessionSchema, WhatsAppIngestInvoiceSchema,
     ReportGenerateSchema, WhatsAppLinkSchema, BusinessProfileSchema,
@@ -197,11 +197,31 @@ def startup_db_cleanup():
         db = sessionLocal()
         db.execute(text("DROP TABLE IF EXISTS pending_vouchers CASCADE;"))
         db.execute(text("ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS thumbnail VARCHAR;"))
+        # Migrate BRS table to exactly two columns: bank_statement_id and voucher_id
+        db.execute(text("""
+            DO $$
+            BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM information_schema.columns 
+                    WHERE table_name = 'BRS' AND column_name NOT IN ('bank_statement_id', 'voucher_id')
+                ) THEN
+                    DROP TABLE IF EXISTS "BRS" CASCADE;
+                END IF;
+            END $$;
+        """))
+        db.execute(text("""
+            CREATE TABLE IF NOT EXISTS "BRS" (
+                bank_statement_id INTEGER NOT NULL UNIQUE,
+                voucher_id INTEGER NOT NULL UNIQUE,
+                PRIMARY KEY (bank_statement_id, voucher_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_brs_bank_stmt ON "BRS"(bank_statement_id);
+            CREATE INDEX IF NOT EXISTS idx_brs_voucher ON "BRS"(voucher_id);
+        """))
         # P1 Performance indexes
         db.execute(text('CREATE INDEX IF NOT EXISTS idx_stock_uid_item ON stock(unique_id, LOWER(item));'))
         db.execute(text('CREATE INDEX IF NOT EXISTS idx_godown_uid_name ON godown(unique_id, LOWER(godown_name));'))
         db.execute(text('CREATE INDEX IF NOT EXISTS idx_vouchers_uid_id ON vouchers(unique_id, id DESC);'))
-        db.execute(text('CREATE INDEX IF NOT EXISTS idx_brs_uid_voucher ON "BRS"(unique_id, voucher_no);'))
         db.execute(text('CREATE INDEX IF NOT EXISTS idx_statements_uid_id ON "bankStatements"(unique_id, id DESC);'))
         db.execute(text('CREATE INDEX IF NOT EXISTS idx_vouchers_type ON vouchers(unique_id, voucher_type);'))
         db.execute(text('CREATE INDEX IF NOT EXISTS idx_vouchers_status ON vouchers(unique_id, status);'))
@@ -1455,66 +1475,345 @@ def delete_bank_statement(bs_id: int, db: Session = Depends(get_db), current_uid
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
     return {"message": "Bank statement deleted successfully"}
 
-def _brs_to_dict(b):
+import difflib
+
+def _clean_sim_str(s: str) -> str:
+    if not s:
+        return ""
+    cleaned = re.sub(r'[^a-zA-Z0-9\s]', ' ', str(s).lower())
+    noise = {'neft', 'rtgs', 'upi', 'imps', 'cr', 'dr', 'pvt', 'ltd', 'limited', 'transfer', 'txn', 'ref', 'chq', 'inb', 'to', 'by', 'from', 'payment', 'received', 'ac', 'corp', 'co'}
+    tokens = [t for t in cleaned.split() if t not in noise and len(t) > 1]
+    return " ".join(tokens)
+
+def _compute_name_similarity(name1: str, name2: str) -> float:
+    c1 = _clean_sim_str(name1)
+    c2 = _clean_sim_str(name2)
+    if not c1 or not c2:
+        return 0.0
+    seq_ratio = difflib.SequenceMatcher(None, c1, c2).ratio()
+    t1 = set(c1.split())
+    t2 = set(c2.split())
+    overlap = 0.0
+    if t1 and t2:
+        overlap = len(t1 & t2) / len(t1 | t2)
+        if t1.issubset(t2) or t2.issubset(t1):
+            overlap = max(overlap, 0.88)
+        if c1 in c2 or c2 in c1:
+            overlap = max(overlap, 0.90)
+    return round(max(seq_ratio, overlap), 3)
+
+def _compute_amount_similarity(bs_amount: float, v_amount: float, v_gst: float = 0.0) -> float:
+    try:
+        bs_a = float(bs_amount or 0)
+        v_a = float(v_amount or 0)
+        v_gst_a = float(v_gst or 0)
+        v_total = v_a + v_gst_a
+        diff_net = abs(bs_a - v_a)
+        diff_gross = abs(bs_a - v_total)
+        min_diff = min(diff_net, diff_gross)
+        if min_diff < 0.5:
+            return 1.0
+        max_a = max(bs_a, v_a, v_total, 1.0)
+        prob = max(0.0, 1.0 - (min_diff / max_a))
+        return round(prob, 3)
+    except Exception:
+        return 0.0
+
+@app.get("/BRS/auto-match")
+@app.post("/BRS/auto-match")
+def auto_match_brs(db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
+    """Automatic reconciliation engine:
+    1. Filters bank statements and sales vouchers for current user.
+    2. Compares sender name with sales voucher party using fuzzy similarity.
+    3. Compares amount with probabilistic scoring.
+    4. Greedily assigns strictly 1-to-1 associations.
+    5. Returns auto-matched pairs and unmatched vouchers with remaining bank statements sorted by amount probability.
+    """
+    # 1. Fetch existing reconciled IDs from BRS
+    existing_brs = db.query(BRS).all()
+    reconciled_bs_ids = {b.bank_statement_id for b in existing_brs}
+    reconciled_vch_ids = {b.voucher_id for b in existing_brs}
+
+    # 2. Fetch eligible bank statements (pending / not reconciled)
+    bs_query = db.query(BankStatements)
+    if current_uid:
+        bs_query = bs_query.filter(or_(BankStatements.unique_id == current_uid, BankStatements.unique_id.is_(None), BankStatements.unique_id == ""))
+    all_bs = bs_query.order_by(BankStatements.id.desc()).all()
+    unlinked_bs = [
+        bs for bs in all_bs
+        if bs.id not in reconciled_bs_ids and (bs.reconciliation_status or "").strip().lower() != "reconciled"
+    ]
+
+    # 3. Fetch eligible Sales vouchers (pending / not reconciled)
+    vch_query = db.query(Vouchers)
+    if current_uid:
+        vch_query = vch_query.filter(or_(Vouchers.unique_id == current_uid, Vouchers.unique_id.is_(None), Vouchers.unique_id == ""))
+    all_vch = vch_query.order_by(Vouchers.id.desc()).all()
+    unlinked_vch = [
+        v for v in all_vch
+        if v.id not in reconciled_vch_ids 
+        and (v.voucher_type or "").strip().lower() == "sales"
+        and (v.status or "").strip().lower() != "reconciled"
+    ]
+
+    # 4. Pairwise similarity search & candidate scoring
+    candidates = []
+    for bs in unlinked_bs:
+        sender_text = (bs.party_name or "") + " " + (bs.description or "")
+        for v in unlinked_vch:
+            v_party = v.party or ""
+            name_score = _compute_name_similarity(sender_text, v_party)
+            amt_score = _compute_amount_similarity(bs.amount, v.amount, v.gst_amount)
+
+            # Match criteria:
+            # - Exact or near-exact amount + reasonable name match
+            # - Strong name match + good amount similarity
+            is_match = False
+            combined_score = 0.0
+            if amt_score >= 0.98 and name_score >= 0.35:
+                is_match = True
+                combined_score = (name_score * 0.4) + (amt_score * 0.6)
+            elif name_score >= 0.50 and amt_score >= 0.70:
+                is_match = True
+                combined_score = (name_score * 0.5) + (amt_score * 0.5)
+
+            if is_match and combined_score >= 0.55:
+                candidates.append({
+                    "combined_score": round(combined_score, 3),
+                    "name_score": round(name_score, 3),
+                    "amount_score": round(amt_score, 3),
+                    "bs": bs,
+                    "vch": v
+                })
+
+    # 5. Greedy 1-to-1 matching enforcement
+    candidates.sort(key=lambda x: x["combined_score"], reverse=True)
+    matched_bs_ids = set()
+    matched_vch_ids = set()
+    matched_pairs = []
+
+    for cand in candidates:
+        bs_id = cand["bs"].id
+        vch_id = cand["vch"].id
+        if bs_id not in matched_bs_ids and vch_id not in matched_vch_ids:
+            matched_bs_ids.add(bs_id)
+            matched_vch_ids.add(vch_id)
+            matched_pairs.append({
+                "bank_statement_id": bs_id,
+                "voucher_id": vch_id,
+                "name_score": cand["name_score"],
+                "amount_score": cand["amount_score"],
+                "combined_score": cand["combined_score"],
+                "confidence_percent": round(cand["combined_score"] * 100, 1),
+                "bank_statement": _bs_to_dict(cand["bs"]),
+                "voucher": {
+                    "id": cand["vch"].id,
+                    "voucher_no": cand["vch"].voucher_no,
+                    "voucher_type": cand["vch"].voucher_type,
+                    "date": cand["vch"].date,
+                    "party": cand["vch"].party,
+                    "amount": cand["vch"].amount,
+                    "gst_amount": cand["vch"].gst_amount,
+                    "status": cand["vch"].status,
+                }
+            })
+
+    # 6. Unmatched vouchers and remaining unmatched bank statements
+    unmatched_vouchers = [v for v in unlinked_vch if v.id not in matched_vch_ids]
+    remaining_bs = [bs for bs in unlinked_bs if bs.id not in matched_bs_ids]
+
+    # 7. For each unmatched voucher, rank remaining bank statements by amount similarity
+    unmatched_list = []
+    for v in unmatched_vouchers:
+        suggestions = []
+        for bs in remaining_bs:
+            prob = _compute_amount_similarity(bs.amount, v.amount, v.gst_amount)
+            name_sim = _compute_name_similarity((bs.party_name or "") + " " + (bs.description or ""), v.party or "")
+            suggestions.append({
+                "bank_statement_id": bs.id,
+                "bank_statement": _bs_to_dict(bs),
+                "probability": round(prob * 100, 1),
+                "name_similarity": round(name_sim * 100, 1)
+            })
+        # Sort highest to lowest probability based on amount comparison
+        suggestions.sort(key=lambda x: x["probability"], reverse=True)
+        unmatched_list.append({
+            "voucher": {
+                "id": v.id,
+                "voucher_no": v.voucher_no,
+                "voucher_type": v.voucher_type,
+                "date": v.date,
+                "party": v.party,
+                "amount": v.amount,
+                "gst_amount": v.gst_amount,
+                "status": v.status,
+            },
+            "suggestions": suggestions
+        })
+
     return {
-        "id": b.id,
-        "transaction_id": b.transaction_id,
-        "voucher_no": b.voucher_no,
-        "description": b.description,
-        "amount": b.amount,
-        "gst_amount": b.gst_amount,
+        "matched": matched_pairs,
+        "unmatched_vouchers": unmatched_list,
+        "remaining_bank_statements": [_bs_to_dict(bs) for bs in remaining_bs]
     }
+
+@app.get("/BRS")
+def get_BRS(db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
+    """Fetch all BRS records for the current user. BRS table stores only bank_statement_id and voucher_id."""
+    query = db.query(BRS).outerjoin(BankStatements, BRS.bank_statement_id == BankStatements.id).outerjoin(Vouchers, BRS.voucher_id == Vouchers.id)
+    if current_uid:
+        query = query.filter(
+            or_(
+                BankStatements.unique_id == current_uid,
+                BankStatements.unique_id.is_(None),
+                BankStatements.unique_id == "",
+                Vouchers.unique_id == current_uid,
+                Vouchers.unique_id.is_(None),
+                Vouchers.unique_id == ""
+            )
+        )
+    rows = query.order_by(BRS.bank_statement_id.desc()).all()
+    results = []
+    for r in rows:
+        bs = db.query(BankStatements).filter(BankStatements.id == r.bank_statement_id).first()
+        vch = db.query(Vouchers).filter(Vouchers.id == r.voucher_id).first()
+        results.append({
+            "bank_statement_id": r.bank_statement_id,
+            "voucher_id": r.voucher_id,
+            "bank_statement": _bs_to_dict(bs) if bs else None,
+            "voucher": {
+                "id": vch.id,
+                "voucher_no": vch.voucher_no,
+                "voucher_type": vch.voucher_type,
+                "date": vch.date,
+                "party": vch.party,
+                "amount": vch.amount,
+                "gst_amount": vch.gst_amount,
+                "status": vch.status
+            } if vch else None
+        })
+    return results
 
 @app.post("/BRS")
 def add_BRS(payload: BRSInputSchema, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
-    brs = BRS(
-        unique_id=current_uid,
-        transaction_id=payload.transaction_id,
-        voucher_no=payload.voucher_no,
-        description=payload.description,
-        amount=payload.amount,
-        gst_amount=payload.gst_amount,
-    )
+    """Create a single 1-to-1 reconciliation record."""
+    bs_id = payload.bank_statement_id or payload.transaction_id
+    vch_id = payload.voucher_id
+
+    # If voucher_id not provided, try resolving by voucher_no
+    if not vch_id and payload.voucher_no:
+        vch = db.query(Vouchers).filter(Vouchers.voucher_no == payload.voucher_no).first()
+        if vch:
+            vch_id = vch.id
+
+    if not bs_id or not vch_id:
+        raise HTTPException(status_code=400, detail="Both bank_statement_id and voucher_id are required")
+
+    # Strict 1-to-1 enforcement
+    existing_bs = db.query(BRS).filter(BRS.bank_statement_id == bs_id).first()
+    if existing_bs:
+        raise HTTPException(status_code=400, detail="Bank statement is already reconciled")
+    existing_vch = db.query(BRS).filter(BRS.voucher_id == vch_id).first()
+    if existing_vch:
+        raise HTTPException(status_code=400, detail="Voucher is already reconciled")
+
+    bs = db.query(BankStatements).filter(BankStatements.id == bs_id).first()
+    vch = db.query(Vouchers).filter(Vouchers.id == vch_id).first()
+    if not bs or not vch:
+        raise HTTPException(status_code=404, detail="Bank statement or voucher not found")
+
+    brs = BRS(bank_statement_id=bs_id, voucher_id=vch_id)
     db.add(brs)
+
+    # Update statuses
+    bs.reconciliation_status = "Reconciled"
+    if vch.party:
+        bs.party_name = vch.party
+    if vch.voucher_no:
+        bs.voucher_ref = vch.voucher_no
+    vch.status = "Reconciled"
+
     try:
         db.commit()
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
-    db.refresh(brs)
-    return _brs_to_dict(brs)
 
-@app.get("/BRS")
-def get_BRS(db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
-    query = db.query(BRS)
-    if current_uid:
-        query = query.filter(or_(BRS.unique_id == current_uid, BRS.unique_id.is_(None), BRS.unique_id == ""))
-    rows = query.order_by(BRS.id.desc()).all()
-    return [_brs_to_dict(r) for r in rows]
+    return {"bank_statement_id": bs_id, "voucher_id": vch_id, "message": "Reconciliation recorded successfully"}
 
-@app.delete("/BRS/{brs_id}")
-def delete_BRS(brs_id: int, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
-    brs = db.query(BRS).filter(BRS.id == brs_id, BRS.unique_id == current_uid).first()
+@app.post("/BRS/bulk")
+def add_BRS_bulk(payload: BRSBulkCreateSchema, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
+    """Create multiple 1-to-1 reconciliations in a single batch, strictly validating 1-to-1 exclusivity."""
+    if not payload.matches:
+        return {"success": True, "created_count": 0, "message": "No reconciliations to process"}
+
+    # Validate batch internal uniqueness
+    bs_set = set()
+    vch_set = set()
+    for m in payload.matches:
+        if m.bank_statement_id in bs_set:
+            raise HTTPException(status_code=400, detail=f"Duplicate bank statement ID {m.bank_statement_id} in batch. Matching must be strictly 1-to-1.")
+        if m.voucher_id in vch_set:
+            raise HTTPException(status_code=400, detail=f"Duplicate voucher ID {m.voucher_id} in batch. Matching must be strictly 1-to-1.")
+        bs_set.add(m.bank_statement_id)
+        vch_set.add(m.voucher_id)
+
+    # Validate against existing database records
+    existing_bs = db.query(BRS.bank_statement_id).filter(BRS.bank_statement_id.in_(bs_set)).all()
+    if existing_bs:
+        raise HTTPException(status_code=400, detail=f"Bank statement {existing_bs[0][0]} is already reconciled in database.")
+    existing_vch = db.query(BRS.voucher_id).filter(BRS.voucher_id.in_(vch_set)).all()
+    if existing_vch:
+        raise HTTPException(status_code=400, detail=f"Voucher {existing_vch[0][0]} is already reconciled in database.")
+
+    # Apply batch
+    created_count = 0
+    for m in payload.matches:
+        bs = db.query(BankStatements).filter(BankStatements.id == m.bank_statement_id).first()
+        vch = db.query(Vouchers).filter(Vouchers.id == m.voucher_id).first()
+        if bs and vch:
+            brs = BRS(bank_statement_id=m.bank_statement_id, voucher_id=m.voucher_id)
+            db.add(brs)
+            bs.reconciliation_status = "Reconciled"
+            if vch.party:
+                bs.party_name = vch.party
+            if vch.voucher_no:
+                bs.voucher_ref = vch.voucher_no
+            vch.status = "Reconciled"
+            created_count += 1
+
+    try:
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Database error during bulk reconciliation: {str(e)}")
+
+    return {"success": True, "created_count": created_count, "message": f"{created_count} reconciliations successfully recorded"}
+
+@app.delete("/BRS/{identifier}")
+def delete_BRS(identifier: int, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
+    """Delete a BRS reconciliation record by bank_statement_id or voucher_id and revert status to pending."""
+    brs = db.query(BRS).filter(or_(BRS.bank_statement_id == identifier, BRS.voucher_id == identifier)).first()
     if not brs:
         raise HTTPException(status_code=404, detail="BRS record not found")
-    bs_id     = brs.transaction_id
-    voucher_no = brs.voucher_no
+
+    bs_id = brs.bank_statement_id
+    vch_id = brs.voucher_id
     try:
         db.delete(brs)
-        # Revert bank statement to pending, clear party and voucher ref
-        bs = db.query(BankStatements).filter(BankStatements.id == bs_id, BankStatements.unique_id == current_uid).first()
+        bs = db.query(BankStatements).filter(BankStatements.id == bs_id).first()
         if bs:
             bs.reconciliation_status = "pending"
             bs.party_name = ''
             bs.voucher_ref = ''
-        # Revert voucher status to Pending
-        vch = db.query(Vouchers).filter(Vouchers.voucher_no == voucher_no, Vouchers.unique_id == current_uid).first()
+        vch = db.query(Vouchers).filter(Vouchers.id == vch_id).first()
         if vch:
             vch.status = "Pending"
         db.commit()
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+
     return {"message": "BRS record deleted and related records reverted to pending"}
 
 def _godown_to_dict(g):

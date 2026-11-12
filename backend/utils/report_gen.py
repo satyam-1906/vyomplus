@@ -119,10 +119,10 @@ def generate_reconciliation_report(db: Session, user_id: int, period: str, uniqu
     file_path = os.path.normpath(os.path.join(_REPORTS_DIR, filename))
 
     stmt_q = db.query(BankStatements)
-    brs_q = db.query(BRS)
+    brs_q = db.query(BRS).join(BankStatements, BRS.bank_statement_id == BankStatements.id)
     if unique_id:
         stmt_q = stmt_q.filter(BankStatements.unique_id == unique_id)
-        brs_q = brs_q.filter(BRS.unique_id == unique_id)
+        brs_q = brs_q.filter(BankStatements.unique_id == unique_id)
 
     statements = stmt_q.all()
     brs_records = brs_q.all()

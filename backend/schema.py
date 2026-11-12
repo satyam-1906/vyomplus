@@ -158,12 +158,22 @@ class BankStatementInputSchema(BaseModel):
     party_name: Optional[str] = None
     voucher_ref: Optional[str] = None
 
+class BRSItemSchema(BaseModel):
+    bank_statement_id: int
+    voucher_id: int
+
+class BRSBulkCreateSchema(BaseModel):
+    matches: List[BRSItemSchema]
+
 class BRSInputSchema(BaseModel):
-    transaction_id: int
-    voucher_no: str
-    description: str
-    amount: float
-    gst_amount: float
+    bank_statement_id: Optional[int] = None
+    voucher_id: Optional[int] = None
+    # Optional legacy fields for backward compatibility
+    transaction_id: Optional[int] = None
+    voucher_no: Optional[str] = None
+    description: Optional[str] = None
+    amount: Optional[float] = None
+    gst_amount: Optional[float] = None
 
 class GodownSchema(BaseModel):
     godown_name: str

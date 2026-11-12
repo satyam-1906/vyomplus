@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -383,6 +383,45 @@
             cursor: not-allowed;
         }
 
+        /* Auto-Reconciliation Engine Modal Styles */
+        .auto-recon-select {
+            background: var(--color-bg-input, #06140f);
+            border: 1px solid var(--color-border, rgba(213, 240, 246, 0.2));
+            border-radius: 8px;
+            color: var(--color-text-primary, #eae9fc);
+            padding: 8px 12px;
+            font-size: 12.5px;
+            outline: none;
+            width: 100%;
+            max-width: 440px;
+            font-family: inherit;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        .auto-recon-select:focus {
+            border-color: var(--color-accent, #7cd5b1);
+            box-shadow: 0 0 0 2px rgba(124, 213, 177, 0.25);
+        }
+        .auto-recon-select option {
+            background: #0d1e1a;
+            color: #eae9fc;
+            padding: 6px;
+        }
+        html.light-mode .auto-recon-select option {
+            background: #ffffff;
+            color: #0f172a;
+        }
+        .auto-recon-item {
+            background: var(--color-bg-card, rgba(255, 255, 255, 0.03));
+            border: 1px solid var(--color-border, rgba(213, 240, 246, 0.12));
+            border-radius: 12px;
+            padding: 12px 16px;
+            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .auto-recon-item:hover {
+            border-color: rgba(124, 213, 177, 0.3);
+            background: rgba(124, 213, 177, 0.04);
+        }
+
         html.light-mode .modal-overlay {
             background: rgba(0, 0, 0, 0.4);
         }
@@ -512,8 +551,13 @@
 
             <!-- Recon Table -->
             <div class="glass-card">
-                <div class="glass-card-header">
-                    <h3 id="recon-table-title"><i class="ti ti-arrows-exchange"></i> Reconciliation Details</h3>
+                <div class="glass-card-header" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+                    <h3 id="recon-table-title" style="margin:0;"><i class="ti ti-arrows-exchange"></i> Reconciliation Details</h3>
+                    <div id="brs-table-actions" style="display:flex;align-items:center;gap:10px;">
+                        <button class="topbar-btn" id="btn-auto-reconcile" onclick="openAutoReconModal()" style="display:inline-flex;align-items:center;gap:6px;background:var(--color-accent, #7cd5b1);color:var(--color-primary-btn-text, #06140f);border:none;border-radius:8px;padding:7px 15px;font-size:12.5px;font-weight:700;cursor:pointer;transition:all .2s ease;box-shadow:0 2px 10px rgba(124,213,177,0.25);">
+                            <i class="ti ti-wand"></i> Auto-Reconcile (AI Engine)
+                        </button>
+                    </div>
                 </div>
                 <div style="overflow-x:auto;padding:0 0 8px 0;">
                     <table style="width:100%;border-collapse:collapse;font-size:13px;" id="recon-data-table">
@@ -524,6 +568,45 @@
                             <!-- Dynamic rows -->
                         </tbody>
                     </table>
+                </div>
+            </div>
+
+            <!-- Auto-Reconciliation Review Overlay Modal -->
+            <div id="auto-recon-modal" class="modal-overlay" style="display:none;z-index:99999;">
+                <div class="modal-card" style="width: 900px; max-width: 95%; max-height: 90vh; display: flex; flex-direction: column;">
+                    
+                    <!-- Modal Header -->
+                    <div class="modal-header" style="padding: 16px 24px; border-bottom: 1px solid var(--color-border); display: flex; align-items: center; justify-content: space-between; background: var(--color-bg-card, rgba(255,255,255,0.03));">
+                        <div style="display:flex;align-items:center;gap:12px;">
+                            <div style="width:38px;height:38px;border-radius:10px;background:rgba(124,213,177,0.15);display:flex;align-items:center;justify-content:center;color:var(--color-accent,#7cd5b1);font-size:20px;">
+                                <i class="ti ti-wand"></i>
+                            </div>
+                            <div>
+                                <h3 style="margin:0;font-size:16px;font-weight:700;color:var(--color-text-primary);">Automatic Reconciliation Review</h3>
+                                <p style="margin:2px 0 0 0;font-size:12px;color:var(--color-text-secondary);">Similarity matching between bank transactions and sales vouchers</p>
+                            </div>
+                        </div>
+                        <button class="modal-close-btn" onclick="closeAutoReconModal()" title="Close (Esc)"><i class="ti ti-x"></i></button>
+                    </div>
+
+                    <!-- Modal Body (Scrollable) -->
+                    <div class="modal-body" id="auto-recon-body" style="padding: 20px 24px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 20px;">
+                        <!-- Injected dynamically via reconciliations.js -->
+                    </div>
+
+                    <!-- Modal Footer -->
+                    <div class="modal-footer" style="padding: 14px 24px; border-top: 1px solid var(--color-border); display: flex; align-items: center; justify-content: space-between; background: var(--color-bg-surface);">
+                        <div id="auto-recon-summary-badge" style="font-size:12.5px;color:var(--color-text-secondary);font-weight:600;">
+                            <span id="auto-recon-ready-count" style="color:var(--color-accent,#7cd5b1);">0 matches ready to commit</span>
+                        </div>
+                        <div style="display:flex;gap:10px;">
+                            <button type="button" class="btn-modal-cancel" onclick="closeAutoReconModal()">Cancel</button>
+                            <button type="button" class="btn-modal-submit" id="btn-accept-reconciliations" onclick="acceptReconciliations()">
+                                <i class="ti ti-check"></i> Accept &amp; Confirm Reconciliations
+                            </button>
+                        </div>
+                    </div>
+
                 </div>
             </div>
 

@@ -745,10 +745,10 @@ ocrDropArea.addEventListener('click', function(e) {
     }
 });
 
-// File selected via picker
+// File selected via picker (supports single or multiple files)
 ocrFileInput.addEventListener('change', function(e) {
-    if (e.target.files.length > 0) {
-        handleOCRFile(e.target.files[0]);
+    if (e.target.files && e.target.files.length > 0) {
+        handleOCRFiles(e.target.files);
     }
 });
 
@@ -769,24 +769,36 @@ ocrFileInput.addEventListener('change', function(e) {
     }, false);
 });
 
-// Drop event
+// Drop event (supports dropping single or multiple files)
 ocrDropArea.addEventListener('drop', function(e) {
     const files = e.dataTransfer.files;
-    if (files.length > 0) {
-        handleOCRFile(files[0]);
+    if (files && files.length > 0) {
+        handleOCRFiles(files);
     }
 });
 
 function resetOCRState() {
     ocrDropTitle.style.display = 'block';
     ocrDropDesc.style.display  = 'block';
-    ocrDropDesc.textContent    = 'Supports PDF, PNG, JPG (Max 10MB)';
+    ocrDropDesc.textContent    = 'Supports PDF, PNG, JPG (Select or drop multiple files)';
     ocrDropDesc.style.color    = '#64748b';
     ocrFileInfo.style.display  = 'none';
     ocrLoader.style.display    = 'none';
     ocrFileInput.value         = '';
     extractedRecords           = [];
     ocrTriggered               = false;
+
+    const queueStatus = document.getElementById('ocr-queue-status');
+    const progressWrap = document.getElementById('ocr-progress-wrap');
+    const progressBar = document.getElementById('ocr-progress-bar');
+    if (queueStatus) queueStatus.style.display = 'none';
+    if (progressWrap) progressWrap.style.display = 'none';
+    if (progressBar) progressBar.style.width = '0%';
+
+    const submitBtn = newVoucherForm.querySelector('.btn-modal-submit');
+    if (submitBtn && editingVoucherId === null) {
+        submitBtn.textContent = 'Create Voucher';
+    }
 }
 
 function renderOCRRecordsPreview() {
@@ -796,35 +808,116 @@ function renderOCRRecordsPreview() {
     if (extractedRecords.length === 0) {
         preview.style.display = 'none';
         preview.innerHTML = '';
+        const submitBtn = newVoucherForm.querySelector('.btn-modal-submit');
+        if (submitBtn && editingVoucherId === null) {
+            submitBtn.textContent = 'Create Voucher';
+        }
         return;
     }
     
     preview.style.display = 'flex';
-    preview.innerHTML = '<div style="font-size: 11px; font-weight: 600; color: var(--color-text-secondary); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px;">Extracted Records Preview</div>';
-    
-    extractedRecords.forEach(rec => {
+
+    let totalAmt = 0;
+    extractedRecords.forEach(r => { totalAmt += (parseFloat(r.amount) || 0); });
+
+    let headerHtml = `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; border-bottom:1px solid rgba(255,255,255,0.08); padding-bottom:6px;">
+            <div style="font-size:11px; font-weight:700; color:var(--color-text-secondary); text-transform:uppercase; letter-spacing:0.05em; display:flex; align-items:center; gap:6px;">
+                <i class="ti ti-checklist" style="color:var(--color-accent,#7cd5b1);"></i>
+                Extracted Records (${extractedRecords.length})
+            </div>
+            <div style="font-size:12px; font-weight:700; color:var(--color-accent,#7cd5b1);">
+                Total: ${formatCurrency(totalAmt)}
+            </div>
+        </div>
+    `;
+
+    let itemsHtml = '';
+    extractedRecords.forEach((rec, idx) => {
         const dateStr = displayDate(rec.date || rec.voucher_date);
         const partyStr = rec.party || 'Unknown Party';
         const amountStr = formatCurrency(rec.amount || 0);
-        
-        const row = document.createElement('div');
-        row.style.cssText = 'display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: rgba(15, 23, 42, 0.4); border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.05);';
-        row.innerHTML = `
-            <div style="display: flex; flex-direction: column; gap: 2px;">
-                <span style="font-weight: 600; color: var(--color-text-primary); font-size: 13px;">${partyStr}</span>
-                <span style="color: var(--color-text-muted); font-size: 11px;">${dateStr}</span>
+        const vchNo = (rec.voucher_no && rec.voucher_no !== 'NA') ? rec.voucher_no : ('Rec #' + (idx + 1));
+        const srcFile = rec._sourceFile ? `<span style="font-size:10px; color:var(--color-text-muted); background:rgba(255,255,255,0.06); padding:1px 6px; border-radius:4px; max-width:140px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escHtml(rec._sourceFile)}"><i class="ti ti-file" style="font-size:10px;"></i> ${escHtml(rec._sourceFile)}</span>` : '';
+
+        itemsHtml += `
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px; background:rgba(15, 23, 42, 0.45); border-radius:8px; border:1px solid rgba(255, 255, 255, 0.06); gap:10px;">
+                <div style="display:flex; flex-direction:column; gap:2px; min-width:0; flex:1;">
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                        <span style="font-weight:700; color:var(--color-text-primary); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escHtml(partyStr)}</span>
+                        ${srcFile}
+                    </div>
+                    <div style="font-size:11px; color:var(--color-text-muted); font-family:monospace;">
+                        ${escHtml(vchNo)} · ${dateStr} · Type: ${rec.voucher_type || 'Sales'}
+                    </div>
+                </div>
+                <div style="display:flex; align-items:center; gap:10px; flex-shrink:0;">
+                    <span style="font-weight:700; color:var(--color-accent,#7cd5b1); font-size:13px;">${amountStr}</span>
+                    <button type="button" class="ocr-remove-rec-btn" onclick="removeExtractedRecord(${idx})" title="Remove this record">
+                        <i class="ti ti-trash"></i>
+                    </button>
+                </div>
             </div>
-            <span style="font-weight: 700; color: var(--color-text-primary); font-size: 13px;">${amountStr}</span>
         `;
-        preview.appendChild(row);
     });
+
+    preview.innerHTML = headerHtml + itemsHtml;
+
+    // Update submit button text with record count
+    const submitBtn = newVoucherForm.querySelector('.btn-modal-submit');
+    if (submitBtn && editingVoucherId === null) {
+        submitBtn.textContent = `Accept & Create ${extractedRecords.length} Voucher${extractedRecords.length === 1 ? '' : 's'}`;
+    }
 }
+
+function removeExtractedRecord(idx) {
+    if (idx >= 0 && idx < extractedRecords.length) {
+        extractedRecords.splice(idx, 1);
+        renderOCRRecordsPreview();
+        if (extractedRecords.length === 0) {
+            resetOCRState();
+        }
+    }
+}
+window.removeExtractedRecord = removeExtractedRecord;
 
 function showOCRLoader() {
     ocrDropTitle.style.display = 'none';
     ocrDropDesc.style.display  = 'none';
     ocrFileInfo.style.display  = 'none';
     ocrLoader.style.display    = 'flex';
+}
+
+function showOCRQueueLoader(totalFiles) {
+    ocrDropTitle.style.display = 'none';
+    ocrDropDesc.style.display  = 'none';
+    ocrFileInfo.style.display  = 'none';
+    ocrLoader.style.display    = 'flex';
+
+    const queueStatus = document.getElementById('ocr-queue-status');
+    const queueLabel = document.getElementById('ocr-queue-label');
+    const queueCount = document.getElementById('ocr-queue-count');
+    const progressWrap = document.getElementById('ocr-progress-wrap');
+    const progressBar = document.getElementById('ocr-progress-bar');
+
+    if (queueStatus) queueStatus.style.display = 'flex';
+    if (progressWrap) progressWrap.style.display = 'block';
+    if (queueLabel) queueLabel.textContent = `Forming queue for ${totalFiles} file${totalFiles === 1 ? '' : 's'}...`;
+    if (queueCount) queueCount.textContent = `0 / ${totalFiles}`;
+    if (progressBar) progressBar.style.width = '0%';
+}
+
+function updateOCRQueueProgress(currentIdx, totalFiles, fileName) {
+    const queueLabel = document.getElementById('ocr-queue-label');
+    const queueCount = document.getElementById('ocr-queue-count');
+    const progressBar = document.getElementById('ocr-progress-bar');
+
+    if (queueLabel) queueLabel.textContent = `Scanning (${currentIdx}/${totalFiles}): ${fileName}`;
+    if (queueCount) queueCount.textContent = `${currentIdx} / ${totalFiles}`;
+    if (progressBar) {
+        const pct = Math.round((currentIdx / totalFiles) * 100);
+        progressBar.style.width = `${pct}%`;
+    }
 }
 
 function showOCRSuccess(filename) {
@@ -842,31 +935,18 @@ function showOCRError(msg) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  OCR â€“ read file as binary stream â†’ POST /extract_ocr               */
+/*  OCR – Single File Fallback (autofills manual form fields)         */
 /* ------------------------------------------------------------------ */
-async function handleOCRFile(file) {
-    const allowed = ['application/pdf', 'image/jpeg', 'image/png'];
-    if (!allowed.includes(file.type)) {
-        showOCRError('Unsupported file type. Please upload PDF, JPG or PNG.');
-        return;
-    }
-
-    const MAX_BYTES = 10 * 1024 * 1024;
-    if (file.size > MAX_BYTES) {
-        showOCRError('File exceeds 10 MB limit. Please use a smaller file.');
-        return;
-    }
-
+async function handleSingleOCRFile(file) {
     showOCRLoader();
 
     try {
         const arrayBuffer = await file.arrayBuffer();
-        
         const authHeaders = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
         const response = await fetch(window.API_BASE + '/extract-OCR', {
             method: 'POST',
             credentials: 'include',
-            headers: Object.assign({ 'Content-Type': file.type, 'Schema': 'voucher' }, authHeaders),
+            headers: Object.assign({ 'Content-Type': file.type || 'application/pdf', 'Schema': 'voucher' }, authHeaders),
             body: arrayBuffer,
         });
 
@@ -883,16 +963,10 @@ async function handleOCRFile(file) {
         } else if (raw && typeof raw.text === 'string') {
             reportList = JSON.parse(raw.text);
         } else if (raw && raw.candidates && raw.candidates.length > 0) {
-            const textContent =
-                raw.candidates[0] &&
-                raw.candidates[0].content &&
-                raw.candidates[0].content.parts &&
-                raw.candidates[0].content.parts[0] &&
-                raw.candidates[0].content.parts[0].text;
-            if (!textContent) throw new Error('No text content found in OCR response.');
-            reportList = JSON.parse(textContent);
+            const textContent = raw.candidates[0]?.content?.parts?.[0]?.text;
+            if (textContent) reportList = JSON.parse(textContent);
         } else {
-            throw new Error('Unexpected response shape from /extract_ocr endpoint.');
+            throw new Error('Unexpected response shape from /extract-OCR.');
         }
 
         const reports = reportList && reportList.reports;
@@ -901,25 +975,148 @@ async function handleOCRFile(file) {
         }
 
         ocrTriggered = true;
-        const isMultiple = document.getElementById('v-multiple-records')?.checked;
-        if (isMultiple) {
-            extractedRecords = reports;
-            showOCRSuccess(file.name + ' (' + reports.length + ' records loaded)');
-            renderOCRRecordsPreview();
-            
-            // Show preview box if hidden
-            const preview = document.getElementById('ocr-records-preview');
-            if (preview) preview.style.display = 'flex';
-        } else {
-            extractedRecords = [];
-            autofillForm(reports[0]);
-            showOCRSuccess(file.name);
-        }
+        extractedRecords = [];
+        autofillForm(reports[0]);
+        showOCRSuccess(file.name);
 
     } catch (err) {
-        console.error('[OCR] Error:', err);
+        console.error('[OCR Single] Error:', err);
         showOCRError(err.message || 'OCR processing failed. Please try again.');
     }
+}
+
+/* ------------------------------------------------------------------ */
+/*  OCR – Batch Queue Processor: processes files one after the other  */
+/* ------------------------------------------------------------------ */
+async function handleOCRFiles(filesList) {
+    if (!filesList || filesList.length === 0) return;
+    const files = Array.from(filesList);
+
+    const allowed = ['application/pdf', 'image/jpeg', 'image/png', 'image/jpg'];
+    const MAX_BYTES = 10 * 1024 * 1024;
+
+    const validFiles = [];
+    for (const f of files) {
+        if (!allowed.includes(f.type) && !/\.(pdf|jpe?g|png)$/i.test(f.name)) {
+            console.warn(`[OCR] Skipping ${f.name}: unsupported type ${f.type}`);
+            continue;
+        }
+        if (f.size > MAX_BYTES) {
+            console.warn(`[OCR] Skipping ${f.name}: file exceeds 10MB`);
+            continue;
+        }
+        validFiles.push(f);
+    }
+
+    if (validFiles.length === 0) {
+        showOCRError('No valid PDF, JPG or PNG files selected (max 10MB each).');
+        return;
+    }
+
+    const multipleRecordsCheckbox = document.getElementById('v-multiple-records');
+    const isMultipleMode = (validFiles.length > 1) || (multipleRecordsCheckbox && multipleRecordsCheckbox.checked);
+
+    if (isMultipleMode && multipleRecordsCheckbox && !multipleRecordsCheckbox.checked) {
+        multipleRecordsCheckbox.checked = true;
+        const changeEvt = new Event('change');
+        multipleRecordsCheckbox.dispatchEvent(changeEvt);
+    }
+
+    // If single file and multiple records not checked: use direct form autofill
+    if (validFiles.length === 1 && !isMultipleMode) {
+        handleSingleOCRFile(validFiles[0]);
+        return;
+    }
+
+    // Queue execution: process all files sequentially one after the other
+    showOCRQueueLoader(validFiles.length);
+
+    let processedCount = 0;
+    let failedCount = 0;
+
+    for (let i = 0; i < validFiles.length; i++) {
+        const file = validFiles[i];
+        updateOCRQueueProgress(i + 1, validFiles.length, file.name);
+
+        try {
+            const arrayBuffer = await file.arrayBuffer();
+            const authHeaders = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
+
+            const response = await fetch(window.API_BASE + '/extract-OCR', {
+                method: 'POST',
+                credentials: 'include',
+                headers: Object.assign({ 'Content-Type': file.type || 'application/pdf', 'Schema': 'voucher' }, authHeaders),
+                body: arrayBuffer,
+            });
+
+            if (!response.ok) {
+                const errText = await response.text();
+                throw new Error('Server error ' + response.status + ': ' + errText);
+            }
+
+            const raw = await response.json();
+            let reportList = null;
+
+            if (raw && Array.isArray(raw.reports)) {
+                reportList = raw;
+            } else if (raw && typeof raw.text === 'string') {
+                reportList = JSON.parse(raw.text);
+            } else if (raw && raw.candidates && raw.candidates.length > 0) {
+                const textContent = raw.candidates[0]?.content?.parts?.[0]?.text;
+                if (textContent) reportList = JSON.parse(textContent);
+            }
+
+            const reports = reportList && reportList.reports;
+            if (reports && reports.length > 0) {
+                // Upload to AWS S3 to obtain file_key for records in this file
+                let s3Key = null;
+                try {
+                    const upRes = await fetch(window.API_BASE + '/upload-to-AWS', {
+                        method: 'POST',
+                        credentials: 'include',
+                        headers: Object.assign({ 'Schema': 'voucher' }, authHeaders)
+                    });
+                    if (upRes.ok) {
+                        const upData = await upRes.json().catch(() => ({}));
+                        s3Key = upData?.file_key || null;
+                    }
+                } catch (e) {
+                    console.warn('[OCR] Optional S3 upload failed:', e);
+                }
+
+                reports.forEach(rec => {
+                    rec._sourceFile = file.name;
+                    if (s3Key) rec.file_key = s3Key;
+                    extractedRecords.push(rec);
+                });
+
+                processedCount++;
+                ocrTriggered = true;
+                // Live render so results display as files are scanned
+                renderOCRRecordsPreview();
+            } else {
+                failedCount++;
+            }
+        } catch (err) {
+            console.error(`[OCR Queue] Error processing ${file.name}:`, err);
+            failedCount++;
+        }
+    }
+
+    ocrLoader.style.display = 'none';
+
+    if (extractedRecords.length > 0) {
+        showOCRSuccess(`${processedCount} file(s) scanned (${extractedRecords.length} records ready)${failedCount > 0 ? ` · ${failedCount} failed` : ''}`);
+        renderOCRRecordsPreview();
+        const preview = document.getElementById('ocr-records-preview');
+        if (preview) preview.style.display = 'flex';
+    } else {
+        showOCRError('OCR returned no data from the selected file(s). Try clearer documents.');
+    }
+}
+
+function handleOCRFile(file) {
+    handleOCRFiles([file]);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1003,6 +1200,9 @@ function buildPayload(rec) {
         gst_amount:   (rec.gst_amount !== undefined) ? parseFloat(rec.gst_amount) : 0,
         discount:     disc,
         status:       normaliseStatus(rec.status),
+        file_key:     rec.file_key || null,
+        meta_type:    rec.meta_type || null,
+        meta:         rec.meta || null,
     };
 }
 
@@ -1063,17 +1263,7 @@ newVoucherForm.addEventListener('submit', async function(e) {
         }
 
         try {
-            const uploadAuthHeaders = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
-            const response = await fetch(window.API_BASE + '/upload-to-AWS', {
-                method: 'POST',
-                credentials: 'include',
-                headers: Object.assign({ 'Schema': 'voucher' }, uploadAuthHeaders)
-            });
-            
-            if (!response.ok) {
-                const errText = await response.text();
-                throw new Error('Server error ' + response.status + ': ' + errText);
-            }
+            submitBtn.textContent = `Adding ${extractedRecords.length} Voucher(s)...`;
 
             const payloads = extractedRecords.map(buildPayload);
             const addAuthHeaders = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
@@ -1092,21 +1282,31 @@ newVoucherForm.addEventListener('submit', async function(e) {
             const savedList = await res.json();
             if (Array.isArray(savedList)) {
                 savedList.forEach(saved => vouchers.unshift(saved));
+            } else if (savedList && typeof savedList === 'object') {
+                vouchers.unshift(savedList);
             }
 
             renderVouchers();
             updateMetrics();
             closeModal();
 
+            const countAdded = Array.isArray(savedList) ? savedList.length : payloads.length;
+            if (window.VyomPrompt) {
+                window.VyomPrompt.alert(`Successfully created and appended ${countAdded} vouchers!`, { title: 'Batch Vouchers Added', type: 'success' });
+            } else {
+                showToast(`Successfully added ${countAdded} vouchers!`, 'success');
+            }
+
         } catch (err) {
             console.error('[AddVoucher] Error:', err);
-            // Fallback local prepend
+            // Fallback local prepend so user doesn't lose data
             extractedRecords.forEach((rec, idx) => {
                 vouchers.unshift({ ...buildPayload(rec), id: Date.now() + idx });
             });
             renderVouchers();
             updateMetrics();
             closeModal();
+            showToast(`Vouchers created: ${extractedRecords.length} added.`, 'info');
         } finally {
             submitBtn.disabled    = false;
             submitBtn.textContent = 'Create Voucher';

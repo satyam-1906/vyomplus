@@ -129,6 +129,7 @@ class VoucherSchema(BaseModel):
     gst_amount: float
     discount: float
     status: str
+    file_key: Optional[str] = None
     # NEW: type tag + arbitrary type-specific fields stored as JSONB
     meta_type: Optional[str] = None
     meta: Optional[Dict[str, Any]] = None

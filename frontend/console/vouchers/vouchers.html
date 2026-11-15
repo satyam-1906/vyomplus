@@ -231,6 +231,24 @@
             border-color: var(--color-text-muted);
         }
 
+        .ocr-remove-rec-btn {
+            background: transparent;
+            border: none;
+            color: var(--color-text-muted);
+            cursor: pointer;
+            font-size: 14px;
+            padding: 4px;
+            border-radius: 4px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: color 0.15s, background 0.15s;
+        }
+        .ocr-remove-rec-btn:hover {
+            color: #ef4444;
+            background: rgba(239, 68, 68, 0.14);
+        }
+
         .modal-footer {
             padding: 12px 20px;
             border-top: 1px solid rgba(255, 255, 255, 0.08);
@@ -1025,16 +1043,16 @@
                     <label>Auto-fill from Document (OCR)</label>
                     <div class="form-group" style="display:flex; flex-direction:row; align-items:center; gap:8px; margin-bottom:8px;" id="ocr-checkbox-container">
                          <input type="checkbox" id="v-multiple-records" style="width:16px; height:16px; cursor:pointer; accent-color:#2563EB;">
-                         <label for="v-multiple-records" style="cursor:pointer; text-transform:none; font-size:12px; font-weight:500; color:var(--color-text-secondary);">Add multiple records</label>
+                         <label for="v-multiple-records" style="cursor:pointer; text-transform:none; font-size:12px; font-weight:500; color:var(--color-text-secondary);">Batch Voucher Upload (Multiple Files / Records)</label>
                     </div>
                     <!-- OCR Extracted Records Preview -->
-                    <div id="ocr-records-preview" style="display: none; margin-bottom: 12px; max-height: 200px; overflow-y: auto; padding: 10px; background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; flex-direction: column; gap: 8px;"></div>
+                    <div id="ocr-records-preview" style="display: none; margin-bottom: 12px; max-height: 240px; overflow-y: auto; padding: 10px; background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; flex-direction: column; gap: 8px;"></div>
                     
                     <div class="form-group">
                         <div class="ocr-drop-area" id="ocr-drop-area">
                             <i class="ti ti-cloud-upload ocr-icon"></i>
                             <div class="ocr-title" id="ocr-drop-title">Drag & drop your files here to auto-fill</div>
-                            <div class="ocr-desc" id="ocr-drop-desc">Supports PDF, PNG, JPG (Max 5MB)</div>
+                            <div class="ocr-desc" id="ocr-drop-desc">Supports PDF, PNG, JPG (Select or drop multiple files)</div>
                             
                             <!-- File info container -->
                             <div class="ocr-file-info" id="ocr-file-info">
@@ -1042,18 +1060,21 @@
                                 <span id="ocr-filename">invoice_0449.pdf</span>
                             </div>
                             
-                            <!-- Skeleton Loader -->
-                            <div class="ocr-loader" id="ocr-loader" style="flex-direction: column; align-items: stretch; gap: 10px; width: 100%; margin-top: 8px;">
-                                <div class="skeleton" style="height: 48px; border-radius: 8px; width: 100%;"></div>
-                                <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--color-primary, #2563EB);">
-                                    <div class="skeleton" style="width: 14px; height: 14px; border-radius: 50%;"></div>
-                                    <span>Scanning document with OCR...</span>
+                            <!-- Skeleton Loader & Queue Progress -->
+                            <div class="ocr-loader" id="ocr-loader" style="flex-direction: column; align-items: stretch; gap: 8px; width: 100%; margin-top: 8px;">
+                                <div id="ocr-queue-status" style="display:flex; align-items:center; justify-content:space-between; font-size:12px; color:var(--color-primary, #2563EB); font-weight:600;">
+                                    <span id="ocr-queue-label">Scanning documents with OCR...</span>
+                                    <span id="ocr-queue-count" style="font-family:monospace; background:rgba(37,99,235,0.15); padding:2px 8px; border-radius:10px;">1/1</span>
                                 </div>
+                                <div id="ocr-progress-wrap" style="width: 100%; height: 6px; background: rgba(255,255,255,0.08); border-radius: 4px; overflow: hidden;">
+                                    <div id="ocr-progress-bar" style="width: 0%; height: 100%; background: var(--color-accent, #7cd5b1); transition: width 0.3s ease;"></div>
+                                </div>
+                                <div class="skeleton" style="height: 36px; border-radius: 8px; width: 100%;"></div>
                             </div>
 
-                            <input type="file" id="ocr-file-input" style="display: none;" accept="image/*,application/pdf">
+                            <input type="file" id="ocr-file-input" style="display: none;" accept="image/*,application/pdf" multiple>
                             <button type="button" class="upload-btn-secondary" id="ocr-upload-trigger">
-                                <i class="ti ti-upload"></i> Upload File
+                                <i class="ti ti-upload"></i> Upload File(s)
                             </button>
                         </div>
                     </div>

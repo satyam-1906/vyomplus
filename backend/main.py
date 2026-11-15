@@ -982,6 +982,7 @@ async def upload_to_AWS(request: Request, current_uid: str = Depends(get_current
             print(f"Upload successful! ETag: {response['ETag']}")
         else:
             print(f"Upload failed with status code: {status_code}")
+        return {"status": "success", "file_key": s3_key}
     except ClientError as e:
         print(f"AWS Error: {e.response['Error']['Message']}")
         raise HTTPException(status_code=502, detail=f"AWS upload failed: {e.response['Error']['Message']}")
@@ -1001,6 +1002,7 @@ def add_voucher(payload: List[VoucherSchema], background_tasks: BackgroundTasks,
 
     vouchers_added = []
     for item in payload:
+        v_file_key = item.file_key or file_key
         voucher = Vouchers(
             unique_id=current_uid,
             voucher_type=item.voucher_type,
@@ -1012,7 +1014,7 @@ def add_voucher(payload: List[VoucherSchema], background_tasks: BackgroundTasks,
             gst_amount=item.gst_amount,
             discount=item.discount,
             status=item.status,
-            file_key=file_key,
+            file_key=v_file_key,
             meta_type=item.meta_type,
             meta=item.meta,
         )

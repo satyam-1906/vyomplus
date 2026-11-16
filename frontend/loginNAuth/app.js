@@ -56,24 +56,16 @@ async function register() {
     const password = document.getElementById('password').value;
     const registerBtn = document.getElementById('registerBtn');
 
-    // Add loading indicator
-    const originalText = registerBtn.innerHTML;
-    registerBtn.disabled = true;
-    registerBtn.innerHTML = 'Registering... <span class="spinner"></span>';
+    const vb = window.VyomButton;
+    if (vb) vb.setLoading(registerBtn, 'Registering…');
+    else { registerBtn.disabled = true; registerBtn.innerHTML = 'Registering... <span class="spinner"></span>'; }
 
-    const registrationData = {
-        email: email,
-        full_name: fullName,
-        mobile: mobile,
-        password: password
-    };
+    const registrationData = { email, full_name: fullName, mobile, password };
 
     try {
         const response = await fetch(API_BASE + '/create', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(registrationData)
         });
 
@@ -81,31 +73,30 @@ async function register() {
         const alertBanner = document.getElementById('alert-banner');
 
         if (response.ok) {
+            if (vb) vb.setSuccess(registerBtn, 'Registered!', 1200);
             alertBanner.style.backgroundColor = 'rgba(16, 185, 129, 0.15)';
             alertBanner.style.borderColor = 'var(--color-success)';
             alertBanner.textContent = 'Registration successful! Directing to verification...';
             alertBanner.style.display = 'block';
             localStorage.setItem('email', email);
             registrationForm.reset();
-            setTimeout(() => {
-                window.location.href = 'auth.html';
-            }, 1500);
+            setTimeout(() => { window.location.href = 'auth.html'; }, 1500);
         } else {
+            if (vb) vb.setError(registerBtn, 'Failed', 2200);
+            else { registerBtn.disabled = false; registerBtn.innerHTML = 'Register'; }
             alertBanner.style.backgroundColor = 'rgba(239, 68, 68, 0.15)';
             alertBanner.style.borderColor = 'var(--color-error)';
             alertBanner.textContent = 'Registration failed: ' + (data.detail || 'Please try again.');
             alertBanner.style.display = 'block';
-            registerBtn.disabled = false;
-            registerBtn.innerHTML = originalText;
         }
     } catch (error) {
+        if (vb) vb.setError(registerBtn, 'Error', 2200);
+        else { registerBtn.disabled = false; registerBtn.innerHTML = 'Register'; }
         const alertBanner = document.getElementById('alert-banner');
         alertBanner.style.backgroundColor = 'rgba(239, 68, 68, 0.15)';
         alertBanner.style.borderColor = 'var(--color-error)';
         alertBanner.textContent = 'An error occurred. Please try again.';
         alertBanner.style.display = 'block';
-        registerBtn.disabled = false;
-        registerBtn.innerHTML = originalText;
     }
 }
 
@@ -163,22 +154,16 @@ async function verify() {
     const email = localStorage.getItem('email');
     const verifyBtn = document.getElementById('verifyBtn');
 
-    // Add loading indicator
-    const originalText = verifyBtn.innerHTML;
-    verifyBtn.disabled = true;
-    verifyBtn.innerHTML = 'Verifying... <span class="spinner"></span>';
+    const vb = window.VyomButton;
+    if (vb) vb.setLoading(verifyBtn, 'Verifying…');
+    else { verifyBtn.disabled = true; verifyBtn.innerHTML = 'Verifying... <span class="spinner"></span>'; }
 
-    const verificationData = {
-        otp: otp,
-        email: email
-    };
+    const verificationData = { otp, email };
 
     try {
         const response = await fetch(API_BASE + '/verify', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(verificationData)
         });
 
@@ -186,29 +171,28 @@ async function verify() {
         const alertBanner = document.getElementById('alert-banner');
 
         if (response.ok) {
+            if (vb) vb.setSuccess(verifyBtn, 'Verified!', 1200);
             alertBanner.style.backgroundColor = 'rgba(16, 185, 129, 0.15)';
             alertBanner.style.borderColor = 'var(--color-success)';
             alertBanner.textContent = 'OTP verified! Redirecting to login page...';
             alertBanner.style.display = 'block';
-            setTimeout(() => {
-                window.location.href = 'login.html';
-            }, 1500);
+            setTimeout(() => { window.location.href = 'login.html'; }, 1500);
         } else {
+            if (vb) vb.setError(verifyBtn, 'Invalid OTP', 2200);
+            else { verifyBtn.disabled = false; verifyBtn.innerHTML = 'Verify OTP'; }
             alertBanner.style.backgroundColor = 'rgba(239, 68, 68, 0.15)';
             alertBanner.style.borderColor = 'var(--color-error)';
             alertBanner.textContent = 'OTP verification failed: ' + (data.detail || 'Please try again.');
             alertBanner.style.display = 'block';
-            verifyBtn.disabled = false;
-            verifyBtn.innerHTML = originalText;
         }
     } catch (error) {
+        if (vb) vb.setError(verifyBtn, 'Error', 2200);
+        else { verifyBtn.disabled = false; verifyBtn.innerHTML = 'Verify OTP'; }
         const alertBanner = document.getElementById('alert-banner');
         alertBanner.style.backgroundColor = 'rgba(239, 68, 68, 0.15)';
         alertBanner.style.borderColor = 'var(--color-error)';
         alertBanner.textContent = 'An error occurred. Please try again.';
         alertBanner.style.display = 'block';
-        verifyBtn.disabled = false;
-        verifyBtn.innerHTML = originalText;
     }
 }
 
@@ -226,22 +210,16 @@ async function login() {
     const password = document.getElementById('password').value;
     const loginBtn = document.getElementById('loginBtn');
 
-    // Add loading indicator
-    const originalText = loginBtn.innerHTML;
-    loginBtn.disabled = true;
-    loginBtn.innerHTML = 'Signing In... <span class="spinner"></span>';
+    const vb = window.VyomButton;
+    if (vb) vb.setLoading(loginBtn, 'Signing In…');
+    else { loginBtn.disabled = true; loginBtn.innerHTML = 'Signing In... <span class="spinner"></span>'; }
 
-    const loginData = {
-        email: email,
-        password: password
-    };
+    const loginData = { email, password };
 
     try {
         const response = await fetch(API_BASE + '/login', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(loginData)
         });
 
@@ -249,6 +227,7 @@ async function login() {
         const alertBanner = document.getElementById('alert-banner');
 
         if (response.ok) {
+            if (vb) vb.setSuccess(loginBtn, 'Welcome!', 1400);
             alertBanner.style.backgroundColor = 'rgba(16, 185, 129, 0.15)';
             alertBanner.style.borderColor = 'var(--color-success)';
             alertBanner.textContent = 'Login successful! Redirecting...';
@@ -303,21 +282,21 @@ async function login() {
             }, 1500);
 
         } else {
+            if (vb) vb.setError(loginBtn, 'Login Failed', 2400);
+            else { loginBtn.disabled = false; loginBtn.innerHTML = 'Sign In'; }
             alertBanner.style.backgroundColor = 'rgba(239, 68, 68, 0.15)';
             alertBanner.style.borderColor = 'var(--color-error)';
             alertBanner.textContent = 'Login failed: ' + (data.detail || 'Please try again.');
             alertBanner.style.display = 'block';
-            loginBtn.disabled = false;
-            loginBtn.innerHTML = originalText;
         }
     } catch (error) {
+        if (vb) vb.setError(loginBtn, 'Network Error', 2400);
+        else { loginBtn.disabled = false; loginBtn.innerHTML = 'Sign In'; }
         const alertBanner = document.getElementById('alert-banner');
         alertBanner.style.backgroundColor = 'rgba(239, 68, 68, 0.15)';
         alertBanner.style.borderColor = 'var(--color-error)';
         alertBanner.textContent = 'An error occurred. Please try again.';
         alertBanner.style.display = 'block';
-        loginBtn.disabled = false;
-        loginBtn.innerHTML = originalText;
     }
 }
 

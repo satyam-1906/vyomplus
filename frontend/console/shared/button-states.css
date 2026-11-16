@@ -1,0 +1,153 @@
+/* ==========================================================================
+   VYOM+ Springy Button States Design System
+   Provides micro-spinner loading, springy success, error wobble, and inactive states.
+   ========================================================================== */
+
+/* Base Spring Physics for All Buttons */
+button,
+.btn,
+.btn-primary,
+.btn-secondary,
+.btn-success,
+.btn-danger,
+.btn-modal-submit,
+.btn-modal-cancel,
+.topbar-btn,
+.onboarding-btn,
+.auth-btn,
+.upload-btn-secondary,
+.mini-btn,
+input[type="submit"],
+input[type="button"] {
+    position: relative;
+    transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1),
+                background-color 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+                border-color 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+                color 0.2s ease,
+                box-shadow 0.24s cubic-bezier(0.34, 1.56, 0.64, 1),
+                opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    transform-origin: center center;
+    box-sizing: border-box;
+}
+
+/* Delightful Spring Click Feedback */
+button:active:not(:disabled):not([data-btn-state="loading"]):not([data-btn-state="inactive"]),
+.btn:active:not(:disabled):not([data-btn-state="loading"]):not([data-btn-state="inactive"]),
+.topbar-btn:active:not(:disabled):not([data-btn-state="loading"]):not([data-btn-state="inactive"]),
+.btn-modal-submit:active:not(:disabled):not([data-btn-state="loading"]):not([data-btn-state="inactive"]),
+.onboarding-btn:active:not(:disabled):not([data-btn-state="loading"]):not([data-btn-state="inactive"]),
+.auth-btn:active:not(:disabled):not([data-btn-state="loading"]):not([data-btn-state="inactive"]) {
+    transform: scale(0.96) translateY(1px);
+    transition: transform 0.1s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+}
+
+/* ==========================================================================
+   1. LOADING STATE with Spring Micro-Spinner
+   ========================================================================== */
+[data-btn-state="loading"],
+.btn-state-loading {
+    cursor: wait !important;
+    pointer-events: none !important;
+    user-select: none !important;
+    position: relative;
+    opacity: 0.88 !important;
+    transform: scale(0.985);
+}
+
+.vyom-btn-spinner {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    margin-right: 7px;
+    border: 2px solid currentColor;
+    border-right-color: transparent !important;
+    border-radius: 50%;
+    vertical-align: middle;
+    flex-shrink: 0;
+    box-sizing: border-box;
+    animation: vyomBtnSpin 0.65s linear infinite;
+}
+
+@keyframes vyomBtnSpin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+/* ==========================================================================
+   2. SUCCESS STATE with Spring Bounce & Checkmark
+   ========================================================================== */
+[data-btn-state="success"],
+.btn-state-success {
+    background-color: #10b981 !important;
+    border-color: #10b981 !important;
+    color: #ffffff !important;
+    box-shadow: 0 4px 18px rgba(16, 185, 129, 0.45) !important;
+    animation: vyomBtnSpringSuccess 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    pointer-events: none;
+}
+
+[data-btn-state="success"] i,
+.btn-state-success i {
+    color: #ffffff !important;
+}
+
+@keyframes vyomBtnSpringSuccess {
+    0% { transform: scale(0.92); }
+    50% { transform: scale(1.06); }
+    75% { transform: scale(0.98); }
+    100% { transform: scale(1); }
+}
+
+/* ==========================================================================
+   3. ERROR STATE with Spring Wobble
+   ========================================================================== */
+[data-btn-state="error"],
+.btn-state-error {
+    background-color: #ef4444 !important;
+    border-color: #ef4444 !important;
+    color: #ffffff !important;
+    box-shadow: 0 4px 18px rgba(239, 68, 68, 0.45) !important;
+    animation: vyomBtnSpringWobble 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) forwards;
+    pointer-events: none;
+}
+
+[data-btn-state="error"] i,
+.btn-state-error i {
+    color: #ffffff !important;
+}
+
+@keyframes vyomBtnSpringWobble {
+    0% { transform: translateX(0) scale(1); }
+    15% { transform: translateX(-6px) scale(0.98); }
+    30% { transform: translateX(6px) scale(1.02); }
+    50% { transform: translateX(-4px) scale(0.99); }
+    70% { transform: translateX(4px) scale(1.01); }
+    85% { transform: translateX(-2px) scale(1); }
+    100% { transform: translateX(0) scale(1); }
+}
+
+/* ==========================================================================
+   4. INACTIVE / DISABLED STATE with Smooth Desaturation
+   ========================================================================== */
+[data-btn-state="inactive"],
+.btn-state-inactive,
+button:disabled:not([data-btn-state="loading"]):not([data-btn-state="success"]):not([data-btn-state="error"]),
+.topbar-btn:disabled,
+.btn-modal-submit:disabled,
+.onboarding-btn:disabled {
+    opacity: 0.42 !important;
+    cursor: not-allowed !important;
+    pointer-events: none !important;
+    transform: none !important;
+    box-shadow: none !important;
+    filter: grayscale(0.2);
+}
+
+/* Smooth State Content Transitions */
+.vyom-btn-content {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+}

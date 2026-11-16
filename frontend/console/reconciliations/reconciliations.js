@@ -796,8 +796,12 @@ async function acceptReconciliations() {
 
     const acceptBtn = document.getElementById('btn-accept-reconciliations');
     if (acceptBtn) {
-        acceptBtn.disabled = true;
-        acceptBtn.innerHTML = '<div class="spinner" style="width:14px;height:14px;display:inline-block;vertical-align:middle;margin-right:6px;"></div> Committing...';
+        if (window.VyomButton) {
+            window.VyomButton.setLoading(acceptBtn, 'Committing…');
+        } else {
+            acceptBtn.disabled = true;
+            acceptBtn.innerHTML = '<div class="spinner" style="width:14px;height:14px;display:inline-block;vertical-align:middle;margin-right:6px;"></div> Committing...';
+        }
     }
 
     try {
@@ -832,8 +836,12 @@ async function acceptReconciliations() {
             alert('Failed to commit reconciliations: ' + err.message);
         }
         if (acceptBtn) {
-            acceptBtn.disabled = false;
-            acceptBtn.innerHTML = '<i class="ti ti-check"></i> Accept &amp; Confirm Reconciliations';
+            if (window.VyomButton) {
+                window.VyomButton.setError(acceptBtn, 'Commit Failed', 2200);
+            } else {
+                acceptBtn.disabled = false;
+                acceptBtn.innerHTML = '<i class="ti ti-check"></i> Accept &amp; Confirm Reconciliations';
+            }
         }
     }
 }

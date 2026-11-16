@@ -314,7 +314,9 @@ btnReject.addEventListener('click', async () => {
     if (!confirmed) return;
 
     const item = pendingQueue[currentIndex];
-    btnReject.disabled = true;
+    const vbReject = window.VyomButton;
+    if (vbReject) vbReject.setLoading(btnReject, 'Rejecting…');
+    else btnReject.disabled = true;
     try {
         const uid = window.VyomUser ? window.VyomUser.getUniqueId() : (localStorage.getItem('unique_id') || '');
         const rejectHeaders = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
@@ -337,9 +339,11 @@ btnReject.addEventListener('click', async () => {
         await loadStats();
         renderCurrentVoucher();
     } catch (e) {
+        if (window.VyomButton) window.VyomButton.setError(btnReject, 'Error', 1800);
         notify(e.message, 'error');
     } finally {
-        btnReject.disabled = false;
+        if (window.VyomButton) window.VyomButton.reset(btnReject);
+        else btnReject.disabled = false;
     }
 });
 
@@ -353,7 +357,9 @@ btnSaveNext.addEventListener('click', async () => {
     if (!payload.party)      { notify('Party name is required.',     'error'); return; }
     if (!payload.date)       { notify('Date is required.',           'error'); return; }
 
-    btnSaveNext.disabled = true;
+    const vbSave = window.VyomButton;
+    if (vbSave) vbSave.setLoading(btnSaveNext, 'Approving…');
+    else btnSaveNext.disabled = true;
     try {
         const uid = window.VyomUser ? window.VyomUser.getUniqueId() : (localStorage.getItem('unique_id') || '');
         const acceptHeaders = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
@@ -377,14 +383,17 @@ btnSaveNext.addEventListener('click', async () => {
             }
             throw new Error(detail);
         }
+        if (window.VyomButton) window.VyomButton.setSuccess(btnSaveNext, 'Approved!', 1200);
         notify('Voucher approved and saved to ledger!', 'success');
         pendingQueue.splice(currentIndex, 1);
         await loadStats();
         renderCurrentVoucher();
     } catch (e) {
+        if (window.VyomButton) window.VyomButton.setError(btnSaveNext, 'Error', 1800);
         notify(e.message, 'error');
     } finally {
-        btnSaveNext.disabled = false;
+        if (window.VyomButton) window.VyomButton.reset(btnSaveNext);
+        else btnSaveNext.disabled = false;
     }
 });
 

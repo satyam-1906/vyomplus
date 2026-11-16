@@ -251,9 +251,8 @@
 
     document.addEventListener('DOMContentLoaded', initDynamicBackground);
 
-    // Auto-load VyomPrompt and VyomSkeleton if not explicitly included
+    // Auto-load VyomPrompt, VyomSkeleton and VyomButton if not explicitly included
     function ensureSharedModules() {
-        if (window.VyomPrompt && window.VyomSkeleton) return;
         const isSubfolder = window.location.pathname.includes('/reports/ITC/');
         const sharedPrefix = isSubfolder ? '../../shared/' : '../shared/';
         if (!window.VyomPrompt && !document.querySelector('script[src*="prompts.js"]')) {
@@ -264,6 +263,11 @@
         if (!window.VyomSkeleton && !document.querySelector('script[src*="skeleton.js"]')) {
             const s = document.createElement('script');
             s.src = sharedPrefix + 'skeleton.js';
+            document.head.appendChild(s);
+        }
+        if (!window.VyomButton && !document.querySelector('script[src*="button-states.js"]')) {
+            const s = document.createElement('script');
+            s.src = sharedPrefix + 'button-states.js';
             document.head.appendChild(s);
         }
     }

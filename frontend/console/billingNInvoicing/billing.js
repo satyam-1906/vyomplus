@@ -1279,8 +1279,13 @@ generateBtn.addEventListener('click', async function (e) {
         }
     }
 
-    generateBtn.disabled = true;
-    generateBtn.innerHTML = '<i class="ti ti-loader-2" style="display:inline-block;animation:spin 1s linear infinite;"></i> Generating…';
+    const _vb = window.VyomButton;
+    if (_vb) {
+        _vb.setLoading(generateBtn, 'Generating…');
+    } else {
+        generateBtn.disabled = true;
+        generateBtn.innerHTML = '<i class="ti ti-loader-2" style="display:inline-block;animation:spin 1s linear infinite;"></i> Generating…';
+    }
 
     // ── Step 1: Generate & Download PDF Immediately ───────────────────────────
     try {
@@ -1339,8 +1344,12 @@ generateBtn.addEventListener('click', async function (e) {
     } catch (err) {
         console.error('PDF Error:', err);
         if (typeof showToast === 'function') showToast('Failed to generate PDF.', 'error');
-        generateBtn.disabled = false;
-        generateBtn.innerHTML = `<i class="ti ti-file-invoice"></i> Generate &amp; Download ${type}`;
+        if (window.VyomButton) {
+            window.VyomButton.setError(generateBtn, 'PDF Failed', 2000);
+        } else {
+            generateBtn.disabled = false;
+            generateBtn.innerHTML = `<i class="ti ti-file-invoice"></i> Generate &amp; Download ${type}`;
+        }
         return;
     }
 
@@ -1410,8 +1419,12 @@ generateBtn.addEventListener('click', async function (e) {
 
     // Reset and clean up
     renderFormTemplate(type);
-    generateBtn.disabled = false;
-    generateBtn.innerHTML = `<i class="ti ti-file-invoice"></i> Generate &amp; Download ${type}`;
+    if (window.VyomButton) {
+        window.VyomButton.setSuccess(generateBtn, 'Generated!', 1500);
+    } else {
+        generateBtn.disabled = false;
+        generateBtn.innerHTML = `<i class="ti ti-file-invoice"></i> Generate &amp; Download ${type}`;
+    }
 });
 
 // ── VOUCHER LISTING & FILTERS ─────────────────────────────────────────────────
@@ -1851,9 +1864,13 @@ document.getElementById('confirm-yes-btn').addEventListener('click', async funct
                 return;
             }
 
-            const origBtnHtml = saveUploadBtn.innerHTML;
-            saveUploadBtn.disabled = true;
-            saveUploadBtn.innerHTML = '<i class="ti ti-loader-2" style="animation:spin 1s linear infinite;"></i> Creating Template…';
+            const _vbUp = window.VyomButton;
+            if (_vbUp) {
+                _vbUp.setLoading(saveUploadBtn, 'Creating Template…');
+            } else {
+                saveUploadBtn.disabled = true;
+                saveUploadBtn.innerHTML = '<i class="ti ti-loader-2" style="animation:spin 1s linear infinite;"></i> Creating Template…';
+            }
 
             try {
                 const authHeaders = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
@@ -1899,16 +1916,24 @@ document.getElementById('confirm-yes-btn').addEventListener('click', async funct
                     newCard.click();
                     newCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                 }
+                if (window.VyomButton) {
+                    window.VyomButton.setSuccess(saveUploadBtn, 'Uploaded!', 1500);
+                }
             } catch (err) {
                 console.error('[tpl] custom upload failed', err);
+                if (window.VyomButton) {
+                    window.VyomButton.setError(saveUploadBtn, 'Failed', 2000);
+                }
                 if (typeof showToast === 'function') {
                     showToast(`Upload failed: ${err.message}`, 'error');
                 } else {
                     (window.VyomPrompt ? window.VyomPrompt.alert(`Failed to create template: ${err.message}`, { title: 'Template Error', type: 'danger' }) : alert(`Failed to create template: ${err.message}`));
                 }
             } finally {
-                saveUploadBtn.disabled = false;
-                saveUploadBtn.innerHTML = origBtnHtml;
+                if (!window.VyomButton) {
+                    saveUploadBtn.disabled = false;
+                    saveUploadBtn.innerHTML = '<i class="ti ti-device-floppy"></i> Save Template';
+                }
             }
         });
     }

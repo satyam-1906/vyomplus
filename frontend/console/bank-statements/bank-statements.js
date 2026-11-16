@@ -544,8 +544,9 @@ newStatementForm.addEventListener('submit', async function(e) {
     e.preventDefault();
 
     const submitBtn = newStatementForm.querySelector('.btn-modal-submit');
-    submitBtn.disabled   = true;
-    submitBtn.innerHTML  = '<div class="spinner" style="border-color:rgba(255,255,255,0.2);border-top-color:#fff;"></div> Saving&hellip;';
+    const vb = window.VyomButton;
+    if (vb) vb.setLoading(submitBtn, 'Saving…');
+    else { submitBtn.disabled = true; submitBtn.innerHTML = '<div class="spinner" style="border-color:rgba(255,255,255,0.2);border-top-color:#fff;"></div> Saving&hellip;'; }
 
     if (editingRecordId !== null) {
         const payload = {
@@ -660,8 +661,7 @@ newStatementForm.addEventListener('submit', async function(e) {
         return;
     }
     
-    function buildPayload(rec) {
-        return {
+    function buildPayload(rec) {        return {
             bank_name:       rec.bank_name || 'NA',
             account_number:  rec.account_number || rec.account_no || 'NA',
             referrence_no:   rec.referrence_no || rec.ref_no || 'NA',
@@ -722,10 +722,9 @@ newStatementForm.addEventListener('submit', async function(e) {
         updateMetrics();
         closeModal();
     } finally {
-        submitBtn.disabled  = false;
-        submitBtn.innerHTML = '<i class="ti ti-device-floppy"></i> Save Statement';
-    }
-});
+        if (window.VyomButton) window.VyomButton.reset(submitBtn);
+        else { submitBtn.disabled  = false; submitBtn.innerHTML = '<i class="ti ti-device-floppy"></i> Save Statement'; }
+    }});
 
 /* ------------------------------------------------------------------ */
 /*  Record Actions & Dropdown Controls                                */

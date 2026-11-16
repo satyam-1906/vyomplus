@@ -114,14 +114,14 @@
                         <p>Two-factor auth, password reset</p>
                     </div>
                 </a>
-                <a href="#" class="profile-menu-card">
+                <a href="javascript:void(0)" class="profile-menu-card" onclick="if (window.VyomPrompt) VyomPrompt.alert('Notification digest and email alert preferences are synced with your organization profile.', { title: 'Notification Preferences', type: 'info' });">
                     <div class="profile-menu-icon" style="background:rgba(37,99,235,.1);"><i class="ti ti-bell" style="color:#2563EB;"></i></div>
                     <div class="profile-menu-text">
                         <h4>Notifications</h4>
                         <p>Alert preferences &amp; email digest</p>
                     </div>
                 </a>
-                <a href="#" class="profile-menu-card">
+                <a href="../team/team.html" class="profile-menu-card">
                     <div class="profile-menu-icon" style="background:rgba(239,68,68,.1);"><i class="ti ti-users" style="color:#EF4444;"></i></div>
                     <div class="profile-menu-text">
                         <h4>Team &amp; Access</h4>
@@ -174,6 +174,7 @@
 
 async function confirmLogout(e) {
     if (e && e.preventDefault) e.preventDefault();
+    if (e && e.stopPropagation) e.stopPropagation();
     const ok = window.VyomPrompt ? await window.VyomPrompt.confirm(
         'Are you sure you want to log out of your Vyom account?',
         { title: 'Log Out', confirmText: 'Log Out', type: 'warning' }

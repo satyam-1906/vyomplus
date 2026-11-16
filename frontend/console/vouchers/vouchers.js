@@ -1213,8 +1213,13 @@ newVoucherForm.addEventListener('submit', async function(e) {
     e.preventDefault();
 
     const submitBtn = newVoucherForm.querySelector('.btn-modal-submit');
-    submitBtn.disabled    = true;
-    submitBtn.textContent = 'Saving…';
+    const _vb = window.VyomButton;
+    if (_vb) {
+        _vb.setLoading(submitBtn, 'Saving…');
+    } else {
+        submitBtn.disabled    = true;
+        submitBtn.textContent = 'Saving…';
+    }
 
     if (editingVoucherId !== null) {
         const payload = buildPayloadFromForm();
@@ -1246,8 +1251,11 @@ newVoucherForm.addEventListener('submit', async function(e) {
             console.error('[EditVoucher] Error:', err);
             notify('Failed to update voucher: ' + (err.message || 'Unknown error'), 'error');
         } finally {
-            submitBtn.disabled    = false;
-            submitBtn.textContent = 'Create Voucher';
+            if (window.VyomButton) window.VyomButton.reset(submitBtn);
+            else {
+                submitBtn.disabled    = false;
+                submitBtn.textContent = 'Create Voucher';
+            }
         }
         return;
     }
@@ -1308,8 +1316,11 @@ newVoucherForm.addEventListener('submit', async function(e) {
             closeModal();
             showToast(`Vouchers created: ${extractedRecords.length} added.`, 'info');
         } finally {
-            submitBtn.disabled    = false;
-            submitBtn.textContent = 'Create Voucher';
+            if (window.VyomButton) window.VyomButton.reset(submitBtn);
+            else {
+                submitBtn.disabled    = false;
+                submitBtn.textContent = 'Create Voucher';
+            }
         }
         return;
     }
@@ -1357,8 +1368,11 @@ newVoucherForm.addEventListener('submit', async function(e) {
             updateMetrics();
             closeModal();
         } finally {
-            submitBtn.disabled    = false;
-            submitBtn.textContent = 'Create Voucher';
+            if (window.VyomButton) window.VyomButton.reset(submitBtn);
+            else {
+                submitBtn.disabled    = false;
+                submitBtn.textContent = 'Create Voucher';
+            }
         }
     } else {
         try {
@@ -1389,8 +1403,11 @@ newVoucherForm.addEventListener('submit', async function(e) {
             updateMetrics();
             closeModal();
         } finally {
-            submitBtn.disabled    = false;
-            submitBtn.textContent = 'Create Voucher';
+            if (window.VyomButton) window.VyomButton.reset(submitBtn);
+            else {
+                submitBtn.disabled    = false;
+                submitBtn.textContent = 'Create Voucher';
+            }
         }
     }
 });

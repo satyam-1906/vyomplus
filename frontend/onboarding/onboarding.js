@@ -119,8 +119,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             recovery_email: valOrNull("recoveryEmail")
         };
 
-        submitBtn.disabled = true;
-        submitBtn.innerHTML = `Completing... <i class="ti ti-loader rotate"></i>`;
+        const vb = window.VyomButton;
+        if (vb) vb.setLoading(submitBtn, 'Submitting…');
+        else { submitBtn.disabled = true; submitBtn.innerHTML = `Completing... <i class="ti ti-loader rotate"></i>`; }
 
         try {
             const resp = await fetch(`${window.API_BASE}/onboarding/complete`, {
@@ -136,6 +137,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (resp.ok) {
                 // ✅ Only mark complete and redirect when the server confirms
                 localStorage.setItem("onboarding_complete", "true");
+                if (vb) vb.setSuccess(submitBtn, 'All Done! 🎉', 1200);
                 showToast("🎉 Welcome to VyomPlus! Redirecting to your dashboard…", "success");
                 setTimeout(() => {
                     window.location.href = "../console/overview/overview.html";
@@ -147,15 +149,15 @@ document.addEventListener("DOMContentLoaded", async () => {
                     const errData = await resp.json();
                     if (errData.detail) errorMsg = errData.detail;
                 } catch (_) {}
+                if (vb) vb.setError(submitBtn, 'Submission Failed', 2400);
+                else { submitBtn.disabled = false; submitBtn.innerHTML = `Complete Onboarding`; }
                 showToast(`Error (${resp.status}): ${errorMsg}`, "error");
-                submitBtn.disabled = false;
-                submitBtn.innerHTML = `Complete Onboarding`;
             }
         } catch (err) {
             // Network/server unreachable
+            if (vb) vb.setError(submitBtn, 'Network Error', 2400);
+            else { submitBtn.disabled = false; submitBtn.innerHTML = `Complete Onboarding`; }
             showToast("Network error — please check your connection and try again.", "error");
-            submitBtn.disabled = false;
-            submitBtn.innerHTML = `Complete Onboarding`;
         }
     });
 

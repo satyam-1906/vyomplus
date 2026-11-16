@@ -2,6 +2,7 @@
    VYOM+ Auth Pages - Tactile Neo-Fintech Design System
    DESIGN.md Specs: Kumbh Sans, Dual Light/Dark Themes
    ========================================================= */
+@import url('../console/shared/button-states.css');
 
 :root {
     --font-family: 'Kumbh Sans', -apple-system, BlinkMacSystemFont, sans-serif;

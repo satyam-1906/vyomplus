@@ -418,7 +418,17 @@ def format_bill_check_prompt(
                     f"Available: {u['available_qty']} {u['unit']}"
                 )
 
-    lines.append(f"\n📋 *Total Confirmed Items in List:* {len(all_bill_items)}")
+    lines.append(f"\n📋 *Current Bill List ({len(all_bill_items)}):*")
+    if all_bill_items:
+        for idx, entry in enumerate(all_bill_items, start=1):
+            unit_str = f" {entry['unit']}" if entry.get("unit") else ""
+            if entry.get("qty") is None:
+                lines.append(f"{idx}. *{entry['item']}* — Qty: _Not specified_")
+            else:
+                lines.append(f"{idx}. *{entry['item']}* — Qty: {entry['qty']}{unit_str}")
+    else:
+        lines.append("• _List is currently empty_")
+
     lines.append(
         "\nSend another *text list*, *voice note* 🎤, or *picture* 📷 to append more items, "
         "or choose an option below (*continue* / *cancel*):"

@@ -353,11 +353,20 @@ Upload a supplier invoice directly via WhatsApp:
 5. The extracted data appears in your pending review queue in the web console for final approval.
 
 #### 🧾 Generate Bill
-Quickly create a sales bill from your phone:
+Quickly create a sales bill from your phone using text, voice, or photo item lists:
 1. Select "Generate Bill" from the action drawer.
-2. The bot sends you an interactive **link button**.
-3. Tapping it opens the **Mobile Billing** interface in your phone's browser — pre-authenticated, no login screen needed.
-4. Fill in the billing form, generate the PDF, and download it — all from your phone.
+2. The bot asks you to send your item list as:
+   - A **text message** (e.g., `2 Basmati Rice, 5 Sugar, Cooking Oil`)
+   - A **voice note** dictating the items and quantities
+   - A **picture** of a printed or handwritten list
+   - Or reply **`continue`** to open the blank Mobile Billing form immediately.
+3. Each input is routed through its dedicated AI pipeline (voice transcription, VLM OCR, or text extraction), cross-checked live against your inventory (`stock`), and the bot replies with:
+   - **Available & Added to Bill** (items matching your stock requirement)
+   - **Not Available / Deficient Quantity** (out-of-stock, missing, or short-quantity items)
+   - **Current Bill List** (a numbered summary of all confirmed items and quantities currently queued)
+4. You can keep sending additional text lists, voice notes, or photos to **append** more items to the list, reply **`cancel`** to clear the entire list and start over, or reply **`continue`** to finalize.
+5. On **`continue`**, the bot sends a **custom Mobile Billing link** (`?uid=...&draft=...`) pre-loaded with your confirmed items and quantities (items without a specified quantity are pre-selected with an empty quantity field for you to fill in).
+6. Tapping the link opens **Mobile Billing** in your phone's browser — pre-authenticated, no login screen needed — where normal billing, PDF download, and inventory deduction work seamlessly.
 
 ### 11.4 Session Management
 The bot maintains your **conversation state** intelligently. If a flow is interrupted, the session can be reset so you can always start fresh without getting stuck in a broken state.
@@ -369,7 +378,7 @@ The bot maintains your **conversation state** intelligently. If a flow is interr
 The **Mobile Billing** module is a dedicated, mobile-optimized billing interface designed for business owners and field staff who need to raise invoices on the go — without access to a desktop computer.
 
 ### 12.1 Accessing Mobile Billing
-Mobile Billing is accessed via a **secure, personalized link** sent through WhatsApp. The link includes a session identifier that authenticates you automatically — no separate login screen required.
+Mobile Billing is accessed via a **secure, personalized link** sent through WhatsApp. The link includes a session identifier (`uid`) that authenticates you automatically — no separate login screen required. When launched after building an item list in WhatsApp chat, it also includes a `draft` token that pre-populates your confirmed items, rates, godowns, and quantities (leaving quantity blank for items where only the name was provided).
 
 ### 12.2 The Billing Form (Mobile-Optimized)
 The mobile billing form is designed for small screens and touch input:

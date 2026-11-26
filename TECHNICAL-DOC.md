@@ -290,12 +290,20 @@ The system relies on PostgreSQL with rich structured data and unstructured metad
 
 ### 6. Conversational WhatsApp Integration Bot
 * **Meta Cloud API Webhook**: Direct Webhook listener with verification challenge and event dispatcher.
-* **Stateful Flow Engine**: Interactive WhatsApp bot supporting menu navigation, document upload ingestion, link code verification, session resets, and live invoice query status.
+* **Stateful Flow Engine (`backend/utils/whatsapp.py`)**: Interactive WhatsApp bot supporting menu navigation, document upload ingestion, link code verification, session resets, and live invoice query status.
+* **Multi-Pipeline Bill Item Collection (`backend/utils/whatsapp_billing.py`, `BILL_ITEM_COLLECTION` state)**:
+  * Triggered when the user selects **Generate Bill**. Prompts for a text list, voice note (`audio`), picture of a printed/handwritten list (`image`), or `continue` for a blank form.
+  * Routes inputs into 3 dedicated Gemini structured-extraction pipelines outputting `ExtractedBillItemList` (`{item_name, quantity}`):
+    1. **Voice Note Pipeline (`extract_items_from_voice`)**: Transcribes WhatsApp audio (`audio/ogg`, etc.) and extracts item names and numeric quantities.
+    2. **Image VLM OCR Pipeline (`extract_items_from_image`)**: Extracts item names and quantities from printed or handwritten list photos.
+    3. **Textual List Pipeline (`extract_items_from_text`)**: Extracts items and quantities from natural-language or delimited text with a deterministic regex fallback (`_fallback_parse_text_list`).
+  * **Inventory Cross-Check & Iterative Appending (`cross_check_and_append_items`)**: Matches extracted items against `stock` (exact, substring, and `difflib` fuzzy matching), tracks cumulative quantities already in `session["bill_items"]`, and replies with **Available & Added**, **Not Available / Deficient Quantity**, and the full **Current Bill List**.
+  * Supports iterative appending across multiple messages, `cancel` (clears `bill_items` and restarts collection), and `continue` (persists draft in Redis/in-memory store via `save_bill_draft` and sends a custom Mobile Billing link).
 * **Twilio Webhook Support**: Alternative ingestion channel via Twilio WhatsApp media webhooks in `v2/uploadService`.
 
 ### 7. Mobile Billing via WhatsApp Interactive Links
 * **Touch-Optimized Web App (`frontend/Mobile Billing/`)**: Standalone, responsive mobile invoicing client designed for smartphones and field sales.
-* **Direct WhatsApp Launch**: In WhatsApp chat, clicking "Generate Bill" triggers a WhatsApp CTA link button (`_send_generate_bill_link`) pointing directly to `/frontend/Mobile Billing/index.html?uid=<user_unique_id>` with seamless pre-authenticated session access.
+* **Direct & Pre-Filled WhatsApp Launch**: In WhatsApp chat, completing bill item collection (or replying `continue`) triggers a WhatsApp CTA link button (`_send_generate_bill_link`) pointing to `/frontend/Mobile Billing/index.html?uid=<user_unique_id>` or `?uid=<user_unique_id>&draft=<draft_id>`. When `draft` is present, `billing.js` fetches `GET /whatsapp/bill-draft/{draft_id}` and pre-populates matched stock items, rates, and godowns; items without a specified quantity (`qty: null`) retain an empty quantity input and are validated before bill generation.
 * **Live Catalog & Stock Awareness**: Dynamically fetches the user's registered stock items, available quantities per godown, tax rates, and auto-completes unit prices.
 * **Real-time Calculations & PDF Export**: Instant client-side computation of subtotal, CGST, SGST, IGST, discounts, and one-click PDF generation via `/generate-invoice` with automatic warehouse stock sync (`/sync-invoice-stock`).
 
@@ -854,6 +862,13 @@ Below is the definitive reference for every single backend API endpoint in `back
 * **Request Body**: `{"wa_id": "919876543210"}`
 * **Use Case**: Internal reset for stuck conversation sessions.
 
+#### `GET /whatsapp/bill-draft/{draft_id}`
+* **Description**: Retrieves pre-verified item names, quantities (or `null` when omitted), rates, and units stored during a WhatsApp `BILL_ITEM_COLLECTION` session.
+* **Path Parameter**: `draft_id` (12-character hex token)
+* **Auth**: None (scoped by short-lived token in Redis with in-memory fallback)
+* **Response**: `{"draft_id": "...", "unique_id": "...", "items": [{"item": "...", "qty": 2, "rate": 120.0, "unit": "kg"}]}`
+* **Use Case**: Pre-filling the Mobile Billing portal from a custom WhatsApp billing link.
+
 #### `POST /invoices/ingest`
 * **Description**: Direct API endpoint to push an invoice received from WhatsApp into the processing queue.
 * **Request Body** (`WhatsAppIngestInvoiceSchema`)
@@ -995,6 +1010,7 @@ Below is the definitive reference for every single backend API endpoint in `back
    - `team/`: Team & Access Management console (`team.html`, `team.js`, `team.css`) for inviting members, assigning role presets/custom permissions, suspending/reactivating access, and auditing invitations.
    - `shared/`: Shared architectural subsystem:
      * `skeleton.js` & `skeleton.css`: Unified content-aware skeleton loaders (`VyomSkeleton`) replacing indeterminate spinners.
+     * `button-states.js` & `button-states.css`: Unified springy button state controller (`VyomButton`) providing micro-spinner loading with width locking, springy success bounce, error wobble, and inactive states across console, auth, and onboarding pages.
      * `prompts.js`: Themed, non-blocking in-browser prompt and confirmation modals (`VyomPrompt.confirm`, `VyomPrompt.alert`, `VyomPrompt.prompt`) replacing native alerts.
      * `user-cache.js`: Centralized client-side caching for user credentials, business metadata, and API auth headers.
      * `auto-login.js` & `onboarding-guard.js`: Session token verification, automatic re-authentication, and onboarding route guard.
@@ -1012,7 +1028,7 @@ Below is the definitive reference for every single backend API endpoint in `back
 
 4. **Mobile Billing Portal (`frontend/Mobile Billing/`)**:
    - Dedicated touch-friendly interface accessible directly via WhatsApp bot CTA links.
-   - Queries `?uid=<user_unique_id>` to authenticate without forcing desktop login.
+   - Queries `?uid=<user_unique_id>` for pre-authenticated access and optional `?draft=<draft_id>` to pre-populate confirmed items from `GET /whatsapp/bill-draft/{draft_id}` (leaving quantity blank when `qty` is `null`).
    - Autocompletes customer, godown dispatch origin, stock catalog items, and calculates taxes in real-time.
    - Submits directly to `/generate-invoice` and `/sync-invoice-stock` with instantaneous mobile PDF download.
 

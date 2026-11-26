@@ -2471,6 +2471,15 @@ def reset_whatsapp_session(payload: WhatsAppResetSessionSchema):
     clear_session(payload.wa_id)
     return {"message": f"Session for wa_id '{payload.wa_id}' reset to MAIN_MENU"}
 
+@app.get("/whatsapp/bill-draft/{draft_id}")
+def get_whatsapp_bill_draft(draft_id: str):
+    """Returns pre-verified items and quantities from a WhatsApp billing session draft."""
+    from utils.whatsapp_billing import get_bill_draft
+    draft = get_bill_draft(draft_id)
+    if not draft:
+        raise HTTPException(status_code=404, detail="Bill draft not found or expired")
+    return draft
+
 @app.post("/invoices/ingest")
 def ingest_invoice(payload: WhatsAppIngestInvoiceSchema, background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
     """Accepts file/file_key + business_id/user_id + source=whatsapp, performs OCR extraction, and creates voucher records."""

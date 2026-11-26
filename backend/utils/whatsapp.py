@@ -44,6 +44,7 @@ def get_session(wa_id: str) -> Dict[str, Any]:
         "received_count": 0,
         "batch_id": None,
         "selected_report_type": None,
+        "bill_items": [],
         "last_activity": time.time()
     })
 
@@ -65,6 +66,7 @@ def clear_session(wa_id: str):
         "received_count": 0,
         "batch_id": None,
         "selected_report_type": None,
+        "bill_items": [],
         "last_activity": time.time()
     }
     _IN_MEMORY_SESSIONS[wa_id] = default_session
@@ -572,11 +574,14 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
         elif interactive.get("type") == "list_reply":
             button_id = interactive.get("list_reply", {}).get("id")
             text_content = interactive.get("list_reply", {}).get("title")
-    elif msg_type in ("image", "document"):
+    elif msg_type in ("image", "document", "audio"):
         media_obj = msg.get(msg_type, {})
         media_id = media_obj.get("id")
         mime_type = media_obj.get("mime_type")
-        text_content = media_obj.get("filename", f"invoice.{'pdf' if msg_type == 'document' else 'jpg'}")
+        if msg_type == "audio":
+            text_content = ""
+        else:
+            text_content = media_obj.get("filename", f"invoice.{'pdf' if msg_type == 'document' else 'jpg'}")
 
     # Check Account Linking Status
     clean_wa = wa_id.strip().lstrip("+")
@@ -824,15 +829,11 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
             return {"status": "ok", "detail": "report type menu displayed"}
 
         elif button_id in ("action_generate_bill", "generate_bill") or "bill" in text_content.lower() or "generate" in text_content.lower():
-            user_obj = db.query(Users).filter(Users.id == user_id).first() if user_id else None
-            user_uid = user_obj.unique_id if user_obj else ""
-            frontend_base = os.getenv("FRONTEND_BASE_URL", "https://vyomplus.onrender.com").rstrip("/")
-            billing_url = f"{frontend_base}/Mobile%20Billing/index.html?uid={user_uid}" if user_uid else f"{frontend_base}/Mobile%20Billing/index.html"
-
-            _send_generate_bill_link(wa_id, billing_url)
-            session["state"] = "MAIN_MENU"
+            session["state"] = "BILL_ITEM_COLLECTION"
+            session["bill_items"] = []
             save_session(wa_id, session)
-            return {"status": "ok", "detail": "sent generate bill link"}
+            _send_bill_collection_prompt(wa_id)
+            return {"status": "ok", "detail": "prompted for bill item list"}
 
         elif button_id == "logout_account" or "logout" in text_content.lower() or "log out" in text_content.lower():
             session["state"] = "CONFIRM_LOGOUT"
@@ -1039,6 +1040,104 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
             )
             return {"status": "ok", "detail": "logout confirmation re-prompted"}
 
+    # STATE 7: BILL_ITEM_COLLECTION (Voice / Image VLM OCR / Text list -> Inventory Check)
+    elif state == "BILL_ITEM_COLLECTION":
+        from utils.whatsapp_billing import (
+            extract_items_from_voice,
+            extract_items_from_image,
+            extract_items_from_text,
+            cross_check_and_append_items,
+            format_bill_check_prompt,
+            save_bill_draft,
+        )
+
+        lower_txt = (text_content or "").strip().lower()
+
+        if button_id == "bill_continue" or lower_txt == "continue":
+            bill_items = session.get("bill_items") or []
+            user_uid = resolve_whatsapp_unique_id(account=account, wa_id=wa_id, db=db) or ""
+            frontend_base = os.getenv("FRONTEND_BASE_URL", "https://vyomplus.onrender.com").rstrip("/")
+
+            if bill_items:
+                draft_id = save_bill_draft(user_uid, bill_items)
+                if user_uid:
+                    billing_url = f"{frontend_base}/Mobile%20Billing/index.html?uid={user_uid}&draft={draft_id}"
+                else:
+                    billing_url = f"{frontend_base}/Mobile%20Billing/index.html?draft={draft_id}"
+                _send_generate_bill_link(wa_id, billing_url, item_count=len(bill_items))
+            else:
+                billing_url = f"{frontend_base}/Mobile%20Billing/index.html?uid={user_uid}" if user_uid else f"{frontend_base}/Mobile%20Billing/index.html"
+                _send_generate_bill_link(wa_id, billing_url)
+
+            session["state"] = "MAIN_MENU"
+            session["bill_items"] = []
+            save_session(wa_id, session)
+            return {"status": "ok", "detail": "sent generate bill link"}
+
+        elif button_id == "bill_cancel" or lower_txt == "cancel":
+            session["bill_items"] = []
+            session["state"] = "BILL_ITEM_COLLECTION"
+            save_session(wa_id, session)
+            send_whatsapp_text(wa_id, "🗑️ *Bill list cleared.*\n\nStarting fresh — let's build a new list:")
+            _send_bill_collection_prompt(wa_id)
+            return {"status": "ok", "detail": "bill list cancelled and restarted"}
+
+        extracted_items = []
+        pipeline_used = None
+
+        if msg_type == "audio" and media_id:
+            pipeline_used = "voice"
+            audio_bytes = download_whatsapp_media(media_id)
+            if audio_bytes:
+                extracted_items = extract_items_from_voice(audio_bytes, mime_type=mime_type)
+        elif (msg_type == "image" or (msg_type == "document" and mime_type and "image" in mime_type.lower())) and media_id:
+            pipeline_used = "image"
+            image_bytes = download_whatsapp_media(media_id)
+            if image_bytes:
+                extracted_items = extract_items_from_image(image_bytes, mime_type=mime_type)
+        elif msg_type == "text" and text_content:
+            pipeline_used = "text"
+            extracted_items = extract_items_from_text(text_content)
+
+        if not pipeline_used:
+            send_whatsapp_text(
+                wa_id,
+                "⚠️ Please send a *text list*, a *voice note* 🎤, or a *picture* 📷 of your item list — "
+                "or reply *continue* to open the billing portal, or *cancel* to start over."
+            )
+            return {"status": "ok", "detail": "invalid input in bill item collection"}
+
+        if not extracted_items:
+            send_whatsapp_text(
+                wa_id,
+                "⚠️ I couldn't detect any items from that input. Please try sending the item list again "
+                "(as text, voice note, or clear photo), or reply *continue* to open the billing form."
+            )
+            return {"status": "ok", "detail": f"no items extracted via {pipeline_used} pipeline"}
+
+        user_uid = resolve_whatsapp_unique_id(account=account, wa_id=wa_id, db=db)
+        existing_items = session.get("bill_items") or []
+        updated_items, batch_avail, batch_unavail = cross_check_and_append_items(
+            extracted_items=extracted_items,
+            existing_bill_items=existing_items,
+            db=db,
+            user_uid=user_uid,
+        )
+
+        session["bill_items"] = updated_items
+        save_session(wa_id, session)
+
+        summary_msg = format_bill_check_prompt(batch_avail, batch_unavail, updated_items)
+        send_whatsapp_buttons(
+            wa_id,
+            summary_msg,
+            [
+                {"id": "bill_continue", "title": "✅ Continue"},
+                {"id": "bill_cancel",   "title": "❌ Cancel"},
+            ]
+        )
+        return {"status": "ok", "detail": f"processed {pipeline_used} bill list ({len(batch_avail)} available, {len(batch_unavail)} unavailable/deficient)"}
+
     else:
         clear_session(wa_id)
         _send_main_menu(wa_id)
@@ -1070,15 +1169,42 @@ def _send_actions_drawer_menu(wa_id: str):
         ]
     )
 
-def _send_generate_bill_link(wa_id: str, billing_url: str):
+def _send_bill_collection_prompt(wa_id: str):
+    """Prompts the user to provide an item list via text, voice note, or image, or write continue."""
+    msg = (
+        "🧾 *Generate Bill — Item List*\n\n"
+        "You can send your items in any of these ways:\n"
+        "1️⃣ *Text List* (e.g. `2 Basmati Rice, 5 Sugar, Cooking Oil`)\n"
+        "2️⃣ *Voice Note* 🎤 dictating the items and quantities\n"
+        "3️⃣ *Picture* 📷 of a printed or handwritten list\n\n"
+        "Or reply *continue* to open the blank billing form right away."
+    )
+    return send_whatsapp_buttons(
+        wa_id,
+        msg,
+        [
+            {"id": "bill_continue", "title": "✅ Continue"},
+            {"id": "bill_cancel",   "title": "🔄 Start Over"},
+        ]
+    )
+
+def _send_generate_bill_link(wa_id: str, billing_url: str, item_count: int = 0):
     """Sends a link message with a link button (CTA URL) redirecting to the mobile billing module."""
     header = "VyomPlus Mobile Billing"
-    body = (
-        "🧾 *Quick Mobile Billing*\n\n"
-        "Tap the button below to open your mobile billing form on the browser. "
-        "Quickly fill in the bill information and instantly generate & download your invoice PDF!\n\n"
-        f"🔗 *Direct Link:* {billing_url}"
-    )
+    if item_count > 0:
+        body = (
+            f"🧾 *Custom Mobile Billing Link Ready ({item_count} item{'s' if item_count != 1 else ''})*\n\n"
+            "Tap the button below to open your mobile billing portal with your confirmed items and quantities already pre-selected! "
+            "Review or complete any remaining fields to instantly generate & download your invoice PDF.\n\n"
+            f"🔗 *Direct Link:* {billing_url}"
+        )
+    else:
+        body = (
+            "🧾 *Quick Mobile Billing*\n\n"
+            "Tap the button below to open your mobile billing form on the browser. "
+            "Quickly fill in the bill information and instantly generate & download your invoice PDF!\n\n"
+            f"🔗 *Direct Link:* {billing_url}"
+        )
     return send_whatsapp_cta_url(
         wa_id=wa_id,
         body_text=body,

@@ -83,8 +83,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         fetchGodowns()
     ]);
 
-    // Initial line item row
-    createItemRow();
+    // Check if opened via custom WhatsApp billing draft link
+    const draftId = urlParams.get('draft');
+    let prefilledCount = 0;
+    if (draftId) {
+        prefilledCount = await loadBillDraft(draftId);
+    }
+
+    // Initial line item row if no draft items were loaded
+    if (prefilledCount === 0) {
+        createItemRow();
+    }
 
     // Event listeners
     if (addItemBtn) addItemBtn.addEventListener('click', () => createItemRow());
@@ -166,8 +175,28 @@ function getGodownsForItem(itemName) {
     return filtered.length > 0 ? filtered : allGodowns.map(g => g.name || g);
 }
 
+async function loadBillDraft(draftId) {
+    try {
+        const res = await fetch(`${API_BASE}/whatsapp/bill-draft/${encodeURIComponent(draftId)}`, {
+            credentials: 'include',
+            headers: getAuthHeaders()
+        });
+        if (!res.ok) return 0;
+        const draft = await res.json();
+        const items = Array.isArray(draft.items) ? draft.items : [];
+        if (!items.length) return 0;
+
+        items.forEach(entry => createItemRow(entry));
+        recalculateTotals();
+        showToast(`Loaded ${items.length} confirmed item${items.length === 1 ? '' : 's'} from WhatsApp.`, 'success');
+        return items.length;
+    } catch (e) {
+        return 0;
+    }
+}
+
 // ── Line Items Rendering ───────────────────────────────────────────────────────
-function createItemRow() {
+function createItemRow(prefill = null) {
     const row = document.createElement('div');
     row.className = 'item-card';
 
@@ -200,7 +229,7 @@ function createItemRow() {
         <div class="item-calc-row">
             <div class="form-group">
                 <label>Qty <span class="req">*</span></label>
-                <input type="number" class="input-box qty-input" value="1" min="1" step="1">
+                <input type="number" class="input-box qty-input" value="1" min="1" step="1" placeholder="Enter qty">
             </div>
             <div class="form-group">
                 <label>Rate (₹) <span class="req">*</span></label>
@@ -222,6 +251,27 @@ function createItemRow() {
     const rateInput = row.querySelector('.rate-input');
     const totalDisplay = row.querySelector('.item-total');
     const removeBtn = row.querySelector('.btn-remove-item');
+
+    if (prefill && prefill.item) {
+        const stockMatch = inventoryItems.find(
+            i => (i.item || '').toLowerCase() === String(prefill.item).toLowerCase()
+        );
+        itemInput.value = stockMatch ? stockMatch.item : prefill.item;
+        const resolvedRate = prefill.rate !== undefined && prefill.rate !== null
+            ? Number(prefill.rate)
+            : (stockMatch ? Number(stockMatch.rate || 0) : 0);
+        rateInput.value = resolvedRate;
+
+        // Keep qty empty if no quantity was mentioned in the WhatsApp message
+        if (prefill.qty === null || prefill.qty === undefined || prefill.qty === '') {
+            qtyInput.value = '';
+        } else {
+            qtyInput.value = prefill.qty;
+        }
+
+        activateGodownDropdown(itemInput.value, godownInput, godownDropdown);
+        updateRowTotal(qtyInput, rateInput, totalDisplay);
+    }
 
     itemInput.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -409,12 +459,18 @@ async function handleGenerateBill() {
 
         const itemName = (itemInput ? itemInput.value : '').trim();
         const godownName = (godownInput ? godownInput.value : '').trim() || null;
-        const qty = parseInt(qtyInput ? qtyInput.value : '1', 10) || 1;
+        const rawQty = qtyInput ? qtyInput.value.trim() : '';
+        const qty = parseFloat(rawQty);
         const rate = parseFloat(rateInput ? rateInput.value : '0') || 0;
 
         if (!itemName) {
             showToast('Please choose a stock item for all line rows.', 'error');
             itemInput.focus();
+            return;
+        }
+        if (!rawQty || isNaN(qty) || qty <= 0) {
+            showToast(`Please enter quantity for "${itemName}".`, 'error');
+            if (qtyInput) qtyInput.focus();
             return;
         }
 

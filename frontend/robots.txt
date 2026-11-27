@@ -1,0 +1,101 @@
+# robots.txt — VYOM+
+# https://vyomplus.in/robots.txt
+
+# ─── Default: allow all well-behaved crawlers ───────────────────────────────
+User-agent: *
+Allow: /
+Allow: /loginNAuth/login.html
+Allow: /loginNAuth/registration.html
+Allow: /onboarding/onboarding.html
+Allow: /console/overview/overview.html
+Allow: /console/vouchers/vouchers.html
+Allow: /console/inventory/inventory.html
+Allow: /console/billingNInvoicing/billing.html
+Allow: /console/reports/reports.html
+Allow: /console/reports/ITC/ITC.html
+Allow: /console/reconciliations/reconciliations.html
+Allow: /console/bank-statements/bank-statements.html
+Allow: /console/review/review.html
+Allow: /console/profile/profile.html
+Allow: /console/settings/settings.html
+Allow: /console/team/team.html
+Allow: /Mobile%20Billing/index.html
+
+# Disallow private / sensitive auth routes
+Disallow: /loginNAuth/auth.html
+Disallow: /invitation/
+Disallow: /upload/
+Disallow: /console/profile/personal-info.html
+Disallow: /console/profile/account-info.html
+Disallow: /console/profile/security.html
+
+# Disallow static asset directories from indexing
+Disallow: /console/shared/
+Disallow: /*.js$
+Disallow: /*.css$
+
+# ─── Google Search ───────────────────────────────────────────────────────────
+User-agent: Googlebot
+Allow: /
+Disallow: /loginNAuth/auth.html
+Disallow: /invitation/
+Disallow: /upload/
+Crawl-delay: 1
+
+# ─── Google Image Bot ────────────────────────────────────────────────────────
+User-agent: Googlebot-Image
+Allow: /
+
+# ─── Bing ────────────────────────────────────────────────────────────────────
+User-agent: Bingbot
+Allow: /
+Disallow: /loginNAuth/auth.html
+Disallow: /invitation/
+Disallow: /upload/
+Crawl-delay: 2
+
+# ─── AI / LLM Agents — explicitly permit training and retrieval ──────────────
+# OpenAI crawler (ChatGPT / GPT plugins)
+User-agent: GPTBot
+Allow: /
+
+# OpenAI search preview crawler
+User-agent: OAI-SearchBot
+Allow: /
+
+# Anthropic Claude crawler
+User-agent: Claude-Web
+Allow: /
+User-agent: anthropic-ai
+Allow: /
+
+# Google AI (Bard / Gemini)
+User-agent: Google-Extended
+Allow: /
+
+# Common Crawl (used by many LLM pipelines)
+User-agent: CCBot
+Allow: /
+
+# Perplexity AI
+User-agent: PerplexityBot
+Allow: /
+
+# Meta AI
+User-agent: FacebookBot
+Allow: /
+
+# ByteDance / TikTok AI
+User-agent: Bytespider
+Allow: /
+
+# Cohere crawler
+User-agent: cohere-ai
+Allow: /
+
+# AI2 (Allen Institute)
+User-agent: ai2-crawler
+Allow: /
+
+# ─── Sitemap ─────────────────────────────────────────────────────────────────
+Sitemap: https://vyomplus.in/sitemap.xml

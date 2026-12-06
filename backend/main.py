@@ -107,13 +107,6 @@ class CustomStaticFiles(StaticFiles):
             return RedirectResponse(url=f"/404?attempted={attempted}", status_code=302)
         return response
 
-if os.path.exists(_frontend_dir):
-    app.mount("/frontend", CustomStaticFiles(directory=_frontend_dir, html=True), name="frontend")
-    for _item in os.listdir(_frontend_dir):
-        _item_path = os.path.join(_frontend_dir, _item)
-        if os.path.isdir(_item_path):
-            app.mount(f"/{_item}", CustomStaticFiles(directory=_item_path, html=True), name=f"root_{_item}")
-
 @app.get("/index.html")
 async def get_root_index():
     index_path = os.path.join(_frontend_dir, "index.html")
@@ -665,6 +658,11 @@ def complete_onboarding(payload: BusinessProfileSchema, db: Session = Depends(ge
         "date_incorporation", "date_commenced", "accounting_start",
         "books_from_date", "gst_reg_date", "gst_effective_date"
     }
+    non_nullable_fields = {
+        "financial_year", "currency", "timezone",
+        "two_fa_enabled", "pan_verified", "tax_audit_applicable",
+        "tds_applicable", "tcs_applicable"
+    }
     
     for field, val in data.items():
         # Sanitize empty strings to None for date fields or blank string values
@@ -672,6 +670,9 @@ def complete_onboarding(payload: BusinessProfileSchema, db: Session = Depends(ge
             val = None
         elif isinstance(val, str) and not val.strip():
             val = None
+
+        if val is None and field in non_nullable_fields:
+            continue
 
         if field in user_fields:
             if hasattr(user, field):
@@ -3615,6 +3616,15 @@ def get_current_user_effective_permissions(
         "role_name": role.name if role else "Member",
         "permissions": [p[0] for p in perms]
     }
+
+# Mount static frontend directories AFTER all API routes so API endpoints
+# like /onboarding/status, /onboarding/complete, and /upload take precedence.
+if os.path.exists(_frontend_dir):
+    app.mount("/frontend", CustomStaticFiles(directory=_frontend_dir, html=True), name="frontend")
+    for _item in os.listdir(_frontend_dir):
+        _item_path = os.path.join(_frontend_dir, _item)
+        if os.path.isdir(_item_path):
+            app.mount(f"/{_item}", CustomStaticFiles(directory=_item_path, html=True), name=f"root_{_item}")
 
 keepalive.ping()
 

@@ -1380,9 +1380,6 @@ generateBtn.addEventListener('click', async function (e) {
         if (vRes.ok) {
             if (typeof showToast === 'function') showToast('Voucher saved successfully!', 'success');
             await fetchAllVouchers();
-            if (type && type.toLowerCase().includes('purchase')) {
-                await fetchInventory();
-            }
         } else {
             console.error('Failed to save voucher entry:', vRes.status);
         }
@@ -1578,8 +1575,8 @@ document.getElementById('confirm-yes-btn').addEventListener('click', async funct
             }
         }
 
-        // 2. Delete Voucher
-        const delRes = await fetch(`${window.API_BASE}/vouchers/${voucherId}`, { method: 'DELETE', credentials: 'include', headers: revertAuthHeaders });
+        // 2. Delete Voucher (skip server-side stock revert since Billing already called /sync-invoice-stock)
+        const delRes = await fetch(`${window.API_BASE}/vouchers/${voucherId}?skip_stock_revert=true`, { method: 'DELETE', credentials: 'include', headers: revertAuthHeaders });
         if (delRes.ok) {
             if (typeof showToast === 'function') showToast('Voucher deleted and reversed!', 'success');
             await fetchAllVouchers();

@@ -351,7 +351,7 @@ def sync_purchase_voucher_items(
     increments quantities for matched items, and inserts new items (flagging any
     missing required master details with `is_incomplete=True` and `missing_fields`).
     """
-    summary = {"updated": [], "created": [], "skipped": []}
+    summary = {"updated": [], "created": [], "skipped": [], "sync_log": []}
     if not raw_items:
         return summary
 
@@ -456,6 +456,12 @@ def sync_purchase_voucher_items(
                 "added_qty": add_qty,
                 "new_quantity": matched_row.quantity,
             })
+            summary["sync_log"].append({
+                "action": "updated",
+                "stock_item": matched_row.item,
+                "qty": add_qty,
+                "godown": target_gd or "",
+            })
         else:
             godowns_dict = {gd_hint: add_qty} if (gd_hint and add_qty > 0) else ({gd_hint: 0.0} if gd_hint else {})
             is_inc, missing = evaluate_stock_completeness(
@@ -492,5 +498,207 @@ def sync_purchase_voucher_items(
                 "is_incomplete": is_inc,
                 "missing_fields": missing,
             })
+            summary["sync_log"].append({
+                "action": "created",
+                "stock_item": req_name,
+                "qty": add_qty,
+                "godown": gd_hint or "",
+            })
+
+    return summary
+
+
+def _adjust_godown_table_delta(
+    db: Session,
+    current_uid: Optional[str],
+    godown_name: str,
+    stock_item_name: str,
+    delta_qty: float,
+    unit: str = "",
+    remove_if_zero: bool = False,
+) -> None:
+    """Applies a signed quantity delta to a stock item inside a godown's JSONB items list."""
+    if not godown_name or not stock_item_name or delta_qty == 0:
+        return
+
+    gd_query = db.query(godown).filter(func.lower(godown.godown_name) == godown_name.lower())
+    gd_row = None
+    if current_uid:
+        gd_row = gd_query.filter(godown.unique_id == current_uid).first()
+    if not gd_row:
+        gd_row = gd_query.filter(or_(godown.unique_id.is_(None), godown.unique_id == "")).first()
+    if not gd_row:
+        return
+
+    items_list = list(gd_row.items or [])
+    new_items = []
+    found = False
+    for entry in items_list:
+        e_name = (entry.get("itemName") or entry.get("name") or "").strip()
+        if e_name.lower() == stock_item_name.lower():
+            cur_qty = float(entry.get("quantity") or 0)
+            new_qty = max(0.0, cur_qty + delta_qty)
+            found = True
+            if remove_if_zero and new_qty <= 0:
+                continue
+            entry_copy = dict(entry)
+            entry_copy["quantity"] = new_qty
+            new_items.append(entry_copy)
+        else:
+            new_items.append(entry)
+
+    if not found and delta_qty > 0:
+        new_items.append({"itemName": stock_item_name, "quantity": delta_qty, "unit": unit or ""})
+
+    gd_row.items = new_items
+    flag_modified(gd_row, "items")
+
+
+def _find_stock_row(stock_name: str, stock_rows: List[stock]) -> Optional[stock]:
+    name_l = (stock_name or "").strip().lower()
+    if not name_l:
+        return None
+    for row in stock_rows:
+        if (row.item or "").strip().lower() == name_l:
+            return row
+    return _deterministic_match(stock_name, stock_rows)
+
+
+def revert_purchase_voucher_items(
+    sync_log: Optional[List[Dict[str, Any]]],
+    raw_items: Optional[List[Dict[str, Any]]],
+    db: Session,
+    current_uid: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Reverses inventory additions caused by an accepted purchase voucher/bill.
+    Deletes auto-created stock rows if their remaining quantity drops to 0.
+    """
+    summary = {"reverted": [], "deleted_items": []}
+    entries: List[Dict[str, Any]] = []
+
+    if isinstance(sync_log, list) and len(sync_log) > 0:
+        for e in sync_log:
+            if isinstance(e, dict) and e.get("stock_item"):
+                entries.append({
+                    "action": e.get("action", "updated"),
+                    "stock_item": str(e.get("stock_item") or "").strip(),
+                    "qty": float(e.get("qty") or 0),
+                    "godown": str(e.get("godown") or "").strip(),
+                })
+    elif raw_items:
+        for raw in raw_items:
+            if not isinstance(raw, dict):
+                continue
+            parsed = _extract_item_fields(raw)
+            if parsed["item_name"] and parsed["item_name"].lower() not in _PLACEHOLDER_ITEM_NAMES:
+                entries.append({
+                    "action": "updated",
+                    "stock_item": parsed["item_name"],
+                    "qty": float(parsed["qty"] or 0),
+                    "godown": parsed["godown"],
+                })
+
+    if not entries:
+        return summary
+
+    query = db.query(stock)
+    if current_uid:
+        query = query.filter(
+            or_(stock.unique_id == current_uid, stock.unique_id.is_(None), stock.unique_id == "")
+        )
+    stock_rows: List[stock] = query.all()
+
+    for entry in entries:
+        row = _find_stock_row(entry["stock_item"], stock_rows)
+        if not row:
+            continue
+
+        qty = float(entry["qty"] or 0)
+        new_qty = max(0.0, float(row.quantity or 0) - qty)
+        row.quantity = new_qty
+
+        current_godowns = dict(row.godowns or {})
+        target_gd = entry["godown"]
+        if not target_gd and current_godowns:
+            target_gd = max(current_godowns.keys(), key=lambda k: float(current_godowns.get(k) or 0))
+        elif target_gd:
+            for k in current_godowns.keys():
+                if k.strip().lower() == target_gd.lower():
+                    target_gd = k
+                    break
+
+        is_created = entry["action"] == "created"
+        if target_gd and qty > 0:
+            if target_gd in current_godowns:
+                gd_new = max(0.0, float(current_godowns.get(target_gd) or 0) - qty)
+                if is_created and gd_new <= 0:
+                    current_godowns.pop(target_gd, None)
+                else:
+                    current_godowns[target_gd] = gd_new
+                row.godowns = current_godowns
+                flag_modified(row, "godowns")
+            _adjust_godown_table_delta(
+                db, current_uid, target_gd, row.item, -qty, unit=row.unit, remove_if_zero=is_created
+            )
+
+        if is_created and new_qty <= 0:
+            db.delete(row)
+            if row in stock_rows:
+                stock_rows.remove(row)
+            summary["deleted_items"].append(row.item)
+        else:
+            summary["reverted"].append({"item": row.item, "deducted_qty": qty, "new_quantity": new_qty})
+
+    return summary
+
+
+def revert_sales_voucher_items(
+    raw_items: Optional[List[Dict[str, Any]]],
+    db: Session,
+    current_uid: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Restores stock quantities when a synced Sales voucher is deleted."""
+    summary = {"restored": []}
+    if not raw_items:
+        return summary
+
+    query = db.query(stock)
+    if current_uid:
+        query = query.filter(
+            or_(stock.unique_id == current_uid, stock.unique_id.is_(None), stock.unique_id == "")
+        )
+    stock_rows: List[stock] = query.all()
+
+    for raw in raw_items:
+        if not isinstance(raw, dict):
+            continue
+        parsed = _extract_item_fields(raw)
+        qty = float(parsed["qty"] or 0)
+        if not parsed["item_name"] or qty <= 0:
+            continue
+
+        row = _find_stock_row(parsed["item_name"], stock_rows)
+        if not row:
+            continue
+
+        row.quantity = float(row.quantity or 0) + qty
+        current_godowns = dict(row.godowns or {})
+        target_gd = parsed["godown"]
+        if target_gd:
+            for k in current_godowns.keys():
+                if k.strip().lower() == target_gd.lower():
+                    target_gd = k
+                    break
+        elif current_godowns:
+            target_gd = max(current_godowns.keys(), key=lambda k: float(current_godowns.get(k) or 0))
+
+        if target_gd:
+            current_godowns[target_gd] = float(current_godowns.get(target_gd) or 0) + qty
+            row.godowns = current_godowns
+            flag_modified(row, "godowns")
+            _adjust_godown_table_delta(db, current_uid, target_gd, row.item, qty, unit=row.unit)
+
+        summary["restored"].append({"item": row.item, "restored_qty": qty, "new_quantity": row.quantity})
 
     return summary

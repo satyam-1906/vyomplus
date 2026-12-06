@@ -61,14 +61,22 @@ async function loadLiveData() {
         if (stockRes.ok) {
             stockData = await stockRes.json();
             if (Array.isArray(stockData)) {
-                inventoryItems = stockData.map(s => ({
-                    name: s.item || 'Unnamed Item',
-                    sku: s.hsn_code ? `HSN-${s.hsn_code}` : (s.godown || 'SKU-GEN-01'),
-                    qty: parseFloat(s.quantity) || 0,
-                    price: parseFloat(s.rate) || 0,
-                    gstRate: parseFloat(s.gst_rate) || 18,
-                    godown: s.godown || 'Main Godown'
-                }));
+                inventoryItems = stockData.map(s => {
+                    const parsedGst = parseFloat(s.gst_rate);
+                    const gdNames = (s.godowns && typeof s.godowns === 'object' && !Array.isArray(s.godowns))
+                        ? Object.keys(s.godowns).join(', ')
+                        : (s.godown || '');
+                    return {
+                        name: s.item || 'Unnamed Item',
+                        sku: (s.hsn_code !== null && s.hsn_code !== undefined && Number(s.hsn_code) > 0) ? `HSN-${s.hsn_code}` : (gdNames || 'SKU-GEN-01'),
+                        qty: parseFloat(s.quantity) || 0,
+                        price: parseFloat(s.rate) || 0,
+                        gstRate: Number.isNaN(parsedGst) ? 18 : parsedGst,
+                        godown: gdNames || 'Main Godown',
+                        is_incomplete: Boolean(s.is_incomplete),
+                        missing_fields: Array.isArray(s.missing_fields) ? s.missing_fields : []
+                    };
+                });
             }
         }
     } catch (e) {
@@ -331,9 +339,13 @@ function renderInventory(filterQuery = "") {
             stockLabel = "Low Stock";
         }
 
+        const incompleteHint = item.is_incomplete
+            ? ` <i class="ti ti-alert-triangle" style="color:var(--color-warning, #F59E0B);font-size:14px;vertical-align:middle;cursor:help;" title="Item information is incomplete${item.missing_fields?.length ? ' (Missing: ' + item.missing_fields.join(', ') + ')' : ''}"></i>`
+            : '';
+
         const row = document.createElement("tr");
         row.innerHTML = `
-            <td><strong>${item.name}</strong></td>
+            <td><strong>${item.name}</strong>${incompleteHint}</td>
             <td><code style="color: var(--color-primary)">${item.sku}</code></td>
             <td>${item.qty} units</td>
             <td>${formatCurrency(item.price)}</td>
@@ -560,40 +572,90 @@ function initDOMEvents() {
     }
 
     // Add Stock Item Modal
-    const openInventoryBtn = document.querySelector("#open-inventory-btn");
+    const openInventoryBtns = document.querySelectorAll("#add-item-mock-btn, #open-inventory-btn");
     const closeInventoryBtn = document.querySelector("#close-inventory-btn");
     const cancelInventoryBtn = document.querySelector("#cancel-inventory-btn");
     const inventoryModal = document.querySelector("#inventory-modal");
     const inventoryModalOverlay = document.querySelector("#inventory-modal-overlay");
     const inventoryForm = document.querySelector("#inventory-form");
 
+    let inventoryLookupsLoaded = false;
+    async function loadInventoryModalLookups() {
+        if (inventoryLookupsLoaded) return;
+        const apiBase = window.API_BASE || 'https://vyomplus.onrender.com';
+        const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
+        try {
+            const [gdRes, unitRes] = await Promise.all([
+                fetch(`${apiBase}/godown`, { credentials: 'include', headers }),
+                fetch(`${apiBase}/units`, { credentials: 'include', headers })
+            ]);
+            const godownSelect = document.querySelector("#prod-godown");
+            if (gdRes.ok && godownSelect) {
+                const godowns = await gdRes.json();
+                if (Array.isArray(godowns)) {
+                    godownSelect.innerHTML = '<option value="">Unassigned / Select godown</option>' +
+                        godowns.map(g => `<option value="${g.godown_name}">${g.godown_name}${g.location ? ` (${g.location})` : ''}</option>`).join('');
+                }
+            }
+            const unitsDatalist = document.querySelector("#overview-units-list");
+            if (unitRes.ok && unitsDatalist) {
+                const units = await unitRes.json();
+                if (Array.isArray(units)) {
+                    unitsDatalist.innerHTML = units
+                        .map(u => `<option value="${u.symbol || ''}">${u.name || u.symbol || ''}</option>`)
+                        .join('');
+                }
+            }
+            inventoryLookupsLoaded = true;
+        } catch (err) {
+            console.warn('[Overview] Could not load godowns/units for modal:', err);
+        }
+    }
+
     const toggleInventoryModal = (open) => {
         if (inventoryModal && inventoryModalOverlay) {
             inventoryModal.classList.toggle("active", open);
             inventoryModalOverlay.classList.toggle("active", open);
         }
-        if (!open && inventoryForm) inventoryForm.reset();
+        if (open) {
+            loadInventoryModalLookups();
+            setTimeout(() => document.querySelector("#prod-name")?.focus(), 80);
+        } else if (inventoryForm) {
+            inventoryForm.reset();
+        }
     };
 
-    if (openInventoryBtn) openInventoryBtn.addEventListener("click", () => toggleInventoryModal(true));
+    openInventoryBtns.forEach(btn => btn.addEventListener("click", () => toggleInventoryModal(true)));
     if (closeInventoryBtn) closeInventoryBtn.addEventListener("click", () => toggleInventoryModal(false));
     if (cancelInventoryBtn) cancelInventoryBtn.addEventListener("click", () => toggleInventoryModal(false));
     if (inventoryModalOverlay) inventoryModalOverlay.addEventListener("click", () => toggleInventoryModal(false));
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && inventoryModal?.classList.contains("active")) {
+            toggleInventoryModal(false);
+        }
+    });
 
     if (inventoryForm) {
         inventoryForm.addEventListener("submit", async (e) => {
             e.preventDefault();
             const submitBtn = inventoryForm.querySelector('button[type="submit"]');
-            if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Saving...'; }
+            const vb = window.VyomButton;
+            if (vb && submitBtn) vb.setLoading(submitBtn, 'Saving…');
+            else if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Saving...'; }
 
             const item = document.querySelector("#prod-name")?.value.trim();
-            const hsn_code = document.querySelector("#prod-sku")?.value.trim();
+            const rawHsn = document.querySelector("#prod-sku")?.value.trim() || '';
+            const hsnDigits = rawHsn.replace(/\D+/g, '');
+            const hsn_code = hsnDigits ? parseInt(hsnDigits, 10) : 0;
             const quantity = parseFloat(document.querySelector("#prod-qty")?.value) || 0;
             const rate = parseFloat(document.querySelector("#prod-price")?.value) || 0;
-            const gst_rate = parseFloat(document.querySelector("#prod-gst")?.value) || 18;
+            const parsedGst = parseFloat(document.querySelector("#prod-gst")?.value);
+            const gst_rate = Number.isNaN(parsedGst) ? 18 : parsedGst;
             const unit = document.querySelector("#prod-unit")?.value.trim() || 'Pcs';
+            const selectedGodown = document.querySelector("#prod-godown")?.value.trim() || '';
+            const godowns = selectedGodown ? { [selectedGodown]: quantity } : {};
 
-            const payload = { item, hsn_code, quantity, rate, gst_rate, unit };
+            const payload = { item, hsn_code, quantity, rate, gst_rate, unit, godowns };
             const apiBase = window.API_BASE || 'https://vyomplus.onrender.com';
             const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
             headers['Content-Type'] = 'application/json';
@@ -605,22 +667,32 @@ function initDOMEvents() {
                     headers: headers,
                     body: JSON.stringify(payload)
                 });
-                if (!res.ok) throw new Error('Server returned ' + res.status);
+                if (!res.ok) {
+                    const errData = await res.json().catch(() => null);
+                    throw new Error(errData?.detail || ('Server returned ' + res.status));
+                }
 
+                if (vb && submitBtn) vb.setSuccess(submitBtn, 'Saved!', 1000);
                 if (window.VyomPrompt) {
                     window.VyomPrompt.alert(`Stock item "${item}" added successfully.`, { title: 'Stock Updated', type: 'success' });
                 }
                 toggleInventoryModal(false);
                 await loadLiveData();
-                renderInventory();
+                renderInventory(document.querySelector("#inventory-search")?.value || "");
                 renderAlerts();
             } catch (err) {
                 console.error('[Overview] Error saving stock item:', err);
+                if (vb && submitBtn) vb.setError(submitBtn, 'Save Failed', 2000);
                 if (window.VyomPrompt) {
                     window.VyomPrompt.alert('Could not save stock item to server: ' + err.message, { title: 'Save Failed', type: 'error' });
                 }
             } finally {
-                if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = '<i class="ti ti-plus"></i> Save to Stock'; }
+                if (vb && submitBtn) {
+                    setTimeout(() => vb.reset(submitBtn), 1100);
+                } else if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = '<i class="ti ti-plus"></i> Save to Stock';
+                }
             }
         });
     }

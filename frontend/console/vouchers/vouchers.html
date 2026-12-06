@@ -702,6 +702,131 @@
             font-weight: 600;
             color: var(--color-text-primary);
         }
+
+        /* Bulk Selection Checkboxes & Header Actions */
+        .voucher-checkbox {
+            width: 16px;
+            height: 16px;
+            accent-color: #2563EB;
+            cursor: pointer;
+            border-radius: 4px;
+            flex-shrink: 0;
+        }
+        .voucher-row.selected {
+            background: rgba(37, 99, 235, 0.1) !important;
+        }
+        .gallery-card.selected {
+            border-color: #2563EB !important;
+            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.35), 0 10px 24px rgba(0, 0, 0, 0.28) !important;
+        }
+        .gallery-select-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 20px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            font-size: 12.5px;
+            font-weight: 600;
+            color: var(--color-text-secondary);
+        }
+        .gallery-select-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+            user-select: none;
+        }
+        .gallery-card-checkbox-wrap {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 4px;
+            border-radius: 6px;
+            background: rgba(15, 23, 42, 0.85);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            pointer-events: auto;
+        }
+        .bulk-count-pill {
+            font-size: 12px;
+            font-weight: 700;
+            color: #60a5fa;
+            background: rgba(37, 99, 235, 0.14);
+            border: 1px solid rgba(37, 99, 235, 0.3);
+            padding: 6px 12px;
+            border-radius: 999px;
+        }
+        .bulk-action-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 14px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: inherit;
+            transition: all 0.18s ease;
+        }
+        .bulk-action-btn.status {
+            background: var(--color-bg-input);
+            color: var(--color-text-primary);
+            border: 1px solid var(--color-border);
+        }
+        .bulk-action-btn.status:hover {
+            border-color: #2563EB;
+            color: #60a5fa;
+        }
+        .bulk-action-btn.delete {
+            background: rgba(239, 68, 68, 0.14);
+            color: #f87171;
+            border: 1px solid rgba(239, 68, 68, 0.35);
+        }
+        .bulk-action-btn.delete:hover {
+            background: rgba(239, 68, 68, 0.24);
+            border-color: rgba(239, 68, 68, 0.65);
+        }
+        .bulk-status-wrap {
+            position: relative;
+        }
+        .bulk-status-dropdown {
+            position: absolute;
+            right: 0;
+            top: calc(100% + 6px);
+            min-width: 156px;
+            background: var(--color-bg-card);
+            border: 1px solid var(--color-border);
+            border-radius: 10px;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+            z-index: 300;
+            display: none;
+            overflow: hidden;
+            padding: 4px;
+        }
+        .bulk-status-dropdown.show {
+            display: block;
+        }
+        .bulk-status-option {
+            width: 100%;
+            background: none;
+            border: none;
+            padding: 9px 12px;
+            text-align: left;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--color-text-secondary);
+            cursor: pointer;
+            border-radius: 7px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-family: inherit;
+        }
+        .bulk-status-option:hover {
+            background: rgba(37, 99, 235, 0.12);
+            color: var(--color-text-primary);
+        }
     </style>
     <!-- Theme: apply before paint to prevent flash -->
     <script>
@@ -824,7 +949,7 @@
             <div class="glass-card">
                 <div class="glass-card-header">
                     <h3><i class="ti ti-receipt-2"></i> Voucher Ledger</h3>
-                    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                    <div id="ledger-header-default-controls" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
                         <!-- View Toggle -->
                         <div class="view-toggle-group" id="voucher-view-toggle">
                             <button type="button" class="view-toggle-btn active" id="view-ledger-btn" title="Ledger View">
@@ -844,6 +969,22 @@
                             <option>Receipt</option>
                         </select>
                     </div>
+                    <div id="ledger-header-bulk-controls" style="display:none;gap:10px;align-items:center;flex-wrap:wrap;">
+                        <span id="bulk-selected-count" class="bulk-count-pill">0 selected</span>
+                        <div class="bulk-status-wrap" id="bulk-status-wrap">
+                            <button type="button" id="bulk-status-btn" class="bulk-action-btn status">
+                                <i class="ti ti-tag"></i> Status <i class="ti ti-chevron-down" style="font-size:12px;"></i>
+                            </button>
+                            <div class="bulk-status-dropdown" id="bulk-status-dropdown">
+                                <button type="button" class="bulk-status-option" data-status="pending"><span style="width:7px;height:7px;border-radius:50%;background:#F59E0B;"></span> Pending</button>
+                                <button type="button" class="bulk-status-option" data-status="verified"><span style="width:7px;height:7px;border-radius:50%;background:#10B981;"></span> Verified</button>
+                                <button type="button" class="bulk-status-option" data-status="cleared"><span style="width:7px;height:7px;border-radius:50%;background:#2563EB;"></span> Cleared</button>
+                            </div>
+                        </div>
+                        <button type="button" id="bulk-delete-btn" class="bulk-action-btn delete">
+                            <i class="ti ti-trash"></i> Delete
+                        </button>
+                    </div>
                 </div>
 
                 <!-- Ledger View Container -->
@@ -851,6 +992,9 @@
                     <table style="width:100%;border-collapse:collapse;font-size:13px;">
                         <thead>
                             <tr style="border-bottom:1px solid rgba(255,255,255,0.09);">
+                                <th style="padding:14px 12px 14px 20px;text-align:left;width:44px;">
+                                    <input type="checkbox" id="select-all-vouchers" class="voucher-checkbox" title="Select all visible vouchers" aria-label="Select all visible vouchers">
+                                </th>
                                 <th style="padding:14px 20px;text-align:left;font-weight:600;color:var(--color-text-muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em;">Voucher No.</th>
                                 <th style="padding:14px 20px;text-align:left;font-weight:600;color:var(--color-text-muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em;">Date</th>
                                 <th style="padding:14px 20px;text-align:left;font-weight:600;color:var(--color-text-muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em;">Type</th>
@@ -868,11 +1012,60 @@
 
                 <!-- Gallery View Container -->
                 <div id="gallery-view-container" style="display:none;">
+                    <div class="gallery-select-bar">
+                        <label class="gallery-select-label">
+                            <input type="checkbox" id="select-all-vouchers-gallery" class="voucher-checkbox" aria-label="Select all visible vouchers in gallery">
+                            <span>Select all visible vouchers</span>
+                        </label>
+                    </div>
                     <div class="gallery-grid" id="voucher-gallery-grid">
                     </div>
                 </div>
             </div>
 
+        </div>
+    </div>
+</div>
+
+<!-- DUPLICATE VOUCHER WARNING MODAL -->
+<div class="modal-overlay" id="duplicate-voucher-modal" style="z-index:1200;">
+    <div class="modal-card" style="max-width:480px;">
+        <div class="modal-header">
+            <h3><i class="ti ti-alert-triangle" style="color:#F59E0B;"></i> Similar Voucher Already Exists</h3>
+            <button type="button" class="modal-close-btn" id="dup-voucher-close-btn" title="Close">&times;</button>
+        </div>
+        <div class="modal-body" style="gap:12px;">
+            <p id="dup-voucher-message" style="font-size:13.5px;color:var(--color-text-primary);line-height:1.55;margin:0;">
+                A similar voucher already exists in your ledger. Would you still like to proceed with adding this voucher?
+            </p>
+            <div id="dup-voucher-matches" style="display:flex;flex-direction:column;gap:8px;max-height:200px;overflow-y:auto;"></div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn-modal-cancel" id="dup-voucher-cancel-btn">Cancel</button>
+            <button type="button" class="btn-modal-submit" id="dup-voucher-proceed-btn" style="background:#F59E0B;border-color:#F59E0B;color:#06140f;">
+                <i class="ti ti-check"></i> Proceed Anyway
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- BULK DELETE CONFIRMATION MODAL -->
+<div class="modal-overlay" id="bulk-delete-modal">
+    <div class="modal-card" style="max-width:440px;">
+        <div class="modal-header">
+            <h3><i class="ti ti-alert-triangle" style="color:#f87171;"></i> Delete Selected Vouchers</h3>
+            <button class="modal-close-btn" id="bulk-delete-close-btn" title="Close">&times;</button>
+        </div>
+        <div class="modal-body" style="gap:12px;">
+            <p id="bulk-delete-message" style="font-size:13.5px;color:var(--color-text-primary);line-height:1.55;margin:0;">
+                Are you sure you want to delete the selected vouchers? Any linked reconciliations and inventory changes caused by these vouchers will also be reversed.
+            </p>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn-modal-cancel" id="bulk-delete-cancel-btn">Cancel</button>
+            <button type="button" class="btn-modal-submit" id="bulk-delete-confirm-btn" style="background:#ef4444;border-color:#ef4444;">
+                <i class="ti ti-trash"></i> Delete Vouchers
+            </button>
         </div>
     </div>
 </div>

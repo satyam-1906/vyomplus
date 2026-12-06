@@ -5,6 +5,8 @@ let vouchers = [];
 let extractedRecords = [];
 let editingVoucherId = null;
 let ocrTriggered = false;
+let currentFilteredVouchers = [];
+const selectedVoucherIds = new Set();
 
 const statusColor = { verified: '#10B981', pending: '#F59E0B', cleared: '#2563EB' };
 const tbody = document.getElementById('voucher-tbody');
@@ -121,21 +123,88 @@ function setViewMode(mode) {
 /* ------------------------------------------------------------------ */
 /*  Render dispatcher                                                 */
 /* ------------------------------------------------------------------ */
-function renderVouchers() {
+function getFilteredVouchers() {
     const query      = (document.getElementById('search-input')?.value ?? '').toLowerCase().trim();
     const typeFilter = document.getElementById('filter-type')?.value ?? 'All Types';
 
-    const filtered = vouchers.filter(function(v) {
+    return vouchers.filter(function(v) {
         const matchesType  = typeFilter === 'All Types' || (v.voucher_type && v.voucher_type.toLowerCase() === typeFilter.toLowerCase());
         const searchTarget = ((v.voucher_no || '') + (v.party || '') + (v.amount || '') + (v.gst_amount || '')).toLowerCase();
         return matchesType && searchTarget.includes(query);
     });
+}
+
+function syncSelectionUI() {
+    const validIds = new Set(vouchers.map(v => String(v.id || v.voucher_no)));
+    Array.from(selectedVoucherIds).forEach(id => {
+        if (!validIds.has(id)) selectedVoucherIds.delete(id);
+    });
+
+    const count = selectedVoucherIds.size;
+    const defaultControls = document.getElementById('ledger-header-default-controls');
+    const bulkControls = document.getElementById('ledger-header-bulk-controls');
+    const countPill = document.getElementById('bulk-selected-count');
+
+    if (defaultControls && bulkControls) {
+        if (count > 0) {
+            defaultControls.style.display = 'none';
+            bulkControls.style.display = 'flex';
+        } else {
+            defaultControls.style.display = 'flex';
+            bulkControls.style.display = 'none';
+            document.getElementById('bulk-status-dropdown')?.classList.remove('show');
+        }
+    }
+    if (countPill) countPill.textContent = `${count} selected`;
+
+    const visibleIds = currentFilteredVouchers.map(v => String(v.id || v.voucher_no));
+    const visibleSelectedCount = visibleIds.filter(id => selectedVoucherIds.has(id)).length;
+    const allVisibleSelected = visibleIds.length > 0 && visibleSelectedCount === visibleIds.length;
+    const someVisibleSelected = visibleSelectedCount > 0 && visibleSelectedCount < visibleIds.length;
+
+    ['select-all-vouchers', 'select-all-vouchers-gallery'].forEach(cbId => {
+        const cb = document.getElementById(cbId);
+        if (cb) {
+            cb.checked = allVisibleSelected;
+            cb.indeterminate = someVisibleSelected;
+        }
+    });
+}
+
+function toggleRecordSelection(recordId, isSelected) {
+    const key = String(recordId);
+    if (isSelected) selectedVoucherIds.add(key);
+    else selectedVoucherIds.delete(key);
+
+    document.querySelectorAll(`.row-select-cb[data-id="${CSS.escape(key)}"]`).forEach(cb => {
+        cb.checked = isSelected;
+        const row = cb.closest('.voucher-row');
+        if (row) row.classList.toggle('selected', isSelected);
+        const card = cb.closest('.gallery-card');
+        if (card) card.classList.toggle('selected', isSelected);
+    });
+    syncSelectionUI();
+}
+
+function toggleSelectAllVisible(isSelected) {
+    currentFilteredVouchers.forEach(v => {
+        const key = String(v.id || v.voucher_no);
+        if (isSelected) selectedVoucherIds.add(key);
+        else selectedVoucherIds.delete(key);
+    });
+    renderVouchers();
+}
+
+function renderVouchers() {
+    const filtered = getFilteredVouchers();
+    currentFilteredVouchers = filtered;
 
     if (currentViewMode === 'gallery') {
         renderGalleryView(filtered);
     } else {
         renderLedgerView(filtered);
     }
+    syncSelectionUI();
 }
 
 /* ------------------------------------------------------------------ */
@@ -146,19 +215,23 @@ function renderLedgerView(filtered) {
 
     if (filtered.length === 0) {
         const tr = document.createElement('tr');
-        tr.innerHTML = '<td colspan="8" style="padding:24px;text-align:center;color:var(--color-text-muted);">No vouchers found.</td>';
+        tr.innerHTML = '<td colspan="9" style="padding:24px;text-align:center;color:var(--color-text-muted);">No vouchers found.</td>';
         tbody.appendChild(tr);
         return;
     }
 
     filtered.forEach(function(v) {
         const recordId = v.id || v.voucher_no;
+        const isSelected = selectedVoucherIds.has(String(recordId));
         const tr = document.createElement('tr');
-        tr.className = 'voucher-row';
+        tr.className = 'voucher-row' + (isSelected ? ' selected' : '');
         tr.style.cssText = 'border-bottom:1px solid var(--color-border);transition:background .2s;';
         tr.onmouseenter = function() { tr.style.background = 'rgba(118,159,205,0.07)'; };
         tr.onmouseleave = function() { tr.style.background = ''; };
         tr.innerHTML =
+            '<td class="checkbox-cell" style="padding:14px 12px 14px 20px;width:44px;">' +
+                '<input type="checkbox" class="voucher-checkbox row-select-cb" data-id="' + escHtml(recordId) + '" ' + (isSelected ? 'checked' : '') + ' aria-label="Select voucher ' + escHtml(v.voucher_no || '') + '">' +
+            '</td>' +
             '<td style="padding:14px 20px;color:#2563EB;font-weight:600;font-family:monospace;">' +
                 '<span class="expansion-chevron" id="chevron-' + recordId + '" style="margin-right:8px;"><i class="ti ti-chevron-right"></i></span>' +
                 escHtml(v.voucher_no) +
@@ -228,7 +301,7 @@ function renderLedgerView(filtered) {
                </div>` : '');
 
         detailTr.innerHTML = `
-            <td colspan="8" style="padding:0;">
+            <td colspan="9" style="padding:0;">
                 <div class="detail-wrapper">
                     <div class="detail-content" style="background: rgba(15, 23, 42, 0.45); border-left: 3px solid #2563EB; border-radius: 4px; padding: 16px 20px;">
                         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:20px;">
@@ -260,8 +333,22 @@ function renderLedgerView(filtered) {
             </td>
         `;
 
+        const rowCb = tr.querySelector('.row-select-cb');
+        if (rowCb) {
+            rowCb.addEventListener('click', (e) => e.stopPropagation());
+            rowCb.addEventListener('change', (e) => toggleRecordSelection(recordId, e.target.checked));
+        }
+        tr.querySelector('.checkbox-cell')?.addEventListener('click', (e) => {
+            if (e.target === rowCb) return;
+            e.stopPropagation();
+            if (rowCb) {
+                rowCb.checked = !rowCb.checked;
+                toggleRecordSelection(recordId, rowCb.checked);
+            }
+        });
+
         tr.addEventListener('click', function(e) {
-            if (e.target.closest('.action-btn') || e.target.closest('.action-dropdown')) return;
+            if (e.target.closest('.action-btn') || e.target.closest('.action-dropdown') || e.target.closest('.checkbox-cell')) return;
             const isClosed = !detailTr.classList.contains('open');
             const chevron = document.getElementById('chevron-' + recordId);
             
@@ -306,8 +393,9 @@ function renderGalleryView(filtered) {
 
     filtered.forEach(function(v) {
         const recordId = v.id || v.voucher_no;
+        const isSelected = selectedVoucherIds.has(String(recordId));
         const card = document.createElement('div');
-        card.className = 'gallery-card';
+        card.className = 'gallery-card' + (isSelected ? ' selected' : '');
         card.setAttribute('data-id', recordId);
 
         const statusLower = (v.status || 'pending').toLowerCase();
@@ -328,7 +416,12 @@ function renderGalleryView(filtered) {
             <div class="gallery-card-thumb-wrap">
                 ${thumbContent}
                 <div class="gallery-card-badges">
-                    <span class="gallery-type-pill">${escHtml(v.voucher_type || 'Sales')}</span>
+                    <div style="display:flex;align-items:center;gap:8px;pointer-events:auto;">
+                        <label class="gallery-card-checkbox-wrap" onclick="event.stopPropagation();" title="Select voucher">
+                            <input type="checkbox" class="voucher-checkbox row-select-cb" data-id="${escHtml(recordId)}" ${isSelected ? 'checked' : ''} aria-label="Select voucher ${escHtml(v.voucher_no || '')}">
+                        </label>
+                        <span class="gallery-type-pill">${escHtml(v.voucher_type || 'Sales')}</span>
+                    </div>
                     <span class="gallery-status-pill" style="color: ${statColor};">
                         <span style="width:6px; height:6px; border-radius:50%; background:${statColor}; display:inline-block;"></span>
                         ${escHtml(v.status || 'pending')}
@@ -362,8 +455,14 @@ function renderGalleryView(filtered) {
             </div>
         `;
 
+        const cardCb = card.querySelector('.row-select-cb');
+        if (cardCb) {
+            cardCb.addEventListener('click', (e) => e.stopPropagation());
+            cardCb.addEventListener('change', (e) => toggleRecordSelection(recordId, e.target.checked));
+        }
+
         card.addEventListener('click', function(e) {
-            if (e.target.closest('.action-btn') || e.target.closest('.action-dropdown')) return;
+            if (e.target.closest('.action-btn') || e.target.closest('.action-dropdown') || e.target.closest('.gallery-card-checkbox-wrap')) return;
             openGalleryDetailModal(recordId);
         });
 
@@ -512,11 +611,11 @@ function closeGalleryDetailModal() {
 /* ------------------------------------------------------------------ */
 async function loadVouchers() {
     if (window.VyomSkeleton) {
-        tbody.innerHTML = window.VyomSkeleton.tableHtml(8, 6);
+        tbody.innerHTML = window.VyomSkeleton.tableHtml(9, 6);
         const grid = document.getElementById('voucher-gallery-grid');
         if (grid) grid.innerHTML = window.VyomSkeleton.galleryHtml(8);
     } else {
-        tbody.innerHTML = '<tr><td colspan="8" style="padding:24px;text-align:center;color:var(--color-text-muted);">Loading vouchers…</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" style="padding:24px;text-align:center;color:var(--color-text-muted);">Loading vouchers…</td></tr>';
     }
     try {
         const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
@@ -568,6 +667,135 @@ setViewMode(currentViewMode);
 loadVouchers();
 document.getElementById('search-input')?.addEventListener('input', renderVouchers);
 document.getElementById('filter-type')?.addEventListener('change', renderVouchers);
+
+// ── Bulk Selection & Header Actions ─────────────────────────────────────────
+['select-all-vouchers', 'select-all-vouchers-gallery'].forEach(cbId => {
+    document.getElementById(cbId)?.addEventListener('change', (e) => {
+        toggleSelectAllVisible(e.target.checked);
+    });
+});
+
+const bulkStatusBtn = document.getElementById('bulk-status-btn');
+const bulkStatusDropdown = document.getElementById('bulk-status-dropdown');
+if (bulkStatusBtn && bulkStatusDropdown) {
+    bulkStatusBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        bulkStatusDropdown.classList.toggle('show');
+    });
+    document.addEventListener('click', (e) => {
+        if (!e.target.closest('#bulk-status-wrap')) {
+            bulkStatusDropdown.classList.remove('show');
+        }
+    });
+    bulkStatusDropdown.querySelectorAll('.bulk-status-option').forEach(opt => {
+        opt.addEventListener('click', async () => {
+            const newStatus = opt.dataset.status;
+            bulkStatusDropdown.classList.remove('show');
+            if (!newStatus || selectedVoucherIds.size === 0) return;
+
+            const selectedKeys = Array.from(selectedVoucherIds);
+            const numericIds = selectedKeys.map(k => parseInt(k, 10)).filter(n => !Number.isNaN(n));
+            const headers = Object.assign({ 'Content-Type': 'application/json' }, window.VyomUser ? window.VyomUser.getAuthHeaders() : {});
+
+            try {
+                if (numericIds.length > 0) {
+                    const res = await fetch(window.API_BASE + '/vouchers/bulk-status', {
+                        method: 'POST',
+                        credentials: 'include',
+                        headers,
+                        body: JSON.stringify({ voucher_ids: numericIds, status: newStatus }),
+                    });
+                    if (!res.ok) throw new Error('Server returned ' + res.status);
+                }
+                vouchers.forEach(v => {
+                    if (selectedVoucherIds.has(String(v.id || v.voucher_no))) {
+                        v.status = newStatus;
+                    }
+                });
+                selectedVoucherIds.clear();
+                renderVouchers();
+                updateMetrics();
+                if (typeof showToast === 'function') {
+                    showToast(`Updated status to "${newStatus}" for ${selectedKeys.length} voucher(s).`, 'success');
+                }
+            } catch (err) {
+                console.error('[Bulk Status] Failed:', err);
+                notify('Failed to update selected voucher statuses.', 'error');
+            }
+        });
+    });
+}
+
+const bulkDeleteModal = document.getElementById('bulk-delete-modal');
+const bulkDeleteBtn = document.getElementById('bulk-delete-btn');
+const bulkDeleteCloseBtn = document.getElementById('bulk-delete-close-btn');
+const bulkDeleteCancelBtn = document.getElementById('bulk-delete-cancel-btn');
+const bulkDeleteConfirmBtn = document.getElementById('bulk-delete-confirm-btn');
+const bulkDeleteMsg = document.getElementById('bulk-delete-message');
+
+function closeBulkDeleteModal() {
+    if (bulkDeleteModal) bulkDeleteModal.classList.remove('show');
+}
+
+if (bulkDeleteBtn && bulkDeleteModal) {
+    bulkDeleteBtn.addEventListener('click', () => {
+        const count = selectedVoucherIds.size;
+        if (count === 0) return;
+        if (bulkDeleteMsg) {
+            bulkDeleteMsg.textContent = `Are you sure you want to delete ${count} selected voucher${count === 1 ? '' : 's'}? Any linked reconciliations and inventory changes caused by ${count === 1 ? 'this voucher' : 'these vouchers'} will also be reversed.`;
+        }
+        bulkDeleteModal.classList.add('show');
+    });
+    bulkDeleteCloseBtn?.addEventListener('click', closeBulkDeleteModal);
+    bulkDeleteCancelBtn?.addEventListener('click', closeBulkDeleteModal);
+    bulkDeleteModal.addEventListener('click', (e) => {
+        if (e.target === bulkDeleteModal) closeBulkDeleteModal();
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && bulkDeleteModal.classList.contains('show')) {
+            closeBulkDeleteModal();
+        }
+    });
+}
+
+if (bulkDeleteConfirmBtn) {
+    bulkDeleteConfirmBtn.addEventListener('click', async () => {
+        if (selectedVoucherIds.size === 0) return;
+        const selectedKeys = Array.from(selectedVoucherIds);
+        const numericIds = selectedKeys.map(k => parseInt(k, 10)).filter(n => !Number.isNaN(n));
+        const headers = Object.assign({ 'Content-Type': 'application/json' }, window.VyomUser ? window.VyomUser.getAuthHeaders() : {});
+
+        const vb = window.VyomButton;
+        if (vb) vb.setLoading(bulkDeleteConfirmBtn, 'Deleting…');
+        else bulkDeleteConfirmBtn.disabled = true;
+
+        try {
+            if (numericIds.length > 0) {
+                const res = await fetch(window.API_BASE + '/vouchers/bulk-delete', {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers,
+                    body: JSON.stringify({ voucher_ids: numericIds }),
+                });
+                if (!res.ok) throw new Error('Server returned ' + res.status);
+            }
+            vouchers = vouchers.filter(v => !selectedVoucherIds.has(String(v.id || v.voucher_no)));
+            selectedVoucherIds.clear();
+            closeBulkDeleteModal();
+            renderVouchers();
+            updateMetrics();
+            if (typeof showToast === 'function') {
+                showToast(`Deleted ${selectedKeys.length} voucher(s) and reversed inventory changes.`, 'success');
+            }
+        } catch (err) {
+            console.error('[Bulk Delete] Failed:', err);
+            notify('Failed to delete selected vouchers.', 'error');
+        } finally {
+            if (vb) vb.reset(bulkDeleteConfirmBtn);
+            else bulkDeleteConfirmBtn.disabled = false;
+        }
+    });
+}
 
 /* ------------------------------------------------------------------ */
 /*  Item row helpers for VoucherSchema alignment                      */
@@ -1207,12 +1435,202 @@ function buildPayload(rec) {
 }
 
 /* ------------------------------------------------------------------ */
+/*  Duplicate Voucher Keyword & Fuzzy Check                           */
+/* ------------------------------------------------------------------ */
+function _normVchText(str) {
+    return String(str || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function _vchTokens(str) {
+    const stop = new Set(['pvt', 'ltd', 'llp', 'inc', 'co', 'corp', 'the', 'and', 'of', 'for', 'na', 'general', 'item']);
+    return new Set(_normVchText(str).split(/\s+/).filter(t => t.length >= 2 && !stop.has(t)));
+}
+
+function _tokenJaccard(a, b) {
+    const ta = _vchTokens(a);
+    const tb = _vchTokens(b);
+    if (ta.size === 0 || tb.size === 0) return 0;
+    let inter = 0;
+    ta.forEach(t => { if (tb.has(t)) inter++; });
+    return inter / (ta.size + tb.size - inter);
+}
+
+function _bigramSimilarity(a, b) {
+    const sa = _normVchText(a).replace(/\s+/g, '');
+    const sb = _normVchText(b).replace(/\s+/g, '');
+    if (!sa || !sb) return 0;
+    if (sa === sb) return 1;
+    if (sa.length < 2 || sb.length < 2) return sa === sb ? 1 : 0;
+
+    const mapA = new Map();
+    for (let i = 0; i < sa.length - 1; i++) {
+        const bg = sa.slice(i, i + 2);
+        mapA.set(bg, (mapA.get(bg) || 0) + 1);
+    }
+    let inter = 0;
+    for (let i = 0; i < sb.length - 1; i++) {
+        const bg = sb.slice(i, i + 2);
+        const cnt = mapA.get(bg) || 0;
+        if (cnt > 0) {
+            inter++;
+            mapA.set(bg, cnt - 1);
+        }
+    }
+    return (2 * inter) / ((sa.length - 1) + (sb.length - 1));
+}
+
+function _itemsKeywordOverlap(itemsA, itemsB) {
+    const textA = (Array.isArray(itemsA) ? itemsA : []).map(i => i.item_name || i.name || i.itemName || '').join(' ');
+    const textB = (Array.isArray(itemsB) ? itemsB : []).map(i => i.item_name || i.name || i.itemName || '').join(' ');
+    return _tokenJaccard(textA, textB);
+}
+
+function findDuplicateVouchers(candidates, existingList) {
+    const matches = [];
+    if (!Array.isArray(candidates) || !Array.isArray(existingList) || existingList.length === 0) {
+        return matches;
+    }
+
+    candidates.forEach(cand => {
+        const candNo = _normVchText(cand.voucher_no);
+        const candParty = cand.party || '';
+        const candDate = toInputDate(cand.date);
+        const candAmt = parseFloat(cand.amount) || 0;
+        const candType = (cand.voucher_type || '').trim().toLowerCase();
+
+        let bestMatch = null;
+        let bestReason = '';
+
+        for (const ex of existingList) {
+            const exNo = _normVchText(ex.voucher_no);
+            const exParty = ex.party || '';
+            const exDate = toInputDate(ex.date);
+            const exAmt = parseFloat(ex.amount) || 0;
+            const exType = (ex.voucher_type || '').trim().toLowerCase();
+
+            // 1. Exact normalized voucher number match
+            if (candNo && exNo && candNo === exNo) {
+                bestMatch = ex;
+                bestReason = `Exact Voucher No. match (${ex.voucher_no})`;
+                break;
+            }
+
+            const vnoSim = (candNo && exNo) ? _bigramSimilarity(candNo, exNo) : 0;
+            const partySim = Math.max(_bigramSimilarity(candParty, exParty), _tokenJaccard(candParty, exParty));
+            const maxAmt = Math.max(candAmt, exAmt, 1);
+            const sameAmt = Math.abs(candAmt - exAmt) <= Math.max(1, 0.02 * maxAmt);
+            const sameDate = Boolean(candDate && exDate && candDate === exDate);
+            const sameType = !candType || !exType || candType === exType;
+            const itemOverlap = _itemsKeywordOverlap(cand.items, ex.items);
+
+            if (vnoSim >= 0.85 && (partySim >= 0.6 || sameAmt)) {
+                bestMatch = ex;
+                bestReason = `Similar Voucher No. (${ex.voucher_no})`;
+                break;
+            }
+
+            if (sameType && partySim >= 0.72 && sameAmt && (sameDate || itemOverlap >= 0.5 || partySim >= 0.88)) {
+                bestMatch = ex;
+                bestReason = sameDate
+                    ? 'Matching party, amount & date'
+                    : (itemOverlap >= 0.5 ? 'Matching party, amount & line items' : 'Matching party & amount');
+                break;
+            }
+        }
+
+        if (bestMatch) {
+            matches.push({ candidate: cand, matched: bestMatch, reason: bestReason });
+        }
+    });
+
+    return matches;
+}
+
+function confirmDuplicateVoucherModal(duplicates) {
+    return new Promise((resolve) => {
+        const modal = document.getElementById('duplicate-voucher-modal');
+        const msgEl = document.getElementById('dup-voucher-message');
+        const listEl = document.getElementById('dup-voucher-matches');
+        const closeBtn = document.getElementById('dup-voucher-close-btn');
+        const cancelBtn = document.getElementById('dup-voucher-cancel-btn');
+        const proceedBtn = document.getElementById('dup-voucher-proceed-btn');
+
+        if (!modal || !proceedBtn || !cancelBtn) {
+            resolve(true);
+            return;
+        }
+
+        if (msgEl) {
+            msgEl.textContent = duplicates.length === 1
+                ? 'A similar voucher already exists in your ledger. Would you still like to proceed with adding this voucher?'
+                : `${duplicates.length} vouchers match existing records in your ledger. Would you still like to proceed?`;
+        }
+
+        if (listEl) {
+            listEl.innerHTML = duplicates.slice(0, 5).map(({ matched, reason }) => `
+                <div style="padding:10px 12px;border-radius:8px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.28);display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                    <div style="min-width:0;">
+                        <div style="font-size:12.5px;font-weight:700;color:var(--color-text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                            ${escHtml(matched.voucher_no || 'Voucher')} · ${escHtml(matched.party || 'Unknown Party')}
+                        </div>
+                        <div style="font-size:11px;color:var(--color-text-muted);margin-top:2px;">
+                            ${escHtml(reason)} · ${displayDate(matched.date)} · ${escHtml(matched.voucher_type || '')}
+                        </div>
+                    </div>
+                    <div style="font-size:12.5px;font-weight:700;color:#F59E0B;flex-shrink:0;">
+                        ${formatCurrency(matched.amount || 0)}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        const cleanup = (result) => {
+            modal.classList.remove('show');
+            closeBtn?.removeEventListener('click', onCancel);
+            cancelBtn.removeEventListener('click', onCancel);
+            proceedBtn.removeEventListener('click', onProceed);
+            modal.removeEventListener('click', onOverlayClick);
+            document.removeEventListener('keydown', onKeyDown);
+            resolve(result);
+        };
+
+        const onCancel = () => cleanup(false);
+        const onProceed = () => cleanup(true);
+        const onOverlayClick = (e) => { if (e.target === modal) cleanup(false); };
+        const onKeyDown = (e) => { if (e.key === 'Escape') cleanup(false); };
+
+        closeBtn?.addEventListener('click', onCancel);
+        cancelBtn.addEventListener('click', onCancel);
+        proceedBtn.addEventListener('click', onProceed);
+        modal.addEventListener('click', onOverlayClick);
+        document.addEventListener('keydown', onKeyDown);
+
+        modal.classList.add('show');
+    });
+}
+
+/* ------------------------------------------------------------------ */
 /*  Form submission → POST /add-voucher → refresh table                 */
 /* ------------------------------------------------------------------ */
 newVoucherForm.addEventListener('submit', async function(e) {
     e.preventDefault();
 
     const submitBtn = newVoucherForm.querySelector('.btn-modal-submit');
+    const isMultiple = document.getElementById('v-multiple-records')?.checked;
+
+    if (editingVoucherId === null) {
+        if (isMultiple && extractedRecords.length === 0) {
+            showToast('Please upload a document for OCR first.', 'warning');
+            return;
+        }
+        const candidates = isMultiple ? extractedRecords.map(buildPayload) : [buildPayloadFromForm()];
+        const duplicates = findDuplicateVouchers(candidates, vouchers);
+        if (duplicates.length > 0) {
+            const shouldProceed = await confirmDuplicateVoucherModal(duplicates);
+            if (!shouldProceed) return;
+        }
+    }
+
     const _vb = window.VyomButton;
     if (_vb) {
         _vb.setLoading(submitBtn, 'Saving…');
@@ -1259,8 +1677,6 @@ newVoucherForm.addEventListener('submit', async function(e) {
         }
         return;
     }
-
-    const isMultiple = document.getElementById('v-multiple-records')?.checked;
 
     if (isMultiple) {
         if (extractedRecords.length === 0) {

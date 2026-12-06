@@ -38,7 +38,7 @@ from schema import (
     VoucherSchema, BankStatementInputSchema, BRSInputSchema, BRSItemSchema, BRSBulkCreateSchema, GodownSchema, UnitSchema, StockSchema,
     NotificationLogSchema, InvoiceGenerationSchema, InvoiceSyncSchema, InvoiceSyncItemSchema,
     PendingVoucherInputSchema, WhatsAppResetSessionSchema, WhatsAppIngestInvoiceSchema,
-    ReportGenerateSchema, WhatsAppLinkSchema, BusinessProfileSchema,
+    ReportGenerateSchema, WhatsAppLinkSchema, BusinessProfileSchema, BulkVoucherIdsSchema, BulkVoucherStatusSchema,
     UpdatePersonalInfoSchema, UpdateBusinessInfoSchema, ChangePasswordSchema, UpdateCommunicationPrefsSchema
 )
 from database import (
@@ -53,7 +53,12 @@ from utils.report_gen import (
     generate_inventory_report, generate_reconciliation_report, generate_summary_report
 )
 from utils.low_res_thumbnail import generate_and_store_thumbnail
-from utils.purchase_inventory_sync import is_purchase_voucher, sync_purchase_voucher_items
+from utils.purchase_inventory_sync import (
+    is_purchase_voucher,
+    sync_purchase_voucher_items,
+    revert_purchase_voucher_items,
+    revert_sales_voucher_items,
+)
 
 
 
@@ -1008,7 +1013,8 @@ def _sync_purchase_voucher_if_needed(
 
     line_items = items if items else meta_dict.get("line_items")
     if line_items:
-        sync_purchase_voucher_items(line_items, db, uid)
+        sync_res = sync_purchase_voucher_items(line_items, db, uid)
+        meta_dict["_inventory_sync_log"] = sync_res.get("sync_log", [])
     meta_dict["_inventory_synced"] = True
     return meta_dict
 
@@ -1026,13 +1032,6 @@ def add_voucher(payload: List[VoucherSchema], background_tasks: BackgroundTasks,
     vouchers_added = []
     for item in payload:
         v_file_key = item.file_key or file_key
-        updated_meta = _sync_purchase_voucher_if_needed(
-            voucher_type=item.voucher_type,
-            items=item.items,
-            meta=item.meta,
-            db=db,
-            uid=current_uid,
-        )
         voucher = Vouchers(
             unique_id=current_uid,
             voucher_type=item.voucher_type,
@@ -1046,7 +1045,7 @@ def add_voucher(payload: List[VoucherSchema], background_tasks: BackgroundTasks,
             status=item.status,
             file_key=v_file_key,
             meta_type=item.meta_type,
-            meta=updated_meta,
+            meta=item.meta,
         )
         db.add(voucher)
         vouchers_added.append(voucher)
@@ -1132,16 +1131,7 @@ def update_voucher(voucher_id: int, payload: VoucherSchema, db: Session = Depend
     voucher.status = payload.status
     if payload.meta_type is not None:
         voucher.meta_type = payload.meta_type
-    existing_meta = payload.meta if payload.meta is not None else voucher.meta
-    if (payload.status or "").strip().lower() in {"verified", "cleared", "accepted"}:
-        voucher.meta = _sync_purchase_voucher_if_needed(
-            voucher_type=payload.voucher_type,
-            items=payload.items,
-            meta=existing_meta,
-            db=db,
-            uid=current_uid,
-        )
-    elif payload.meta is not None:
+    if payload.meta is not None:
         voucher.meta = payload.meta
     try:
         db.commit()
@@ -1191,11 +1181,41 @@ def get_single_voucher(voucher_id: int, db: Session = Depends(get_db), current_u
         "meta": voucher.meta,
     }
 
+def _revert_voucher_inventory_if_needed(voucher: Vouchers, db: Session, current_uid: Optional[str]) -> None:
+    """Reverses any inventory adjustments previously applied by a Purchase or Sales voucher."""
+    meta_dict = voucher.meta if isinstance(voucher.meta, dict) else {}
+    line_items = voucher.items if voucher.items else meta_dict.get("line_items")
+    if is_purchase_voucher(voucher.voucher_type) and meta_dict.get("_inventory_synced"):
+        revert_purchase_voucher_items(
+            sync_log=meta_dict.get("_inventory_sync_log"),
+            raw_items=line_items,
+            db=db,
+            current_uid=current_uid,
+        )
+    elif (voucher.voucher_type or "").strip().lower() == "sales" and (
+        meta_dict.get("_inventory_synced") or voucher.meta_type == "Sales"
+    ):
+        revert_sales_voucher_items(
+            raw_items=line_items,
+            db=db,
+            current_uid=current_uid,
+        )
+
+
 @app.delete("/vouchers/{voucher_id}")
-def delete_voucher(voucher_id: int, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
+def delete_voucher(
+    voucher_id: int,
+    skip_stock_revert: bool = False,
+    db: Session = Depends(get_db),
+    current_uid: str = Depends(get_current_unique_id),
+):
     voucher = db.query(Vouchers).filter(Vouchers.id == voucher_id, Vouchers.unique_id == current_uid).first()
     if not voucher:
         raise HTTPException(status_code=404, detail="Voucher not found")
+
+    if not skip_stock_revert:
+        _revert_voucher_inventory_if_needed(voucher, db, current_uid)
+
     try:
         db.delete(voucher)
         db.commit()
@@ -1203,6 +1223,61 @@ def delete_voucher(voucher_id: int, db: Session = Depends(get_db), current_uid: 
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
     return {"message": "Voucher deleted successfully"}
+
+
+@app.post("/vouchers/bulk-delete")
+def bulk_delete_vouchers(
+    payload: BulkVoucherIdsSchema,
+    db: Session = Depends(get_db),
+    current_uid: str = Depends(get_current_unique_id),
+):
+    """Bulk-deletes selected vouchers, removes linked BRS entries, and reverses their inventory changes."""
+    ids = [int(i) for i in (payload.voucher_ids or []) if i is not None]
+    if not ids:
+        return {"deleted_count": 0, "deleted_ids": []}
+
+    rows = db.query(Vouchers).filter(Vouchers.id.in_(ids), Vouchers.unique_id == current_uid).all()
+    deleted_ids = []
+    for voucher in rows:
+        _revert_voucher_inventory_if_needed(voucher, db, current_uid)
+        deleted_ids.append(voucher.id)
+        db.delete(voucher)
+
+    if deleted_ids:
+        db.query(BRS).filter(BRS.voucher_id.in_(deleted_ids)).delete(synchronize_session=False)
+
+    try:
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+    return {"message": "Vouchers deleted and inventory reversed", "deleted_count": len(deleted_ids), "deleted_ids": deleted_ids}
+
+
+@app.post("/vouchers/bulk-status")
+def bulk_update_voucher_status(
+    payload: BulkVoucherStatusSchema,
+    db: Session = Depends(get_db),
+    current_uid: str = Depends(get_current_unique_id),
+):
+    """Updates status for all selected vouchers owned by the current user."""
+    ids = [int(i) for i in (payload.voucher_ids or []) if i is not None]
+    new_status = (payload.status or "").strip().lower()
+    if not ids or not new_status:
+        raise HTTPException(status_code=400, detail="voucher_ids and status are required")
+
+    rows = db.query(Vouchers).filter(Vouchers.id.in_(ids), Vouchers.unique_id == current_uid).all()
+    updated_ids = []
+    for voucher in rows:
+        voucher.status = new_status
+        updated_ids.append(voucher.id)
+
+    try:
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+    return {"message": "Voucher statuses updated", "updated_count": len(updated_ids), "updated_ids": updated_ids, "status": new_status}
 
 @app.post("/vouchers/backfill-thumbnails")
 def backfill_thumbnails_endpoint(background_tasks: BackgroundTasks, limit: int = 100, db: Session = Depends(get_db)):

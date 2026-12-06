@@ -1380,6 +1380,9 @@ generateBtn.addEventListener('click', async function (e) {
         if (vRes.ok) {
             if (typeof showToast === 'function') showToast('Voucher saved successfully!', 'success');
             await fetchAllVouchers();
+            if (type && type.toLowerCase().includes('purchase')) {
+                await fetchInventory();
+            }
         } else {
             console.error('Failed to save voucher entry:', vRes.status);
         }

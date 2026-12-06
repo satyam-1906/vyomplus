@@ -197,6 +197,8 @@ class stock(Base):
     godowns: Mapped[Dict[str, Any]] = mapped_column(JSONB, nullable=false, default=dict)
     gst_rate: Mapped[float] = mapped_column(Float)
     hsn_code: Mapped[int] = mapped_column(Integer)
+    is_incomplete: Mapped[bool] = mapped_column(Boolean, default=False)
+    missing_fields: Mapped[Optional[List[str]]] = mapped_column(JSONB, nullable=True)
 
 class notificationLogs(Base):
     __tablename__ = "notification_logs"

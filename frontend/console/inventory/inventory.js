@@ -158,13 +158,14 @@ async function deleteStockItem(itemName) {
 }
 
 async function openStockEditModal(record) {
-    // Populate New Stock Item form
+    // Populate New Stock Item form (clear placeholder 0s on incomplete auto-created items)
+    const missingSet = new Set(Array.isArray(record.missing_fields) ? record.missing_fields : []);
     stockItemName.value = record.item || '';
     stockItemQuantity.value = record.quantity ?? '';
     stockItemUnit.value = record.unit || '';
-    stockItemRate.value = record.rate ?? '';
-    stockGstRate.value = record.gst_rate ?? '';
-    stockHsnCode.value = record.hsn_code ?? '';
+    stockItemRate.value = (record.is_incomplete && missingSet.has('Rate') && !record.rate) ? '' : (record.rate ?? '');
+    stockGstRate.value = (record.is_incomplete && missingSet.has('GST Rate') && !record.gst_rate) ? '' : (record.gst_rate ?? '');
+    stockHsnCode.value = (record.is_incomplete && missingSet.has('HSN Code') && !record.hsn_code) ? '' : (record.hsn_code ?? '');
 
     // Rebuild godown rows
     stockGodownRows.innerHTML = '';
@@ -471,6 +472,58 @@ async function createStockItemDetailsRow(godownsDict, unitSymbol) {
     return detailRow;
 }
 
+function escapeHtmlAttr(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+function buildIncompleteAlertBadge(record) {
+    if (!record || !record.is_incomplete) return '';
+    const missing = Array.isArray(record.missing_fields) ? record.missing_fields.filter(Boolean) : [];
+    const detailText = missing.length > 0
+        ? `Item information is incomplete. Missing: ${missing.join(', ')}.`
+        : 'Item information is incomplete.';
+    return `<span class="incomplete-alert-badge" data-incomplete-missing="${escapeHtmlAttr(missing.join(', '))}" title="${escapeHtmlAttr(detailText)}" aria-label="${escapeHtmlAttr(detailText)}"><i class="ti ti-alert-triangle"></i></span>`;
+}
+
+function initInventoryHoverTooltip() {
+    let tooltipEl = document.getElementById('inventory-hover-tooltip');
+    if (!tooltipEl) {
+        tooltipEl = document.createElement('div');
+        tooltipEl.id = 'inventory-hover-tooltip';
+        tooltipEl.className = 'inventory-hover-tooltip';
+        tooltipEl.setAttribute('role', 'tooltip');
+        document.body.appendChild(tooltipEl);
+    }
+
+    document.addEventListener('mouseover', (e) => {
+        const badge = e.target.closest('.incomplete-alert-badge');
+        if (!badge) return;
+        const missing = badge.getAttribute('data-incomplete-missing') || '';
+        tooltipEl.innerHTML = missing
+            ? `<strong>Item information is incomplete</strong>Missing: ${escapeHtmlAttr(missing)}`
+            : `<strong>Item information is incomplete</strong>Click Edit to complete item details.`;
+
+        const rect = badge.getBoundingClientRect();
+        tooltipEl.classList.add('visible');
+        const tipRect = tooltipEl.getBoundingClientRect();
+        const left = Math.min(window.innerWidth - tipRect.width - 12, Math.max(12, rect.left + rect.width / 2 - tipRect.width / 2));
+        const top = rect.top - tipRect.height - 8 >= 12 ? (rect.top - tipRect.height - 8) : (rect.bottom + 8);
+        tooltipEl.style.left = `${left}px`;
+        tooltipEl.style.top = `${top}px`;
+    });
+
+    document.addEventListener('mouseout', (e) => {
+        if (e.target.closest('.incomplete-alert-badge')) {
+            tooltipEl.classList.remove('visible');
+        }
+    });
+}
+initInventoryHoverTooltip();
+
 async function renderStockItems(records) {
     if (!stockItemsTbody) return;
     stockItemsTbody.innerHTML = '';
@@ -483,14 +536,17 @@ async function renderStockItems(records) {
 
     for (const record of records) {
         const dropId = `si-drop-${record.id || record.item.replace(/\s+/g, '-')}`;
+        const alertBadge = buildIncompleteAlertBadge(record);
+        const unitText = (record.unit || '').trim() || '—';
+        const hsnText = (record.hsn_code !== null && record.hsn_code !== undefined && Number(record.hsn_code) > 0) ? record.hsn_code : '—';
         const row = document.createElement('tr');
         row.className = 'godown-row';
         row.innerHTML = `
-            <td><div class="item-name-cell" style="display:flex; flex-direction:row; align-items:center; gap:10px;"><span class="expand-toggle">+</span><span style="font-weight:600;">${record.item || ''}</span></div></td>
-            <td>${record.unit || ''}</td>
+            <td><div class="item-name-cell" style="display:flex; flex-direction:row; align-items:center; gap:10px;"><span class="expand-toggle">+</span><span style="font-weight:600;">${escapeHtmlAttr(record.item || '')}</span>${alertBadge}</div></td>
+            <td>${escapeHtmlAttr(unitText)}</td>
             <td style="text-align:right;">₹${Number(record.rate || 0).toLocaleString('en-IN')}</td>
             <td style="text-align:right;">${record.quantity ?? 0}</td>
-            <td>${record.hsn_code ?? ''}</td>
+            <td>${escapeHtmlAttr(hsnText)}</td>
             <td class="row-action-cell">
                 <button class="row-action-btn" title="Actions" onclick="openRowDropdown('${dropId}', event)"><i class="ti ti-dots-vertical"></i></button>
                 <div class="row-dropdown" id="${dropId}">
@@ -584,9 +640,13 @@ function updateDashboardMetrics(stockItems, godowns) {
                 const qty = Number(it.quantity) || 0;
                 const rate = Number(it.rate) || 0;
                 const val = qty * rate;
-                const godownNames = (it.godowns && it.godowns.length > 0)
-                    ? it.godowns.map(g => g.godown_name || g.name || 'Warehouse').join(', ')
-                    : 'Unassigned';
+                let godownNames = 'Unassigned';
+                if (Array.isArray(it.godowns) && it.godowns.length > 0) {
+                    godownNames = it.godowns.map(g => g.godown_name || g.name || 'Warehouse').join(', ');
+                } else if (it.godowns && typeof it.godowns === 'object' && Object.keys(it.godowns).length > 0) {
+                    godownNames = Object.keys(it.godowns).join(', ');
+                }
+                const alertBadge = buildIncompleteAlertBadge(it);
                 const statusBadge = qty <= 0
                     ? '<span class="badge badge-red">Out of Stock</span>'
                     : (qty <= 5 ? '<span class="badge badge-amber">Low Stock</span>' : '<span class="badge badge-green">In Stock</span>');
@@ -595,8 +655,8 @@ function updateDashboardMetrics(stockItems, godowns) {
 
                 return `
                     <tr>
-                        <td style="font-weight:600;">${it.item || ''}</td>
-                        <td style="font-size:12px;color:var(--color-text-muted);">${godownNames}</td>
+                        <td style="font-weight:600;"><div style="display:flex;align-items:center;gap:8px;"><span>${escapeHtmlAttr(it.item || '')}</span>${alertBadge}</div></td>
+                        <td style="font-size:12px;color:var(--color-text-muted);">${escapeHtmlAttr(godownNames)}</td>
                         <td style="text-align:right;font-weight:600;">${qty} ${it.unit || ''}</td>
                         <td>
                             <div style="width:80px;height:5px;background:rgba(255,255,255,0.08);border-radius:3px;overflow:hidden;">

@@ -282,6 +282,29 @@ tbody tr:hover{background:var(--color-bg-card);}
     margin:6px 0;
 }
 @keyframes spin{from{transform:rotate(0deg);}to{transform:rotate(360deg);}}
+
+/* Incomplete item alert badge + floating hover tooltip */
+.incomplete-alert-badge{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:22px;height:22px;border-radius:999px;flex-shrink:0;
+    background:rgba(245,158,11,0.14);color:var(--amber);
+    border:1px solid rgba(245,158,11,0.38);font-size:13px;cursor:help;
+    transition:transform .15s ease,background .15s ease,border-color .15s ease;
+}
+.incomplete-alert-badge:hover{
+    transform:scale(1.1);background:rgba(245,158,11,0.24);border-color:rgba(245,158,11,0.65);
+}
+.inventory-hover-tooltip{
+    position:fixed;z-index:9999;pointer-events:none;opacity:0;
+    background:var(--color-bg-surface,#0f172a);color:var(--text-hi,#f8fafc);
+    border:1px solid rgba(245,158,11,0.5);border-radius:10px;
+    padding:8px 12px;font-size:12px;line-height:1.45;font-weight:500;
+    box-shadow:0 10px 28px rgba(0,0,0,0.38);backdrop-filter:blur(12px);
+    max-width:270px;white-space:normal;transition:opacity .12s ease,transform .12s ease;
+    transform:translateY(4px);
+}
+.inventory-hover-tooltip.visible{opacity:1;transform:translateY(0);}
+.inventory-hover-tooltip strong{color:var(--amber);display:block;margin-bottom:2px;font-weight:700;}
 </style>
     <!-- Theme: apply before paint to prevent flash -->
     <script>

@@ -53,6 +53,7 @@ from utils.report_gen import (
     generate_inventory_report, generate_reconciliation_report, generate_summary_report
 )
 from utils.low_res_thumbnail import generate_and_store_thumbnail
+from utils.purchase_inventory_sync import is_purchase_voucher, sync_purchase_voucher_items
 
 
 
@@ -190,6 +191,8 @@ def startup_db_cleanup():
         db = sessionLocal()
         db.execute(text("DROP TABLE IF EXISTS pending_vouchers CASCADE;"))
         db.execute(text("ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS thumbnail VARCHAR;"))
+        db.execute(text("ALTER TABLE stock ADD COLUMN IF NOT EXISTS is_incomplete BOOLEAN DEFAULT FALSE;"))
+        db.execute(text("ALTER TABLE stock ADD COLUMN IF NOT EXISTS missing_fields JSONB DEFAULT '[]'::jsonb;"))
         # Migrate BRS table to exactly two columns: bank_statement_id and voucher_id
         db.execute(text("""
             DO $$
@@ -991,6 +994,25 @@ async def upload_to_AWS(request: Request, current_uid: str = Depends(get_current
         print(f"Unexpected error during upload: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
+def _sync_purchase_voucher_if_needed(
+    voucher_type: Optional[str],
+    items: Optional[List[Dict[str, Any]]],
+    meta: Optional[Dict[str, Any]],
+    db: Session,
+    uid: Optional[str],
+) -> Optional[Dict[str, Any]]:
+    """Syncs purchase bill/voucher items into stock once, recording _inventory_synced in meta."""
+    meta_dict = dict(meta) if isinstance(meta, dict) else {}
+    if not is_purchase_voucher(voucher_type) or meta_dict.get("_inventory_synced"):
+        return meta
+
+    line_items = items if items else meta_dict.get("line_items")
+    if line_items:
+        sync_purchase_voucher_items(line_items, db, uid)
+    meta_dict["_inventory_synced"] = True
+    return meta_dict
+
+
 @app.post("/add-voucher")
 def add_voucher(payload: List[VoucherSchema], background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
     # Use per-user namespaced key to avoid cross-user race conditions
@@ -1004,6 +1026,13 @@ def add_voucher(payload: List[VoucherSchema], background_tasks: BackgroundTasks,
     vouchers_added = []
     for item in payload:
         v_file_key = item.file_key or file_key
+        updated_meta = _sync_purchase_voucher_if_needed(
+            voucher_type=item.voucher_type,
+            items=item.items,
+            meta=item.meta,
+            db=db,
+            uid=current_uid,
+        )
         voucher = Vouchers(
             unique_id=current_uid,
             voucher_type=item.voucher_type,
@@ -1017,7 +1046,7 @@ def add_voucher(payload: List[VoucherSchema], background_tasks: BackgroundTasks,
             status=item.status,
             file_key=v_file_key,
             meta_type=item.meta_type,
-            meta=item.meta,
+            meta=updated_meta,
         )
         db.add(voucher)
         vouchers_added.append(voucher)
@@ -1101,6 +1130,19 @@ def update_voucher(voucher_id: int, payload: VoucherSchema, db: Session = Depend
     voucher.gst_amount = payload.gst_amount
     voucher.discount = payload.discount
     voucher.status = payload.status
+    if payload.meta_type is not None:
+        voucher.meta_type = payload.meta_type
+    existing_meta = payload.meta if payload.meta is not None else voucher.meta
+    if (payload.status or "").strip().lower() in {"verified", "cleared", "accepted"}:
+        voucher.meta = _sync_purchase_voucher_if_needed(
+            voucher_type=payload.voucher_type,
+            items=payload.items,
+            meta=existing_meta,
+            db=db,
+            uid=current_uid,
+        )
+    elif payload.meta is not None:
+        voucher.meta = payload.meta
     try:
         db.commit()
     except Exception as e:
@@ -1340,7 +1382,14 @@ def accept_pending_voucher(item_id: int, payload: VoucherSchema, background_task
     voucher.gst_amount = payload.gst_amount
     voucher.discount = payload.discount
     voucher.meta_type = payload.meta_type
-    voucher.meta = payload.meta
+    existing_meta = payload.meta if payload.meta is not None else voucher.meta
+    voucher.meta = _sync_purchase_voucher_if_needed(
+        voucher_type=payload.voucher_type,
+        items=payload.items,
+        meta=existing_meta,
+        db=db,
+        uid=target_uid,
+    )
     voucher.status = "accepted"
     if target_uid and not voucher.unique_id:
         voucher.unique_id = target_uid
@@ -1986,6 +2035,8 @@ def update_stock(item_name: str, payload: StockSchema, db: Session = Depends(get
     row.godowns = payload.godowns
     row.gst_rate = payload.gst_rate
     row.hsn_code = payload.hsn_code
+    row.is_incomplete = False
+    row.missing_fields = []
 
     try:
         db.commit()
@@ -2082,7 +2133,9 @@ def _items_to_dict(i):
         "rate": i.rate,
         "godowns": i.godowns,
         "gst_rate": i.gst_rate,
-        "hsn_code": i.hsn_code
+        "hsn_code": i.hsn_code,
+        "is_incomplete": bool(getattr(i, "is_incomplete", False)),
+        "missing_fields": list(getattr(i, "missing_fields", None) or []),
     }
 
 @app.post("/stock")
@@ -2095,7 +2148,9 @@ def add_stock(payload: StockSchema, db: Session = Depends(get_db), current_uid: 
         rate = payload.rate,
         godowns = payload.godowns,
         gst_rate = payload.gst_rate,
-        hsn_code = payload.hsn_code
+        hsn_code = payload.hsn_code,
+        is_incomplete = False,
+        missing_fields = [],
     )
     db.add(new_stock)
 
@@ -2432,6 +2487,22 @@ def sync_invoice_stock(payload: InvoiceSyncSchema, db: Session = Depends(get_db)
     if warnings_list:
         result["warnings"] = warnings_list
     return result
+
+
+@app.post("/sync-purchase-stock")
+def sync_purchase_stock_endpoint(payload: PendingVoucherInputSchema, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
+    """
+    Semantically matches purchase bill items against existing inventory, updates quantities
+    for existing items, and creates new stock items (flagging incomplete details).
+    """
+    raw_items = payload.items or []
+    summary = sync_purchase_voucher_items(raw_items, db, current_uid)
+    try:
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+    return {"message": "Purchase inventory synced successfully", **summary}
 
 @app.get("/whatsapp/status")
 def whatsapp_get():

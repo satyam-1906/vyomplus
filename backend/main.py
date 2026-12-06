@@ -2,7 +2,7 @@ import stat
 from utils import keepalive
 from fastapi import FastAPI, HTTPException, Depends, Response, Request, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, case
 from sqlalchemy.orm import Session
 import os, boto3, hashlib, json, secrets, re
 from datetime import datetime, timedelta, timezone
@@ -1089,14 +1089,46 @@ def add_voucher(payload: List[VoucherSchema], background_tasks: BackgroundTasks,
         for v in vouchers_added
     ]
 
+def _paginate_query(query, page: Optional[int], limit: Optional[int]):
+    """Applies SQL COUNT + LIMIT/OFFSET pagination when page or limit is provided."""
+    safe_limit = max(1, min(int(limit or 20), 200))
+    total = query.count()
+    total_pages = max(1, (total + safe_limit - 1) // safe_limit)
+    safe_page = max(1, min(int(page or 1), total_pages))
+    rows = query.offset((safe_page - 1) * safe_limit).limit(safe_limit).all()
+    return rows, total, safe_page, safe_limit, total_pages
+
+
 @app.get("/vouchers")
-def get_vouchers(db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
-    query = db.query(Vouchers)
+def get_vouchers(
+    page: Optional[int] = None,
+    limit: Optional[int] = None,
+    search: Optional[str] = None,
+    voucher_type: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_uid: str = Depends(get_current_unique_id),
+):
+    base_query = db.query(Vouchers)
     if current_uid:
-        query = query.filter(or_(Vouchers.unique_id == current_uid, Vouchers.unique_id.is_(None), Vouchers.unique_id == ""))
-    rows = query.order_by(Vouchers.id.desc()).all()
-    return [
-        {
+        base_query = base_query.filter(or_(Vouchers.unique_id == current_uid, Vouchers.unique_id.is_(None), Vouchers.unique_id == ""))
+
+    query = base_query
+    if voucher_type and voucher_type.strip().lower() not in {"all", "all types"}:
+        query = query.filter(func.lower(Vouchers.voucher_type) == voucher_type.strip().lower())
+    if search and search.strip():
+        pat = f"%{search.strip()}%"
+        query = query.filter(
+            or_(
+                Vouchers.voucher_no.ilike(pat),
+                Vouchers.party.ilike(pat),
+                Vouchers.voucher_type.ilike(pat),
+                Vouchers.status.ilike(pat),
+            )
+        )
+
+    ordered = query.order_by(Vouchers.id.desc())
+    def _v_to_dict(v):
+        return {
             "id": v.id,
             "voucher_type": v.voucher_type,
             "date": v.date,
@@ -1112,8 +1144,40 @@ def get_vouchers(db: Session = Depends(get_db), current_uid: str = Depends(get_c
             "meta_type": v.meta_type,
             "meta": v.meta,
         }
-        for v in rows
-    ]
+
+    if page is None and limit is None:
+        return [_v_to_dict(v) for v in ordered.all()]
+
+    rows, total, safe_page, safe_limit, total_pages = _paginate_query(ordered, page, limit)
+    vt_lower = func.lower(func.coalesce(Vouchers.voucher_type, ""))
+    st_lower = func.lower(func.coalesce(Vouchers.status, ""))
+    agg = base_query.with_entities(
+        func.count(Vouchers.id),
+        func.coalesce(func.sum(case((vt_lower == "purchase", 1), else_=0)), 0),
+        func.coalesce(func.sum(case((vt_lower == "sales", 1), else_=0)), 0),
+        func.coalesce(func.sum(case((st_lower == "pending", 1), else_=0)), 0),
+        func.coalesce(func.sum(case((vt_lower == "sales", Vouchers.amount), else_=0.0)), 0.0),
+        func.coalesce(func.sum(case((vt_lower == "purchase", Vouchers.amount), else_=0.0)), 0.0),
+        func.coalesce(func.sum(case((vt_lower == "sales", Vouchers.gst_amount), else_=0.0)), 0.0),
+        func.coalesce(func.sum(case((vt_lower == "purchase", Vouchers.gst_amount), else_=0.0)), 0.0),
+    ).first()
+    return {
+        "items": [_v_to_dict(v) for v in rows],
+        "total": total,
+        "page": safe_page,
+        "limit": safe_limit,
+        "total_pages": total_pages,
+        "metrics": {
+            "total": int(agg[0] or 0),
+            "purchase_count": int(agg[1] or 0),
+            "sales_count": int(agg[2] or 0),
+            "pending_count": int(agg[3] or 0),
+            "sales_amount": float(agg[4] or 0.0),
+            "purchase_amount": float(agg[5] or 0.0),
+            "sales_gst": float(agg[6] or 0.0),
+            "purchase_gst": float(agg[7] or 0.0),
+        },
+    }
 
 @app.put("/vouchers/{voucher_id}")
 def update_voucher(voucher_id: int, payload: VoucherSchema, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
@@ -1548,12 +1612,63 @@ def add_bank_statements(payload: List[BankStatementInputSchema], db: Session = D
     return [_bs_to_dict(r) for r in records_added]
 
 @app.get("/bank-statements")
-def get_bank_statements(db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
-    query = db.query(BankStatements)
+def get_bank_statements(
+    page: Optional[int] = None,
+    limit: Optional[int] = None,
+    search: Optional[str] = None,
+    transaction_type: Optional[str] = None,
+    status: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_uid: str = Depends(get_current_unique_id),
+):
+    base_query = db.query(BankStatements)
     if current_uid:
-        query = query.filter(or_(BankStatements.unique_id == current_uid, BankStatements.unique_id.is_(None), BankStatements.unique_id == ""))
-    rows = query.order_by(BankStatements.id.desc()).all()
-    return [_bs_to_dict(r) for r in rows]
+        base_query = base_query.filter(or_(BankStatements.unique_id == current_uid, BankStatements.unique_id.is_(None), BankStatements.unique_id == ""))
+
+    query = base_query
+    if transaction_type and transaction_type.strip().lower() not in {"all", "all types"}:
+        query = query.filter(func.lower(BankStatements.transaction_type) == transaction_type.strip().lower())
+    if status and status.strip().lower() not in {"all", "all statuses"}:
+        query = query.filter(func.lower(BankStatements.reconciliation_status) == status.strip().lower())
+    if search and search.strip():
+        pat = f"%{search.strip()}%"
+        query = query.filter(
+            or_(
+                BankStatements.referrence_no.ilike(pat),
+                BankStatements.bank_name.ilike(pat),
+                BankStatements.account_number.ilike(pat),
+                BankStatements.description.ilike(pat),
+                BankStatements.party_name.ilike(pat),
+            )
+        )
+
+    ordered = query.order_by(BankStatements.id.desc())
+    if page is None and limit is None:
+        return [_bs_to_dict(r) for r in ordered.all()]
+
+    rows, total, safe_page, safe_limit, total_pages = _paginate_query(ordered, page, limit)
+    tt_lower = func.lower(func.coalesce(BankStatements.transaction_type, ""))
+    agg = base_query.with_entities(
+        func.count(BankStatements.id),
+        func.coalesce(func.sum(case((tt_lower == "credit", 1), else_=0)), 0),
+        func.coalesce(func.sum(case((tt_lower == "debit", 1), else_=0)), 0),
+        func.coalesce(func.sum(case((tt_lower == "credit", BankStatements.amount), else_=0.0)), 0.0),
+        func.coalesce(func.sum(case((tt_lower == "debit", BankStatements.amount), else_=0.0)), 0.0),
+    ).first()
+    return {
+        "items": [_bs_to_dict(r) for r in rows],
+        "total": total,
+        "page": safe_page,
+        "limit": safe_limit,
+        "total_pages": total_pages,
+        "metrics": {
+            "total": int(agg[0] or 0),
+            "credit_count": int(agg[1] or 0),
+            "debit_count": int(agg[2] or 0),
+            "total_credits": float(agg[3] or 0.0),
+            "total_debits": float(agg[4] or 0.0),
+        },
+    }
 
 @app.get("/bank-statements/{bs_id}")
 def get_bank_statement(bs_id: int, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
@@ -1785,9 +1900,18 @@ def auto_match_brs(db: Session = Depends(get_db), current_uid: str = Depends(get
     }
 
 @app.get("/BRS")
-def get_BRS(db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
-    """Fetch all BRS records for the current user. BRS table stores only bank_statement_id and voucher_id."""
-    query = db.query(BRS).outerjoin(BankStatements, BRS.bank_statement_id == BankStatements.id).outerjoin(Vouchers, BRS.voucher_id == Vouchers.id)
+def get_BRS(
+    page: Optional[int] = None,
+    limit: Optional[int] = None,
+    db: Session = Depends(get_db),
+    current_uid: str = Depends(get_current_unique_id),
+):
+    """Fetch BRS records for the current user with optional SQL pagination."""
+    query = db.query(BRS, BankStatements, Vouchers).outerjoin(
+        BankStatements, BRS.bank_statement_id == BankStatements.id
+    ).outerjoin(
+        Vouchers, BRS.voucher_id == Vouchers.id
+    )
     if current_uid:
         query = query.filter(
             or_(
@@ -1799,12 +1923,10 @@ def get_BRS(db: Session = Depends(get_db), current_uid: str = Depends(get_curren
                 Vouchers.unique_id == ""
             )
         )
-    rows = query.order_by(BRS.bank_statement_id.desc()).all()
-    results = []
-    for r in rows:
-        bs = db.query(BankStatements).filter(BankStatements.id == r.bank_statement_id).first()
-        vch = db.query(Vouchers).filter(Vouchers.id == r.voucher_id).first()
-        results.append({
+    ordered = query.order_by(BRS.bank_statement_id.desc())
+
+    def _brs_pair_to_dict(r, bs, vch):
+        return {
             "bank_statement_id": r.bank_statement_id,
             "voucher_id": r.voucher_id,
             "bank_statement": _bs_to_dict(bs) if bs else None,
@@ -1816,10 +1938,31 @@ def get_BRS(db: Session = Depends(get_db), current_uid: str = Depends(get_curren
                 "party": vch.party,
                 "amount": vch.amount,
                 "gst_amount": vch.gst_amount,
-                "status": vch.status
-            } if vch else None
-        })
-    return results
+                "status": vch.status,
+            } if vch else None,
+        }
+
+    if page is None and limit is None:
+        return [_brs_pair_to_dict(r, bs, vch) for r, bs, vch in ordered.all()]
+
+    rows, total, safe_page, safe_limit, total_pages = _paginate_query(ordered, page, limit)
+    agg = query.with_entities(
+        func.count(BRS.bank_statement_id),
+        func.coalesce(func.sum(BankStatements.amount), 0.0),
+        func.coalesce(func.sum(Vouchers.amount), 0.0),
+    ).first()
+    return {
+        "items": [_brs_pair_to_dict(r, bs, vch) for r, bs, vch in rows],
+        "total": total,
+        "page": safe_page,
+        "limit": safe_limit,
+        "total_pages": total_pages,
+        "metrics": {
+            "total": int(agg[0] or 0),
+            "cleared_bank_amount": float(agg[1] or 0.0),
+            "reconciled_vouchers_total": float(agg[2] or 0.0),
+        },
+    }
 
 @app.post("/BRS")
 def add_BRS(payload: BRSInputSchema, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
@@ -1969,12 +2112,26 @@ def add_godown(payload: GodownSchema, db: Session = Depends(get_db), current_uid
     return new_godown
 
 @app.get("/godown")
-def get_godown(db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
+def get_godown(
+    page: Optional[int] = None,
+    limit: Optional[int] = None,
+    db: Session = Depends(get_db),
+    current_uid: str = Depends(get_current_unique_id),
+):
     query = db.query(godown)
     if current_uid:
         query = query.filter(or_(godown.unique_id == current_uid, godown.unique_id.is_(None), godown.unique_id == ""))
-    rows = query.order_by(godown.id.desc()).all()
-    return [_godown_to_dict(r) for r in rows]
+    ordered = query.order_by(godown.id.desc())
+    if page is None and limit is None:
+        return [_godown_to_dict(r) for r in ordered.all()]
+    rows, total, safe_page, safe_limit, total_pages = _paginate_query(ordered, page, limit)
+    return {
+        "items": [_godown_to_dict(r) for r in rows],
+        "total": total,
+        "page": safe_page,
+        "limit": safe_limit,
+        "total_pages": total_pages,
+    }
 
 def _units_to_dict(u):
     return {
@@ -2167,12 +2324,26 @@ def add_unit(payload: UnitSchema, db: Session = Depends(get_db), current_uid: st
     return new_unit
 
 @app.get("/units")
-def get_units(db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
+def get_units(
+    page: Optional[int] = None,
+    limit: Optional[int] = None,
+    db: Session = Depends(get_db),
+    current_uid: str = Depends(get_current_unique_id),
+):
     query = db.query(units)
     if current_uid:
         query = query.filter(or_(units.unique_id == current_uid, units.unique_id.is_(None), units.unique_id == ""))
-    rows = query.order_by(units.id.desc()).all()
-    return [_units_to_dict(r) for r in rows]
+    ordered = query.order_by(units.id.desc())
+    if page is None and limit is None:
+        return [_units_to_dict(r) for r in ordered.all()]
+    rows, total, safe_page, safe_limit, total_pages = _paginate_query(ordered, page, limit)
+    return {
+        "items": [_units_to_dict(r) for r in rows],
+        "total": total,
+        "page": safe_page,
+        "limit": safe_limit,
+        "total_pages": total_pages,
+    }
 
 @app.get("/units/{unit_symbol}")
 def get_conversion(unit_symbol: str, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
@@ -2253,12 +2424,48 @@ def add_stock(payload: StockSchema, db: Session = Depends(get_db), current_uid: 
     return new_stock
     
 @app.get("/stock")
-def get_stock(db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
-    query = db.query(stock)
+def get_stock(
+    page: Optional[int] = None,
+    limit: Optional[int] = None,
+    search: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_uid: str = Depends(get_current_unique_id),
+):
+    base_query = db.query(stock)
     if current_uid:
-        query = query.filter(or_(stock.unique_id == current_uid, stock.unique_id.is_(None), stock.unique_id == ""))
-    rows = query.order_by(stock.id.desc()).all()
-    return [_items_to_dict(r) for r in rows]
+        base_query = base_query.filter(or_(stock.unique_id == current_uid, stock.unique_id.is_(None), stock.unique_id == ""))
+
+    query = base_query
+    if search and search.strip():
+        pat = f"%{search.strip()}%"
+        query = query.filter(or_(stock.item.ilike(pat), stock.unit.ilike(pat)))
+
+    ordered = query.order_by(stock.id.desc())
+    if page is None and limit is None:
+        return [_items_to_dict(r) for r in ordered.all()]
+
+    rows, total, safe_page, safe_limit, total_pages = _paginate_query(ordered, page, limit)
+    qty_col = func.coalesce(stock.quantity, 0.0)
+    rate_col = func.coalesce(stock.rate, 0.0)
+    agg = base_query.with_entities(
+        func.count(stock.id),
+        func.coalesce(func.sum(qty_col * rate_col), 0.0),
+        func.coalesce(func.sum(case(((qty_col > 0) & (qty_col <= 5), 1), else_=0)), 0),
+        func.coalesce(func.sum(case((qty_col <= 0, 1), else_=0)), 0),
+    ).first()
+    return {
+        "items": [_items_to_dict(r) for r in rows],
+        "total": total,
+        "page": safe_page,
+        "limit": safe_limit,
+        "total_pages": total_pages,
+        "metrics": {
+            "total_skus": int(agg[0] or 0),
+            "total_value": float(agg[1] or 0.0),
+            "low_stock": int(agg[2] or 0),
+            "out_of_stock": int(agg[3] or 0),
+        },
+    }
 
 def _log_to_dict(l):
     return {

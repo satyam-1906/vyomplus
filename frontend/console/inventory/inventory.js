@@ -52,6 +52,19 @@ const stockReset = document.getElementById('stock-reset');
 const stockItemsTbody = document.getElementById('stock-items-tbody');
 let selectedUnitType = 'simple';
 let availableGodowns = [];
+let stockPage = 1;
+let stockLimit = 15;
+let stockTotal = 0;
+let stockTotalPages = 1;
+let stockMetrics = null;
+let unitsPage = 1;
+let unitsLimit = 15;
+let unitsTotal = 0;
+let unitsTotalPages = 1;
+let godownsPage = 1;
+let godownsLimit = 15;
+let godownsTotal = 0;
+let godownsTotalPages = 1;
 
 let activeDropdownId = null;
 
@@ -400,24 +413,58 @@ godownReset.addEventListener('click', () => {
     resetGodownForm();
 });
 
-async function fetchUnits() {
+async function fetchUnits(pageOverride = null) {
+    if (pageOverride !== null) unitsPage = pageOverride;
     try {
         const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
-        const response = await fetch(window.API_BASE + '/units', { credentials: 'include', headers: headers });
+        const params = new URLSearchParams({ page: String(unitsPage), limit: String(unitsLimit) });
+        const response = await fetch(`${window.API_BASE}/units?${params.toString()}`, { credentials: 'include', headers: headers });
         if (!response.ok) {
             throw new Error(`Server returned ${response.status}`);
         }
         const data = await response.json();
-        availableUnits = Array.isArray(data) ? data : [];
+        let pageItems = [];
+        if (Array.isArray(data)) {
+            pageItems = data;
+            unitsTotal = data.length;
+            unitsTotalPages = 1;
+            availableUnits = data;
+        } else {
+            pageItems = Array.isArray(data.items) ? data.items : [];
+            unitsTotal = Number(data.total ?? pageItems.length);
+            unitsPage = Number(data.page ?? unitsPage);
+            unitsLimit = Number(data.limit ?? unitsLimit);
+            unitsTotalPages = Number(data.total_pages ?? 1);
+            if (unitsTotal <= pageItems.length) {
+                availableUnits = pageItems;
+            } else {
+                const fullRes = await fetch(`${window.API_BASE}/units`, { credentials: 'include', headers: headers }).catch(() => null);
+                availableUnits = (fullRes && fullRes.ok) ? await fullRes.json() : pageItems;
+            }
+        }
         populateSimpleUnitOptions();
         populateStockUnitOptions();
-        renderUnits(availableUnits);
+        renderUnits(pageItems);
+        if (window.VyomPagination) {
+            window.VyomPagination.render('units-pagination', {
+                page: unitsPage,
+                limit: unitsLimit,
+                total: unitsTotal,
+                totalPages: unitsTotalPages,
+                itemLabel: 'units',
+                onPageChange: (p) => fetchUnits(p),
+                onLimitChange: (l) => { unitsLimit = l; fetchUnits(1); },
+            });
+        }
     } catch (err) {
         console.error('[Inventory] Failed to load units', err);
         availableUnits = [];
+        unitsTotal = 0;
+        unitsTotalPages = 1;
         populateSimpleUnitOptions();
         populateStockUnitOptions();
         renderUnits([]);
+        if (window.VyomPagination) window.VyomPagination.render('units-pagination', { total: 0 });
     }
 }
 
@@ -584,25 +631,68 @@ async function renderStockItems(records) {
     stockItemsTbody.appendChild(fragment);
 }
 
-async function fetchStockItems() {
+async function fetchStockItems(pageOverride = null) {
+    if (pageOverride !== null) stockPage = pageOverride;
     if (stockItemsTbody && window.VyomSkeleton) {
         stockItemsTbody.innerHTML = window.VyomSkeleton.tableHtml(7, 5);
     }
     try {
         const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
-        const response = await fetch(window.API_BASE + '/stock', { credentials: 'include', headers: headers });
+        const params = new URLSearchParams({ page: String(stockPage), limit: String(stockLimit) });
+        const response = await fetch(`${window.API_BASE}/stock?${params.toString()}`, { credentials: 'include', headers: headers });
         if (!response.ok) {
             throw new Error(`Server returned ${response.status}`);
         }
         const data = await response.json();
-        availableStockItems = Array.isArray(data) ? data : [];
-        await renderStockItems(availableStockItems);
-        updateDashboardMetrics(availableStockItems, availableGodowns);
+        let pageItems = [];
+        if (Array.isArray(data)) {
+            pageItems = data;
+            stockTotal = data.length;
+            stockTotalPages = 1;
+            stockMetrics = null;
+            availableStockItems = data;
+        } else {
+            pageItems = Array.isArray(data.items) ? data.items : [];
+            stockTotal = Number(data.total ?? pageItems.length);
+            stockPage = Number(data.page ?? stockPage);
+            stockLimit = Number(data.limit ?? stockLimit);
+            stockTotalPages = Number(data.total_pages ?? 1);
+            stockMetrics = data.metrics || null;
+            if (stockTotal <= pageItems.length) {
+                availableStockItems = pageItems;
+            } else {
+                const fullRes = await fetch(`${window.API_BASE}/stock`, { credentials: 'include', headers: headers }).catch(() => null);
+                availableStockItems = (fullRes && fullRes.ok) ? await fullRes.json() : pageItems;
+            }
+        }
+        await renderStockItems(pageItems);
+        updateDashboardMetrics(pageItems, availableGodowns);
+
+        const pagConfig = {
+            page: stockPage,
+            limit: stockLimit,
+            total: stockTotal,
+            totalPages: stockTotalPages,
+            itemLabel: 'stock items',
+            onPageChange: (p) => fetchStockItems(p),
+            onLimitChange: (l) => { stockLimit = l; fetchStockItems(1); },
+        };
+        if (window.VyomPagination) {
+            window.VyomPagination.render('stock-items-pagination', pagConfig);
+            window.VyomPagination.render('dash-stock-pagination', pagConfig);
+        }
     } catch (err) {
         console.error('[Inventory] Failed to load stock items', err);
         availableStockItems = [];
+        stockTotal = 0;
+        stockTotalPages = 1;
+        stockMetrics = null;
         await renderStockItems([]);
         updateDashboardMetrics([], availableGodowns);
+        if (window.VyomPagination) {
+            window.VyomPagination.render('stock-items-pagination', { total: 0 });
+            window.VyomPagination.render('dash-stock-pagination', { total: 0 });
+        }
     }
 }
 
@@ -615,19 +705,27 @@ function updateDashboardMetrics(stockItems, godowns) {
 
     const items = stockItems || [];
     let totalVal = 0;
+    let totalSkus = items.length;
     let lowCount = 0;
     let outCount = 0;
 
-    items.forEach(it => {
-        const qty = Number(it.quantity) || 0;
-        const rate = Number(it.rate) || 0;
-        totalVal += (qty * rate);
-        if (qty <= 0) outCount++;
-        else if (qty <= 5) lowCount++;
-    });
+    if (stockMetrics) {
+        totalVal = Number(stockMetrics.total_value || 0);
+        totalSkus = Number(stockMetrics.total_skus || 0);
+        lowCount = Number(stockMetrics.low_stock || 0);
+        outCount = Number(stockMetrics.out_of_stock || 0);
+    } else {
+        items.forEach(it => {
+            const qty = Number(it.quantity) || 0;
+            const rate = Number(it.rate) || 0;
+            totalVal += (qty * rate);
+            if (qty <= 0) outCount++;
+            else if (qty <= 5) lowCount++;
+        });
+    }
 
     if (totalValEl) totalValEl.textContent = '₹' + Math.round(totalVal).toLocaleString('en-IN');
-    if (totalSkusEl) totalSkusEl.textContent = items.length.toString();
+    if (totalSkusEl) totalSkusEl.textContent = totalSkus.toString();
     if (lowStockEl) lowStockEl.textContent = lowCount.toString();
     if (outStockEl) outStockEl.textContent = outCount.toString();
 
@@ -856,7 +954,8 @@ async function renderGodowns(records) {
     godownsTbody.appendChild(fragment);
 }
 
-async function fetchGodowns() {
+async function fetchGodowns(pageOverride = null) {
+    if (pageOverride !== null) godownsPage = pageOverride;
     if (!godownsTbody) return;
     if (window.VyomSkeleton) {
         godownsTbody.innerHTML = window.VyomSkeleton.tableHtml(4, 5);
@@ -865,19 +964,52 @@ async function fetchGodowns() {
     }
     try {
         const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
-        const response = await fetch(window.API_BASE + '/godown', { credentials: 'include', headers: headers });
+        const params = new URLSearchParams({ page: String(godownsPage), limit: String(godownsLimit) });
+        const response = await fetch(`${window.API_BASE}/godown?${params.toString()}`, { credentials: 'include', headers: headers });
         if (!response.ok) {
             throw new Error(`Server returned ${response.status}`);
         }
         const data = await response.json();
-        availableGodowns = Array.isArray(data) ? data : [];
-        await renderGodowns(availableGodowns);
+        let pageItems = [];
+        if (Array.isArray(data)) {
+            pageItems = data;
+            godownsTotal = data.length;
+            godownsTotalPages = 1;
+            availableGodowns = data;
+        } else {
+            pageItems = Array.isArray(data.items) ? data.items : [];
+            godownsTotal = Number(data.total ?? pageItems.length);
+            godownsPage = Number(data.page ?? godownsPage);
+            godownsLimit = Number(data.limit ?? godownsLimit);
+            godownsTotalPages = Number(data.total_pages ?? 1);
+            if (godownsTotal <= pageItems.length) {
+                availableGodowns = pageItems;
+            } else {
+                const fullRes = await fetch(`${window.API_BASE}/godown`, { credentials: 'include', headers: headers }).catch(() => null);
+                availableGodowns = (fullRes && fullRes.ok) ? await fullRes.json() : pageItems;
+            }
+        }
+        await renderGodowns(pageItems);
         renderDashboardGodowns(availableGodowns);
+        if (window.VyomPagination) {
+            window.VyomPagination.render('godowns-pagination', {
+                page: godownsPage,
+                limit: godownsLimit,
+                total: godownsTotal,
+                totalPages: godownsTotalPages,
+                itemLabel: 'godowns',
+                onPageChange: (p) => fetchGodowns(p),
+                onLimitChange: (l) => { godownsLimit = l; fetchGodowns(1); },
+            });
+        }
     } catch (err) {
         console.error('[Inventory] Failed to load godowns', err);
         availableGodowns = [];
+        godownsTotal = 0;
+        godownsTotalPages = 1;
         godownsTbody.innerHTML = '<tr><td colspan="4" style="padding:24px;text-align:center;color:var(--color-text-muted);">Unable to load godowns.</td></tr>';
         renderDashboardGodowns([]);
+        if (window.VyomPagination) window.VyomPagination.render('godowns-pagination', { total: 0 });
     }
 }
 

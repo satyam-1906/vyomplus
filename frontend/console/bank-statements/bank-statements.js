@@ -4,6 +4,11 @@
 let statements = [];
 let extractedRecords = [];
 let editingRecordId = null;
+let bsPage = 1;
+let bsLimit = 20;
+let bsTotal = 0;
+let bsTotalPages = 1;
+let bsMetrics = null;
 
 // Local cache of vouchers
 let allVouchers = [];
@@ -133,6 +138,15 @@ function updateOutstandingAndReconciliation() {
 /*  Metrics                                                             */
 /* ------------------------------------------------------------------ */
 function updateMetrics() {
+    if (bsMetrics) {
+        document.getElementById('metric-total').textContent        = Number(bsMetrics.total || 0).toLocaleString('en-IN');
+        document.getElementById('metric-total-sub').innerHTML      = '<i class="ti ti-database"></i> ' + Number(bsMetrics.credit_count || 0) + ' credits, ' + Number(bsMetrics.debit_count || 0) + ' debits';
+        document.getElementById('metric-credits').textContent      = formatCurrency(bsMetrics.total_credits || 0);
+        document.getElementById('metric-credits-count').textContent = Number(bsMetrics.credit_count || 0) + ' credit transaction' + (Number(bsMetrics.credit_count || 0) !== 1 ? 's' : '');
+        document.getElementById('metric-debits').textContent       = formatCurrency(bsMetrics.total_debits || 0);
+        document.getElementById('metric-debits-count').textContent = Number(bsMetrics.debit_count || 0) + ' debit transaction' + (Number(bsMetrics.debit_count || 0) !== 1 ? 's' : '');
+        return;
+    }
     const total   = statements.length;
     const credits = statements.filter(s => (s.transaction_type || '').toLowerCase() === 'credit');
     const debits  = statements.filter(s => (s.transaction_type || '').toLowerCase() === 'debit');
@@ -157,13 +171,7 @@ function renderStatements() {
     const query      = (document.getElementById('bs-search')?.value ?? '').toLowerCase().trim();
     const typeFilter = document.getElementById('bs-filter-type')?.value ?? 'All Types';
     const statFilter = document.getElementById('bs-filter-status')?.value ?? 'All Statuses';
-
-    const filtered = statements.filter(function(s) {
-        const matchType   = typeFilter === 'All Types'   || (s.transaction_type || '').toLowerCase() === typeFilter.toLowerCase();
-        const matchStatus = statFilter === 'All Statuses'|| (s.reconciliation_status || '').toLowerCase() === statFilter.toLowerCase();
-        const searchStr   = ((s.referrence_no || '') + ' ' + (s.bank_name || '') + ' ' + (s.account_number || '') + ' ' + (s.description || '') + ' ' + (s.party_name || '')).toLowerCase();
-        return matchType && matchStatus && searchStr.includes(query);
-    });
+    const filtered = statements;
 
     if (filtered.length === 0) {
         const isSearch = query.length > 0 || typeFilter !== 'All Types' || statFilter !== 'All Statuses';
@@ -182,6 +190,7 @@ function renderStatements() {
                 </td>
             </tr>
         `;
+        if (window.VyomPagination) window.VyomPagination.render('bs-pagination', { total: 0 });
         return;
     }
 
@@ -217,35 +226,81 @@ function renderStatements() {
             '</td>';
         tbody.appendChild(tr);
     });
+
+    if (window.VyomPagination) {
+        window.VyomPagination.render('bs-pagination', {
+            page: bsPage,
+            limit: bsLimit,
+            total: bsTotal,
+            totalPages: bsTotalPages,
+            itemLabel: 'statements',
+            onPageChange: (nextPage) => loadStatements(nextPage),
+            onLimitChange: (nextLimit) => {
+                bsLimit = nextLimit;
+                loadStatements(1);
+            },
+        });
+    }
 }
 
 /* ------------------------------------------------------------------ */
 /*  Fetch statements from the API on load                              */
 /* ------------------------------------------------------------------ */
-async function loadStatements() {
+async function loadStatements(pageOverride = null) {
+    if (pageOverride !== null) bsPage = pageOverride;
     if (window.VyomSkeleton) {
         tbody.innerHTML = window.VyomSkeleton.tableHtml(8, 6);
     } else {
         tbody.innerHTML = '<tr><td colspan="8" style="padding:28px;text-align:center;color:var(--color-text-muted);">Loading statements&hellip;</td></tr>';
     }
     try {
+        const query      = (document.getElementById('bs-search')?.value ?? '').trim();
+        const typeFilter = document.getElementById('bs-filter-type')?.value ?? 'All Types';
+        const statFilter = document.getElementById('bs-filter-status')?.value ?? 'All Statuses';
+        const params = new URLSearchParams({
+            page: String(bsPage),
+            limit: String(bsLimit),
+        });
+        if (query) params.set('search', query);
+        if (typeFilter && typeFilter !== 'All Types') params.set('transaction_type', typeFilter);
+        if (statFilter && statFilter !== 'All Statuses') params.set('status', statFilter);
+
         const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
-        const res = await fetch(window.API_BASE + '/bank-statements', { credentials: 'include', headers: headers });
+        const res = await fetch(`${window.API_BASE}/bank-statements?${params.toString()}`, { credentials: 'include', headers: headers });
         if (!res.ok) throw new Error('Server returned ' + res.status);
         const data = await res.json();
-        statements = Array.isArray(data) ? data : [];
+        if (Array.isArray(data)) {
+            statements = data;
+            bsTotal = data.length;
+            bsTotalPages = 1;
+            bsMetrics = null;
+        } else {
+            statements = Array.isArray(data.items) ? data.items : [];
+            bsTotal = Number(data.total ?? statements.length);
+            bsPage = Number(data.page ?? bsPage);
+            bsLimit = Number(data.limit ?? bsLimit);
+            bsTotalPages = Number(data.total_pages ?? 1);
+            bsMetrics = data.metrics || null;
+        }
     } catch (err) {
         console.warn('[BankStatements] Backend not reachable, table is empty:', err.message);
         statements = [];
+        bsTotal = 0;
+        bsTotalPages = 1;
+        bsMetrics = null;
     }
     renderStatements();
     updateMetrics();
 }
 
-loadStatements();
-document.getElementById('bs-search').addEventListener('input', renderStatements);
-document.getElementById('bs-filter-type').addEventListener('change', renderStatements);
-document.getElementById('bs-filter-status').addEventListener('change', renderStatements);
+loadStatements(1);
+let _bsSearchTimer = null;
+document.getElementById('bs-search').addEventListener('input', () => {
+    clearTimeout(_bsSearchTimer);
+    _bsSearchTimer = setTimeout(() => loadStatements(1), 250);
+});
+document.getElementById('bs-filter-type').addEventListener('change', () => loadStatements(1));
+document.getElementById('bs-filter-status').addEventListener('change', () => loadStatements(1));
 
 /* ------------------------------------------------------------------ */
 /*  Modal open / close                                                  */

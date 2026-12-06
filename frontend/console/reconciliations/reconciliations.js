@@ -3,6 +3,11 @@
 // BRS live data from database
 let brsRecords = [];
 let activeTab = 'bank';
+let brsPage = 1;
+let brsLimit = 20;
+let brsTotal = 0;
+let brsTotalPages = 1;
+let brsMetrics = null;
 
 // Client-side cache for referenced records
 let bankStatementMap = new Map();
@@ -70,7 +75,8 @@ window.toggleBRSDropdown = toggleBRSDropdown;
 /* ------------------------------------------------------------------ */
 /*  Load BRS from API                                                   */
 /* ------------------------------------------------------------------ */
-async function loadBRS() {
+async function loadBRS(pageOverride = null) {
+    if (pageOverride !== null) brsPage = pageOverride;
     const tbody = document.getElementById('recon-table-tbody');
     if (tbody) {
         if (window.VyomSkeleton) {
@@ -81,29 +87,32 @@ async function loadBRS() {
     }
     try {
         const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
-        
-        // Parallel fetch of BRS, and optional caches for resilient client-side ID resolution
-        const [brsRes, bsRes, vchRes] = await Promise.all([
-            fetch(window.API_BASE + '/BRS', { credentials: 'include', headers: headers }),
-            fetch(window.API_BASE + '/bank-statements', { credentials: 'include', headers: headers }).catch(() => null),
-            fetch(window.API_BASE + '/vouchers', { credentials: 'include', headers: headers }).catch(() => null)
-        ]);
-
+        const params = new URLSearchParams({
+            page: String(brsPage),
+            limit: String(brsLimit),
+        });
+        const brsRes = await fetch(`${window.API_BASE}/BRS?${params.toString()}`, { credentials: 'include', headers: headers });
         if (!brsRes.ok) throw new Error('Server returned ' + brsRes.status);
-        brsRecords = await brsRes.json();
-
-        if (bsRes && bsRes.ok) {
-            const bsList = await bsRes.json();
-            bankStatementMap = new Map(bsList.map(item => [item.id, item]));
+        const data = await brsRes.json();
+        if (Array.isArray(data)) {
+            brsRecords = data;
+            brsTotal = data.length;
+            brsTotalPages = 1;
+            brsMetrics = null;
+        } else {
+            brsRecords = Array.isArray(data.items) ? data.items : [];
+            brsTotal = Number(data.total ?? brsRecords.length);
+            brsPage = Number(data.page ?? brsPage);
+            brsLimit = Number(data.limit ?? brsLimit);
+            brsTotalPages = Number(data.total_pages ?? 1);
+            brsMetrics = data.metrics || null;
         }
-        if (vchRes && vchRes.ok) {
-            const vchList = await vchRes.json();
-            voucherMap = new Map(vchList.map(item => [item.id, item]));
-        }
-
     } catch (err) {
         console.warn('[Reconciliations] Could not fetch BRS records:', err.message);
         brsRecords = [];
+        brsTotal = 0;
+        brsTotalPages = 1;
+        brsMetrics = null;
     }
     if (activeTab === 'bank') {
         renderTable();
@@ -133,13 +142,19 @@ function renderMetrics() {
     if (activeTab === 'bank') {
         let totalAmt = 0;
         let totalVchAmt = 0;
-        brsRecords.forEach(r => {
-            const bs = r.bank_statement || bankStatementMap.get(r.bank_statement_id);
-            const vch = r.voucher || voucherMap.get(r.voucher_id);
-            if (bs) totalAmt += Number(bs.amount || 0);
-            if (vch) totalVchAmt += Number(vch.amount || 0);
-        });
-        const count = brsRecords.length;
+        let count = brsRecords.length;
+        if (brsMetrics) {
+            totalAmt = Number(brsMetrics.cleared_bank_amount || 0);
+            totalVchAmt = Number(brsMetrics.reconciled_vouchers_total || 0);
+            count = Number(brsMetrics.total || 0);
+        } else {
+            brsRecords.forEach(r => {
+                const bs = r.bank_statement || bankStatementMap.get(r.bank_statement_id);
+                const vch = r.voucher || voucherMap.get(r.voucher_id);
+                if (bs) totalAmt += Number(bs.amount || 0);
+                if (vch) totalVchAmt += Number(vch.amount || 0);
+            });
+        }
 
         leftTitle.textContent = 'Cleared Bank Amount';
         leftValue.textContent = formatCurrency(totalAmt);
@@ -208,6 +223,9 @@ function renderTable() {
 
     if (actionsEl) {
         actionsEl.style.display = (activeTab === 'bank') ? 'flex' : 'none';
+    }
+    if (activeTab !== 'bank' && window.VyomPagination) {
+        window.VyomPagination.render('recon-pagination', { total: 0 });
     }
 
     thead.innerHTML = '';
@@ -284,6 +302,21 @@ function renderTable() {
                 '</td>';
             tbody.appendChild(tr);
         });
+
+        if (window.VyomPagination) {
+            window.VyomPagination.render('recon-pagination', {
+                page: brsPage,
+                limit: brsLimit,
+                total: brsTotal,
+                totalPages: brsTotalPages,
+                itemLabel: 'reconciliations',
+                onPageChange: (nextPage) => loadBRS(nextPage),
+                onLimitChange: (nextLimit) => {
+                    brsLimit = nextLimit;
+                    loadBRS(1);
+                },
+            });
+        }
         return;
     }
 

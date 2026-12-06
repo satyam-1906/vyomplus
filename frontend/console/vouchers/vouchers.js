@@ -7,6 +7,11 @@ let editingVoucherId = null;
 let ocrTriggered = false;
 let currentFilteredVouchers = [];
 const selectedVoucherIds = new Set();
+let vouchersPage = 1;
+let vouchersLimit = 20;
+let vouchersTotal = 0;
+let vouchersTotalPages = 1;
+let vouchersMetrics = null;
 
 const statusColor = { verified: '#10B981', pending: '#F59E0B', cleared: '#2563EB' };
 const tbody = document.getElementById('voucher-tbody');
@@ -63,10 +68,10 @@ function displayDate(raw) {
 /*  Metrics                                                             */
 /* ------------------------------------------------------------------ */
 function updateMetrics() {
-    const total    = vouchers.length;
-    const purchase = vouchers.filter(v => v.voucher_type.toLowerCase() === 'purchase').length;
-    const sales    = vouchers.filter(v => v.voucher_type.toLowerCase() === 'sales').length;
-    const pending  = vouchers.filter(v => v.status.toLowerCase() === 'pending').length;
+    const total    = vouchersMetrics ? vouchersMetrics.total : vouchers.length;
+    const purchase = vouchersMetrics ? vouchersMetrics.purchase_count : vouchers.filter(v => (v.voucher_type || '').toLowerCase() === 'purchase').length;
+    const sales    = vouchersMetrics ? vouchersMetrics.sales_count : vouchers.filter(v => (v.voucher_type || '').toLowerCase() === 'sales').length;
+    const pending  = vouchersMetrics ? vouchersMetrics.pending_count : vouchers.filter(v => (v.status || '').toLowerCase() === 'pending').length;
 
     // The four stat cards are the first 4 .glass-card elements in the page
     const cards = document.querySelectorAll('.console-content > div:first-child .glass-card');
@@ -196,7 +201,7 @@ function toggleSelectAllVisible(isSelected) {
 }
 
 function renderVouchers() {
-    const filtered = getFilteredVouchers();
+    const filtered = vouchers;
     currentFilteredVouchers = filtered;
 
     if (currentViewMode === 'gallery') {
@@ -205,6 +210,21 @@ function renderVouchers() {
         renderLedgerView(filtered);
     }
     syncSelectionUI();
+
+    if (window.VyomPagination) {
+        window.VyomPagination.render('vouchers-pagination', {
+            page: vouchersPage,
+            limit: vouchersLimit,
+            total: vouchersTotal,
+            totalPages: vouchersTotalPages,
+            itemLabel: 'vouchers',
+            onPageChange: (nextPage) => loadVouchers(nextPage),
+            onLimitChange: (nextLimit) => {
+                vouchersLimit = nextLimit;
+                loadVouchers(1);
+            },
+        });
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -609,7 +629,8 @@ function closeGalleryDetailModal() {
 /* ------------------------------------------------------------------ */
 /*  Fetch vouchers from the API on load                                 */
 /* ------------------------------------------------------------------ */
-async function loadVouchers() {
+async function loadVouchers(pageOverride = null) {
+    if (pageOverride !== null) vouchersPage = pageOverride;
     if (window.VyomSkeleton) {
         tbody.innerHTML = window.VyomSkeleton.tableHtml(9, 6);
         const grid = document.getElementById('voucher-gallery-grid');
@@ -618,21 +639,47 @@ async function loadVouchers() {
         tbody.innerHTML = '<tr><td colspan="9" style="padding:24px;text-align:center;color:var(--color-text-muted);">Loading vouchers…</td></tr>';
     }
     try {
+        const query = (document.getElementById('search-input')?.value ?? '').trim();
+        const typeFilter = document.getElementById('filter-type')?.value ?? 'All Types';
+        const params = new URLSearchParams({
+            page: String(vouchersPage),
+            limit: String(vouchersLimit),
+        });
+        if (query) params.set('search', query);
+        if (typeFilter && typeFilter !== 'All Types') params.set('voucher_type', typeFilter);
+
         const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
-        const res = await fetch(window.API_BASE + '/vouchers', {
+        const res = await fetch(`${window.API_BASE}/vouchers?${params.toString()}`, {
             credentials: 'include',
             headers: headers
         });
         if (!res.ok) throw new Error('Server returned ' + res.status);
         const data = await res.json();
-        vouchers = Array.isArray(data) ? data : [];
+        if (Array.isArray(data)) {
+            vouchers = data;
+            vouchersTotal = data.length;
+            vouchersTotalPages = 1;
+            vouchersMetrics = null;
+        } else {
+            vouchers = Array.isArray(data.items) ? data.items : [];
+            vouchersTotal = Number(data.total ?? vouchers.length);
+            vouchersPage = Number(data.page ?? vouchersPage);
+            vouchersLimit = Number(data.limit ?? vouchersLimit);
+            vouchersTotalPages = Number(data.total_pages ?? 1);
+            vouchersMetrics = data.metrics || null;
+        }
     } catch (err) {
         console.error('[Vouchers] Load failed:', err);
-        tbody.innerHTML = '<tr><td colspan="8" style="padding:24px;text-align:center;color:#f87171;">Failed to load vouchers. Is the backend running?</td></tr>';
+        const grid = document.getElementById('voucher-gallery-grid');
+        tbody.innerHTML = '<tr><td colspan="9" style="padding:24px;text-align:center;color:#f87171;">Failed to load vouchers. Is the backend running?</td></tr>';
         if (grid) {
             grid.innerHTML = '<div style="grid-column: 1 / -1; padding: 48px 20px; text-align: center; color: #f87171;">Failed to load vouchers. Is the backend running?</div>';
         }
+        vouchersTotal = 0;
+        vouchersTotalPages = 1;
+        vouchersMetrics = null;
         updateMetrics();
+        if (window.VyomPagination) window.VyomPagination.render('vouchers-pagination', { total: 0 });
         return;
     }
     renderVouchers();
@@ -664,9 +711,13 @@ document.addEventListener('keydown', function(e) {
 // Initialize view mode state
 setViewMode(currentViewMode);
 
-loadVouchers();
-document.getElementById('search-input')?.addEventListener('input', renderVouchers);
-document.getElementById('filter-type')?.addEventListener('change', renderVouchers);
+loadVouchers(1);
+let _vchSearchTimer = null;
+document.getElementById('search-input')?.addEventListener('input', () => {
+    clearTimeout(_vchSearchTimer);
+    _vchSearchTimer = setTimeout(() => loadVouchers(1), 250);
+});
+document.getElementById('filter-type')?.addEventListener('change', () => loadVouchers(1));
 
 // ── Bulk Selection & Header Actions ─────────────────────────────────────────
 ['select-all-vouchers', 'select-all-vouchers-gallery'].forEach(cbId => {

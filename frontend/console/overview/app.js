@@ -4,6 +4,16 @@
 let inventoryItems = [];
 let recentTransactions = [];
 let alerts = [];
+let ovInvPage = 1;
+let ovInvLimit = 10;
+let ovInvTotal = 0;
+let ovInvTotalPages = 1;
+let ovInvMetrics = null;
+let ovTxnPage = 1;
+let ovTxnLimit = 10;
+let ovTxnTotal = 0;
+let ovTxnTotalPages = 1;
+let ovVchMetrics = null;
 
 function formatCurrency(val) {
     const num = parseFloat(val) || 0;
@@ -46,73 +56,120 @@ function populateProfileDrawer() {
     }
 }
 
+function mapStockItemsList(stockData) {
+    return (Array.isArray(stockData) ? stockData : []).map(s => {
+        const parsedGst = parseFloat(s.gst_rate);
+        const gdNames = (s.godowns && typeof s.godowns === 'object' && !Array.isArray(s.godowns))
+            ? Object.keys(s.godowns).join(', ')
+            : (s.godown || '');
+        return {
+            name: s.item || 'Unnamed Item',
+            sku: (s.hsn_code !== null && s.hsn_code !== undefined && Number(s.hsn_code) > 0) ? `HSN-${s.hsn_code}` : (gdNames || 'SKU-GEN-01'),
+            qty: parseFloat(s.quantity) || 0,
+            price: parseFloat(s.rate) || 0,
+            gstRate: Number.isNaN(parsedGst) ? 18 : parsedGst,
+            godown: gdNames || 'Main Godown',
+            is_incomplete: Boolean(s.is_incomplete),
+            missing_fields: Array.isArray(s.missing_fields) ? s.missing_fields : []
+        };
+    });
+}
+
+function mapVouchersList(vData) {
+    return (Array.isArray(vData) ? vData : []).map(v => ({
+        id: `VCH-${v.id}`,
+        invoiceNum: v.voucher_no || `VCH-${v.id}`,
+        seller: (v.voucher_type || '').toLowerCase() === 'purchase'
+            ? (v.party || 'Vendor')
+            : (window.VyomUser && window.VyomUser.getDisplayName() || 'My Business'),
+        customer: (v.voucher_type || '').toLowerCase() === 'sales'
+            ? (v.party || 'Customer')
+            : (window.VyomUser && window.VyomUser.getDisplayName() || 'My Business'),
+        finalPrice: parseFloat(v.amount) || 0,
+        netGst: parseFloat(v.gst_amount) || 0,
+        status: (v.status || 'pending').toLowerCase(),
+        items: Array.isArray(v.items) ? v.items : [],
+        date: v.date || ''
+    }));
+}
+
+async function fetchOverviewInventoryPage(pageOverride = null) {
+    if (pageOverride !== null) ovInvPage = pageOverride;
+    const apiBase = window.API_BASE || 'https://vyomplus.onrender.com';
+    const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
+    const searchVal = (document.querySelector("#inventory-search")?.value || "").trim();
+    const params = new URLSearchParams({ page: String(ovInvPage), limit: String(ovInvLimit) });
+    if (searchVal) params.set('search', searchVal);
+
+    try {
+        const stockRes = await fetch(`${apiBase}/stock?${params.toString()}`, { credentials: 'include', headers });
+        if (stockRes.ok) {
+            const data = await stockRes.json();
+            if (Array.isArray(data)) {
+                inventoryItems = mapStockItemsList(data);
+                ovInvTotal = data.length;
+                ovInvTotalPages = 1;
+                ovInvMetrics = null;
+            } else {
+                inventoryItems = mapStockItemsList(data.items);
+                ovInvTotal = Number(data.total ?? inventoryItems.length);
+                ovInvPage = Number(data.page ?? ovInvPage);
+                ovInvLimit = Number(data.limit ?? ovInvLimit);
+                ovInvTotalPages = Number(data.total_pages ?? 1);
+                ovInvMetrics = data.metrics || null;
+            }
+        }
+    } catch (e) {
+        console.warn('[Overview] Failed loading stock page:', e);
+        inventoryItems = [];
+    }
+    renderInventory(searchVal);
+}
+
+async function fetchOverviewTransactionsPage(pageOverride = null) {
+    if (pageOverride !== null) ovTxnPage = pageOverride;
+    const apiBase = window.API_BASE || 'https://vyomplus.onrender.com';
+    const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
+    const params = new URLSearchParams({ page: String(ovTxnPage), limit: String(ovTxnLimit) });
+
+    try {
+        const vRes = await fetch(`${apiBase}/vouchers?${params.toString()}`, { credentials: 'include', headers });
+        if (vRes.ok) {
+            const data = await vRes.json();
+            if (Array.isArray(data)) {
+                recentTransactions = mapVouchersList(data);
+                ovTxnTotal = data.length;
+                ovTxnTotalPages = 1;
+                ovVchMetrics = null;
+            } else {
+                recentTransactions = mapVouchersList(data.items);
+                ovTxnTotal = Number(data.total ?? recentTransactions.length);
+                ovTxnPage = Number(data.page ?? ovTxnPage);
+                ovTxnLimit = Number(data.limit ?? ovTxnLimit);
+                ovTxnTotalPages = Number(data.total_pages ?? 1);
+                ovVchMetrics = data.metrics || null;
+            }
+        }
+    } catch (e) {
+        console.warn('[Overview] Failed loading transactions page:', e);
+        recentTransactions = [];
+    }
+    renderTransactions();
+}
+
 async function loadLiveData() {
     const apiBase = window.API_BASE || 'https://vyomplus.onrender.com';
     const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
 
     populateProfileDrawer();
 
-    let stockData = [];
-    let vData = [];
+    // 1. Fetch paginated live stock items & paginated vouchers in parallel
+    await Promise.all([
+        fetchOverviewInventoryPage(ovInvPage),
+        fetchOverviewTransactionsPage(ovTxnPage)
+    ]);
 
-    // 1. Fetch live stock items
-    try {
-        const stockRes = await fetch(`${apiBase}/stock`, { credentials: 'include', headers: headers });
-        if (stockRes.ok) {
-            stockData = await stockRes.json();
-            if (Array.isArray(stockData)) {
-                inventoryItems = stockData.map(s => {
-                    const parsedGst = parseFloat(s.gst_rate);
-                    const gdNames = (s.godowns && typeof s.godowns === 'object' && !Array.isArray(s.godowns))
-                        ? Object.keys(s.godowns).join(', ')
-                        : (s.godown || '');
-                    return {
-                        name: s.item || 'Unnamed Item',
-                        sku: (s.hsn_code !== null && s.hsn_code !== undefined && Number(s.hsn_code) > 0) ? `HSN-${s.hsn_code}` : (gdNames || 'SKU-GEN-01'),
-                        qty: parseFloat(s.quantity) || 0,
-                        price: parseFloat(s.rate) || 0,
-                        gstRate: Number.isNaN(parsedGst) ? 18 : parsedGst,
-                        godown: gdNames || 'Main Godown',
-                        is_incomplete: Boolean(s.is_incomplete),
-                        missing_fields: Array.isArray(s.missing_fields) ? s.missing_fields : []
-                    };
-                });
-            }
-        }
-    } catch (e) {
-        console.warn('[Overview] Failed loading stock items:', e);
-        inventoryItems = [];
-    }
-
-    // 2. Fetch live vouchers & compute metrics
-    try {
-        const vRes = await fetch(`${apiBase}/vouchers`, { credentials: 'include', headers: headers });
-        if (vRes.ok) {
-            vData = await vRes.json();
-            if (Array.isArray(vData)) {
-                recentTransactions = vData.slice(0, 15).map(v => ({
-                    id: `VCH-${v.id}`,
-                    invoiceNum: v.voucher_no || `VCH-${v.id}`,
-                    seller: (v.voucher_type || '').toLowerCase() === 'purchase'
-                        ? (v.party || 'Vendor')
-                        : (window.VyomUser && window.VyomUser.getDisplayName() || 'My Business'),
-                    customer: (v.voucher_type || '').toLowerCase() === 'sales'
-                        ? (v.party || 'Customer')
-                        : (window.VyomUser && window.VyomUser.getDisplayName() || 'My Business'),
-                    finalPrice: parseFloat(v.amount) || 0,
-                    netGst: parseFloat(v.gst_amount) || 0,
-                    status: (v.status || 'pending').toLowerCase(),
-                    items: Array.isArray(v.items) ? v.items : [],
-                    date: v.date || ''
-                }));
-            }
-        }
-    } catch (e) {
-        console.warn('[Overview] Failed loading vouchers:', e);
-        recentTransactions = [];
-    }
-
-    // 3. Compute Real Financials
+    // 3. Compute Real Financials (prefer DB-aggregated metrics across all pages)
     let salesAmt = 0;
     let purchAmt = 0;
     let totalEligibleITC = 0;
@@ -124,33 +181,32 @@ async function loadLiveData() {
     let sgstITC = 0;
     let igstITC = 0;
 
-    vData.forEach(v => {
-        const amt = parseFloat(v.amount) || 0;
-        const gst = parseFloat(v.gst_amount) || 0;
-        const vType = (v.voucher_type || '').toLowerCase();
-        const pos = (v.place_of_supply || '').toUpperCase();
-        const isInterState = pos === 'INTER' || pos.includes('IGST') || (pos && !['MH', 'MAHARASHTRA'].includes(pos));
-
-        if (vType === 'sales') {
-            salesAmt += amt;
-            totalTaxLiability += gst;
-            if (isInterState) {
-                igstOutput += gst;
-            } else {
+    if (ovVchMetrics) {
+        salesAmt = Number(ovVchMetrics.sales_amount || 0);
+        purchAmt = Number(ovVchMetrics.purchase_amount || 0);
+        totalTaxLiability = Number(ovVchMetrics.sales_gst || 0);
+        totalEligibleITC = Number(ovVchMetrics.purchase_gst || 0);
+        cgstOutput = totalTaxLiability / 2;
+        sgstOutput = totalTaxLiability / 2;
+        cgstITC = totalEligibleITC / 2;
+        sgstITC = totalEligibleITC / 2;
+    } else {
+        recentTransactions.forEach(v => {
+            const amt = parseFloat(v.finalPrice) || 0;
+            const gst = parseFloat(v.netGst) || 0;
+            if (v.seller === (window.VyomUser && window.VyomUser.getDisplayName() || 'My Business')) {
+                salesAmt += amt;
+                totalTaxLiability += gst;
                 cgstOutput += gst / 2;
                 sgstOutput += gst / 2;
-            }
-        } else if (vType === 'purchase') {
-            purchAmt += amt;
-            totalEligibleITC += gst;
-            if (isInterState) {
-                igstITC += gst;
             } else {
+                purchAmt += amt;
+                totalEligibleITC += gst;
                 cgstITC += gst / 2;
                 sgstITC += gst / 2;
             }
-        }
-    });
+        });
+    }
 
     const netPl = salesAmt - purchAmt;
     const netGstPayable = Math.max(0, totalTaxLiability - totalEligibleITC);
@@ -255,7 +311,7 @@ async function loadLiveData() {
         }
     });
 
-    const pendingCount = recentTransactions.filter(t => t.status === 'pending').length;
+    const pendingCount = ovVchMetrics ? Number(ovVchMetrics.pending_count || 0) : recentTransactions.filter(t => t.status === 'pending').length;
     if (pendingCount > 0) {
         alerts.push({
             type: 'warning',
@@ -265,7 +321,8 @@ async function loadLiveData() {
         });
     }
 
-    if (vData.length > 0 && alerts.length === 0) {
+    const totalVchCount = ovVchMetrics ? Number(ovVchMetrics.total || 0) : recentTransactions.length;
+    if (totalVchCount > 0 && alerts.length === 0) {
         alerts.push({
             type: 'success',
             title: 'Books Fully Reconciled',
@@ -303,10 +360,7 @@ function renderInventory(filterQuery = "") {
     tableBody.innerHTML = "";
 
     const query = (filterQuery || "").toLowerCase().trim();
-    const filtered = inventoryItems.filter(item =>
-        item.name.toLowerCase().includes(query) ||
-        item.sku.toLowerCase().includes(query)
-    );
+    const filtered = inventoryItems;
 
     if (filtered.length === 0) {
         const isSearch = query.length > 0;
@@ -325,6 +379,7 @@ function renderInventory(filterQuery = "") {
                 </td>
             </tr>
         `;
+        if (window.VyomPagination) window.VyomPagination.render('overview-inventory-pagination', { total: 0 });
         return;
     }
 
@@ -354,6 +409,18 @@ function renderInventory(filterQuery = "") {
         `;
         tableBody.appendChild(row);
     });
+
+    if (window.VyomPagination) {
+        window.VyomPagination.render('overview-inventory-pagination', {
+            page: ovInvPage,
+            limit: ovInvLimit,
+            total: ovInvTotal,
+            totalPages: ovInvTotalPages,
+            itemLabel: 'items',
+            onPageChange: (p) => fetchOverviewInventoryPage(p),
+            onLimitChange: (l) => { ovInvLimit = l; fetchOverviewInventoryPage(1); },
+        });
+    }
 }
 
 // Render Transactions Table
@@ -460,6 +527,18 @@ function renderTransactions() {
             }
         });
     });
+
+    if (window.VyomPagination) {
+        window.VyomPagination.render('overview-transactions-pagination', {
+            page: ovTxnPage,
+            limit: ovTxnLimit,
+            total: ovTxnTotal,
+            totalPages: ovTxnTotalPages,
+            itemLabel: 'transactions',
+            onPageChange: (p) => fetchOverviewTransactionsPage(p),
+            onLimitChange: (l) => { ovTxnLimit = l; fetchOverviewTransactionsPage(1); },
+        });
+    }
 }
 
 // Render Alerts Panel
@@ -699,8 +778,10 @@ function initDOMEvents() {
 
     const searchInput = document.querySelector("#inventory-search");
     if (searchInput) {
-        searchInput.addEventListener("input", (e) => {
-            renderInventory(e.target.value);
+        let _ovSearchTimer = null;
+        searchInput.addEventListener("input", () => {
+            clearTimeout(_ovSearchTimer);
+            _ovSearchTimer = setTimeout(() => fetchOverviewInventoryPage(1), 250);
         });
     }
 }

@@ -6,9 +6,12 @@ let availableUnits = [];
 let availableStockItems = [];
 
 function activateTab(key){
+    const targetTab = document.querySelector('.module-tab[data-tab="'+key+'"]');
+    if (!targetTab) key = 'dashboard';
     tabs.forEach(t => t.classList.toggle('active', t.dataset.tab === key));
     panels.forEach(p => p.classList.toggle('active', p.id === 'tab-' + key));
-    const label = document.querySelector('.module-tab[data-tab="'+key+'"]').textContent.trim();
+    const activeTabEl = document.querySelector('.module-tab[data-tab="'+key+'"]');
+    const label = activeTabEl ? activeTabEl.textContent.trim() : 'Dashboard';
     titleEl.textContent = 'Inventory • ' + label;
     if (key === 'godowns') {
         fetchGodowns();
@@ -553,7 +556,6 @@ function updateDashboardMetrics(stockItems, godowns) {
     const lowStockEl = document.getElementById('dash-low-stock');
     const outStockEl = document.getElementById('dash-out-stock');
     const dashTbody = document.getElementById('dash-stock-tbody');
-    const reportsValTbody = document.getElementById('reports-val-tbody');
 
     const items = stockItems || [];
     let totalVal = 0;
@@ -603,28 +605,6 @@ function updateDashboardMetrics(stockItems, godowns) {
                         </td>
                         <td style="text-align:right;">₹${Math.round(val).toLocaleString('en-IN')}</td>
                         <td>${statusBadge}</td>
-                    </tr>
-                `;
-            }).join('');
-        }
-    }
-
-    // Render Valuation Report Preview
-    if (reportsValTbody) {
-        if (items.length === 0) {
-            reportsValTbody.innerHTML = '<tr><td colspan="5"><div class="vyom-empty-state" style="padding:28px 16px;text-align:center;"><i class="ti ti-chart-bar" style="font-size:28px;color:var(--color-text-muted);display:block;margin-bottom:6px;"></i><h4 style="margin:0 0 4px;font-size:13.5px;color:var(--color-text-primary);">No Inventory Available for Valuation</h4><p style="margin:0;font-size:12px;color:var(--color-text-muted);">Live valuation tables reflect real-time on-hand quantities and FIFO cost rates from active stock items.</p></div></td></tr>';
-        } else {
-            reportsValTbody.innerHTML = items.map(it => {
-                const qty = Number(it.quantity) || 0;
-                const rate = Number(it.rate) || 0;
-                const val = qty * rate;
-                return `
-                    <tr>
-                        <td style="font-weight:600;">${it.item || ''}</td>
-                        <td><span class="badge badge-blue">FIFO</span></td>
-                        <td style="text-align:right;">${qty} ${it.unit || ''}</td>
-                        <td style="text-align:right;">₹${Number(rate).toLocaleString('en-IN')}</td>
-                        <td style="text-align:right;font-weight:700;">₹${Math.round(val).toLocaleString('en-IN')}</td>
                     </tr>
                 `;
             }).join('');

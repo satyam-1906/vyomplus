@@ -185,6 +185,37 @@ body {
     color: var(--color-primary-btn-text);
 }
 
+.step-progress-item.skipped {
+    opacity: 0.42;
+    cursor: not-allowed !important;
+    pointer-events: none;
+}
+
+.step-progress-item.skipped .step-label {
+    text-decoration: line-through;
+}
+
+.step-skip-tag {
+    margin-left: auto;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.14);
+    color: var(--color-text-secondary);
+}
+
+.form-group.field-deactivated {
+    opacity: 0.45;
+}
+
+.form-group.field-deactivated input,
+.form-group.field-deactivated select {
+    cursor: not-allowed;
+}
+
 .step-label {
     font-size: 0.9rem;
     font-weight: 600;

@@ -32,30 +32,121 @@ document.addEventListener("DOMContentLoaded", async () => {
         console.error("Failed to load onboarding status", e);
     }
 
-    // Enable sidebar step clicking
+    const entityTypeSelect = document.getElementById("entityType");
+    const skippedSteps = new Set();
+
+    function isStepSkipped(stepNum) {
+        return skippedSteps.has(Number(stepNum));
+    }
+
+    function setFieldActive(id, active, isRequired = false) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const group = el.closest(".form-group");
+        el.disabled = !active;
+        if (active) {
+            if (isRequired) el.setAttribute("required", "");
+            else el.removeAttribute("required");
+            if (group) group.classList.remove("field-deactivated");
+        } else {
+            el.removeAttribute("required");
+            el.style.borderColor = "";
+            if (el.tagName === "SELECT") {
+                if (id === "gstStatus") el.value = "Unregistered";
+            } else {
+                el.value = "";
+            }
+            if (group) group.classList.add("field-deactivated");
+        }
+    }
+
+    function applyEntityTypeRules() {
+        const isUnregistered = (entityTypeSelect?.value || "").trim().toLowerCase() === "unregistered";
+
+        // Step 5 (GST Profile) is completely deactivated & skipped for Unregistered businesses
+        skippedSteps.clear();
+        if (isUnregistered) {
+            skippedSteps.add(5);
+        }
+
+        const step5Item = progressItems[4];
+        if (step5Item) {
+            step5Item.classList.toggle("skipped", isUnregistered);
+            let skipTag = step5Item.querySelector(".step-skip-tag");
+            if (isUnregistered) {
+                if (!skipTag) {
+                    skipTag = document.createElement("span");
+                    skipTag.className = "step-skip-tag";
+                    skipTag.textContent = "Skipped";
+                    step5Item.appendChild(skipTag);
+                }
+            } else if (skipTag) {
+                skipTag.remove();
+            }
+        }
+
+        // Deactivate GST fields (Step 5)
+        setFieldActive("gstin", !isUnregistered, false);
+        setFieldActive("gstStatus", !isUnregistered, false);
+        setFieldActive("gstRegDate", !isUnregistered, false);
+
+        // Deactivate / relax unrequired registration & statutory fields for Unregistered
+        setFieldActive("legalName", !isUnregistered, true);
+        setFieldActive("dateIncorporation", !isUnregistered, true);
+        setFieldActive("tan", !isUnregistered, false);
+        setFieldActive("taxJurisdiction", !isUnregistered, false);
+
+        // PAN & Accounting start date are optional (not required) when unregistered
+        setFieldActive("pan", true, !isUnregistered);
+        setFieldActive("panHolderName", true, !isUnregistered);
+        setFieldActive("accountingStart", true, !isUnregistered);
+
+        if (isStepSkipped(currentStep)) {
+            currentStep = 1;
+            showStep(currentStep);
+        }
+    }
+
+    if (entityTypeSelect) {
+        entityTypeSelect.addEventListener("change", applyEntityTypeRules);
+        applyEntityTypeRules();
+    }
+
+    // Enable sidebar step clicking (ignoring skipped steps)
     progressItems.forEach((item, index) => {
         item.style.cursor = "pointer";
         item.addEventListener("click", () => {
             const stepNum = index + 1;
+            if (isStepSkipped(stepNum)) return;
             saveStepData(currentStep);
             currentStep = stepNum;
             showStep(currentStep);
         });
     });
 
-    // Step Nav logic
+    // Step Nav logic (automatically skips deactivated steps)
     nextBtn.addEventListener("click", () => {
         if (validateStep(currentStep)) {
             saveStepData(currentStep);
             progressItems[currentStep - 1].classList.add("completed");
-            currentStep++;
-            showStep(currentStep);
+            let nextStep = currentStep + 1;
+            while (nextStep <= totalSteps && isStepSkipped(nextStep)) {
+                nextStep++;
+            }
+            if (nextStep <= totalSteps) {
+                currentStep = nextStep;
+                showStep(currentStep);
+            }
         }
     });
 
     backBtn.addEventListener("click", () => {
-        if (currentStep > 1) {
-            currentStep--;
+        let prevStep = currentStep - 1;
+        while (prevStep >= 1 && isStepSkipped(prevStep)) {
+            prevStep--;
+        }
+        if (prevStep >= 1) {
+            currentStep = prevStep;
             showStep(currentStep);
         }
     });
@@ -64,8 +155,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         e.preventDefault();
         saveStepData(currentStep);
 
-        // Check if any previous step has unfulfilled required fields
+        // Check if any previous active (non-skipped) step has unfulfilled required fields
         for (let s = 1; s <= totalSteps; s++) {
+            if (isStepSkipped(s)) continue;
             if (!validateStep(s)) {
                 currentStep = s;
                 showStep(s);
@@ -89,13 +181,14 @@ document.addEventListener("DOMContentLoaded", async () => {
             return el ? el.checked : false;
         };
 
+        const isUnregistered = (valOrNull("entityType") || "").toLowerCase() === "unregistered";
         // Compile payload directly from DOM values (send null instead of "" for optional & date fields)
         const payload = {
             entity_type: valOrNull("entityType"),
-            legal_name: valOrNull("legalName"),
+            legal_name: isUnregistered ? null : valOrNull("legalName"),
             trade_name: valOrNull("tradeName"),
             display_name: valOrNull("displayName"),
-            date_incorporation: valOrNull("dateIncorporation"),
+            date_incorporation: isUnregistered ? null : valOrNull("dateIncorporation"),
             nature_business: valOrNull("natureBusiness"),
             email: valOrNull("bizEmail") || valOrNull("email"),
             phone: valOrNull("bizPhone") || valOrNull("mobile"),
@@ -104,11 +197,11 @@ document.addEventListener("DOMContentLoaded", async () => {
             expected_turnover: valOrNull("annualTurnover"),
             pan: valOrNull("pan"),
             pan_holder_name: valOrNull("panHolderName"),
-            tan: valOrNull("tan"),
-            tax_jurisdiction: valOrNull("taxJurisdiction"),
-            gstin: valOrNull("gstin"),
-            gst_status: valOrNull("gstStatus"),
-            gst_reg_date: valOrNull("gstRegDate"),
+            tan: isUnregistered ? null : valOrNull("tan"),
+            tax_jurisdiction: isUnregistered ? null : valOrNull("taxJurisdiction"),
+            gstin: isUnregistered ? null : valOrNull("gstin"),
+            gst_status: isUnregistered ? "Unregistered" : valOrNull("gstStatus"),
+            gst_reg_date: isUnregistered ? null : valOrNull("gstRegDate"),
             financial_year: `${val("fyFrom") || "April"}-${val("fyTo") || "March"}`,
             accounting_start: valOrNull("accountingStart"),
             currency: val("currencyValue") || "INR",
@@ -184,10 +277,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     function validateStep(step) {
+        if (isStepSkipped(step)) return true;
         const activePane = document.getElementById(`pane-${step}`);
         const inputs = activePane.querySelectorAll("input[required], select[required]");
         let valid = true;
         inputs.forEach(input => {
+            if (input.disabled) return;
             if (!input.value) {
                 valid = false;
                 input.style.borderColor = "var(--color-error)";

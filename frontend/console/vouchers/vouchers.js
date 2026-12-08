@@ -1882,16 +1882,28 @@ newVoucherForm.addEventListener('submit', async function(e) {
 /* ------------------------------------------------------------------ */
 /*  Record Actions & Dropdown Controls                                */
 /* ------------------------------------------------------------------ */
-window.toggleDropdown = function(event, id) {
-    event.stopPropagation();
+function closeAllActionDropdowns(exceptId) {
     document.querySelectorAll('.action-dropdown').forEach(d => {
-        if (d.id !== 'dropdown-' + id) {
+        if (!exceptId || d.id !== 'dropdown-' + exceptId) {
             d.classList.remove('show');
         }
     });
+    document.querySelectorAll('.gallery-card.dropdown-open').forEach(card => {
+        if (!exceptId || !card.querySelector('#dropdown-' + exceptId + '.show')) {
+            card.classList.remove('dropdown-open');
+        }
+    });
+}
+
+window.toggleDropdown = function(event, id) {
+    event.stopPropagation();
     const dropdown = document.getElementById('dropdown-' + id);
+    const willOpen = dropdown ? !dropdown.classList.contains('show') : false;
+    closeAllActionDropdowns(willOpen ? id : null);
     if (dropdown) {
-        dropdown.classList.toggle('show');
+        dropdown.classList.toggle('show', willOpen);
+        const card = dropdown.closest('.gallery-card');
+        if (card) card.classList.toggle('dropdown-open', willOpen);
     }
 };
 
@@ -1900,7 +1912,7 @@ window.triggerEditVoucher = function(id) {
     if (record) {
         openModal(record);
     }
-    document.querySelectorAll('.action-dropdown').forEach(d => d.classList.remove('show'));
+    closeAllActionDropdowns();
 };
 
 async function showReconciliationConfirm(message, onConfirm) {
@@ -2056,11 +2068,11 @@ window.triggerRemoveVoucher = async function(id) {
             });
         }
     }
-    document.querySelectorAll('.action-dropdown').forEach(d => d.classList.remove('show'));
+    closeAllActionDropdowns();
 };
 
 document.addEventListener('click', function() {
-    document.querySelectorAll('.action-dropdown').forEach(d => d.classList.remove('show'));
+    closeAllActionDropdowns();
 });
 
 /* ================================================================== */

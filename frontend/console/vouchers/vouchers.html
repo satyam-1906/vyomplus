@@ -647,6 +647,30 @@
             font-size: 11px;
             color: var(--color-text-muted);
         }
+        .gallery-card.dropdown-open {
+            z-index: 30;
+        }
+        .gallery-card-footer .action-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 28px;
+            height: 28px;
+            border-radius: 7px;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+        .gallery-card-footer .action-btn:hover {
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--color-text-primary) !important;
+        }
+        .gallery-card-footer .action-dropdown {
+            top: auto;
+            bottom: calc(100% + 8px);
+            right: 0;
+            min-width: 132px;
+            z-index: 120;
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+        }
 
         /* Detail Modal Styles */
         .voucher-detail-modal-card {

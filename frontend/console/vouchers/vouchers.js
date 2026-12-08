@@ -1455,11 +1455,27 @@ function buildPayloadFromForm() {
 function buildPayload(rec) {
     let items = [];
     if (Array.isArray(rec.items) && rec.items.length > 0) {
-        items = rec.items.map(i => ({
-            item_name: String(i.item_name || i.name || i.itemName || 'Item'),
-            qty: parseInt(i.qty !== undefined ? i.qty : (i.quantity || 1), 10) || 1,
-            rate: parseFloat(i.rate !== undefined ? i.rate : (i.price || 0)) || 0
-        }));
+        items = rec.items.map(i => {
+            const mapped = {
+                item_name: String(i.item_name || i.name || i.itemName || 'Item'),
+                qty: parseInt(i.qty !== undefined ? i.qty : (i.quantity || 1), 10) || 1,
+                rate: parseFloat(i.rate !== undefined ? i.rate : (i.price || 0)) || 0
+            };
+            const hsnVal = i.hsn_code ?? i.hsn ?? i.hsn_sac_code;
+            if (hsnVal !== undefined && hsnVal !== null && String(hsnVal).trim() !== '' && String(hsnVal).trim().toUpperCase() !== 'NA') {
+                mapped.hsn_code = String(hsnVal).trim();
+            }
+            const gstVal = i.gst_rate ?? i.tax_rate;
+            if (gstVal !== undefined && gstVal !== null && !isNaN(parseFloat(gstVal))) {
+                mapped.gst_rate = parseFloat(gstVal);
+            }
+            const unitVal = i.unit ?? i.uom;
+            if (unitVal !== undefined && unitVal !== null && String(unitVal).trim() !== '' && String(unitVal).trim().toUpperCase() !== 'NA') {
+                mapped.unit = String(unitVal).trim();
+            }
+            if (i.godown) mapped.godown = i.godown;
+            return mapped;
+        });
     } else {
         items = [{ item_name: 'General Item', qty: 1, rate: (rec.amount !== undefined) ? parseFloat(rec.amount) : 0 }];
     }

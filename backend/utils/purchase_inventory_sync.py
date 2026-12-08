@@ -297,6 +297,8 @@ def _sync_godown_table(
     stock_item_name: str,
     add_qty: float,
     unit: str,
+    gst_rate: Optional[float] = None,
+    hsn_code: Optional[int] = None,
 ) -> None:
     """Adds add_qty for stock_item_name inside the matching godown row if that godown exists."""
     if not godown_name or add_qty <= 0:
@@ -325,17 +327,26 @@ def _sync_godown_table(
             entry_copy["quantity"] = cur_qty + add_qty
             if unit and not entry_copy.get("unit"):
                 entry_copy["unit"] = unit
+            if gst_rate is not None and entry_copy.get("gst_rate") is None:
+                entry_copy["gst_rate"] = float(gst_rate)
+            if hsn_code is not None and int(hsn_code) > 0 and not entry_copy.get("hsn_code"):
+                entry_copy["hsn_code"] = int(hsn_code)
             new_items.append(entry_copy)
             updated = True
         else:
             new_items.append(entry)
 
     if not updated:
-        new_items.append({
+        new_entry = {
             "itemName": stock_item_name,
             "quantity": add_qty,
             "unit": unit or "",
-        })
+        }
+        if gst_rate is not None:
+            new_entry["gst_rate"] = float(gst_rate)
+        if hsn_code is not None and int(hsn_code) > 0:
+            new_entry["hsn_code"] = int(hsn_code)
+        new_items.append(new_entry)
 
     gd_row.items = new_items
     flag_modified(gd_row, "items")
@@ -411,8 +422,10 @@ def sync_purchase_voucher_items(
                 matched_row.rate = float(item["rate"])
             if (matched_row.hsn_code is None or int(matched_row.hsn_code) <= 0) and item["hsn_code"]:
                 matched_row.hsn_code = int(item["hsn_code"])
-            if item["gst_rate"] is not None and getattr(matched_row, "is_incomplete", False):
-                if matched_row.missing_fields and "GST Rate" in matched_row.missing_fields:
+            if item["gst_rate"] is not None:
+                if (getattr(matched_row, "is_incomplete", False) and matched_row.missing_fields and "GST Rate" in matched_row.missing_fields) or (
+                    (matched_row.gst_rate is None or float(matched_row.gst_rate) == 0.0) and float(item["gst_rate"]) > 0
+                ):
                     matched_row.gst_rate = float(item["gst_rate"])
 
             current_godowns = dict(matched_row.godowns or {})
@@ -431,7 +444,16 @@ def sync_purchase_voucher_items(
                 current_godowns[target_gd] = float(current_godowns.get(target_gd) or 0) + add_qty
                 matched_row.godowns = current_godowns
                 flag_modified(matched_row, "godowns")
-                _sync_godown_table(db, current_uid, target_gd, matched_row.item, add_qty, matched_row.unit)
+                _sync_godown_table(
+                    db,
+                    current_uid,
+                    target_gd,
+                    matched_row.item,
+                    add_qty,
+                    matched_row.unit,
+                    gst_rate=matched_row.gst_rate,
+                    hsn_code=matched_row.hsn_code,
+                )
 
             # Re-evaluate completeness if the item was previously incomplete
             if getattr(matched_row, "is_incomplete", False):
@@ -455,6 +477,9 @@ def sync_purchase_voucher_items(
                 "matched_item": matched_row.item,
                 "added_qty": add_qty,
                 "new_quantity": matched_row.quantity,
+                "unit": matched_row.unit or "",
+                "gst_rate": matched_row.gst_rate,
+                "hsn_code": matched_row.hsn_code,
             })
             summary["sync_log"].append({
                 "action": "updated",
@@ -490,11 +515,23 @@ def sync_purchase_voucher_items(
             stock_rows.append(new_stock)
 
             if gd_hint and add_qty > 0:
-                _sync_godown_table(db, current_uid, gd_hint, req_name, add_qty, item["unit"])
+                _sync_godown_table(
+                    db,
+                    current_uid,
+                    gd_hint,
+                    req_name,
+                    add_qty,
+                    item["unit"],
+                    gst_rate=new_stock.gst_rate,
+                    hsn_code=new_stock.hsn_code,
+                )
 
             summary["created"].append({
                 "item": req_name,
                 "quantity": add_qty,
+                "unit": new_stock.unit,
+                "gst_rate": new_stock.gst_rate,
+                "hsn_code": new_stock.hsn_code,
                 "is_incomplete": is_inc,
                 "missing_fields": missing,
             })

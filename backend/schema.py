@@ -81,6 +81,9 @@ class ItemSchema(BaseModel):
     item_name: str = Field(description='Name of the item bought or sold.')
     qty: int = Field(description='Qyantity of the item.')
     rate: float = Field(description='Price per unit.')
+    hsn_code: Optional[str] = Field(default="NA", description='HSN or SAC code of the item if mentioned on the invoice/voucher, else "NA".')
+    gst_rate: Optional[float] = Field(default=0.0, description='GST rate percentage for the item (e.g. 18, 12, 5, 0) if mentioned, else 0.')
+    unit: Optional[str] = Field(default="NA", description='Unit of measurement for the item (e.g. PCS, KG, NOS, BOX, LTR) if mentioned, else "NA".')
 
 class InvoiceExtractionSchema(BaseModel):
     invoice_number: str = Field(default="NA")
@@ -254,6 +257,9 @@ class InvoiceSyncItemSchema(BaseModel):
     item_name: str
     qty: float
     godown: Optional[str] = None
+    unit: Optional[str] = None
+    gst_rate: Optional[float] = None
+    hsn_code: Optional[Any] = None
 
 class InvoiceSyncSchema(BaseModel):
     items: List[InvoiceSyncItemSchema]

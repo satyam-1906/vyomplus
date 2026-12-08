@@ -2364,7 +2364,9 @@ def update_stock(item_name: str, payload: StockSchema, db: Session = Depends(get
             items_list.append({
                 "itemName": payload.item,
                 "quantity": new_qty,
-                "unit": payload.unit
+                "unit": payload.unit,
+                "gst_rate": payload.gst_rate,
+                "hsn_code": payload.hsn_code,
             })
         gd_row.items = items_list
 
@@ -2519,7 +2521,9 @@ def add_stock(payload: StockSchema, db: Session = Depends(get_db), current_uid: 
                 items_list.append({
                     "itemName": payload.item,
                     "quantity": gd_qty,
-                    "unit": payload.unit
+                    "unit": payload.unit,
+                    "gst_rate": payload.gst_rate,
+                    "hsn_code": payload.hsn_code,
                 })
             gd_row.items = items_list
 
@@ -2797,6 +2801,25 @@ def sync_invoice_stock(payload: InvoiceSyncSchema, db: Session = Depends(get_db)
         if not stock_row.unique_id and current_uid:
             stock_row.unique_id = current_uid
 
+        # Enrich missing master fields (unit, gst_rate, hsn_code) if provided by the sync payload
+        entry_unit = (entry.unit or "").strip()
+        if entry_unit.upper() in {"NA", "N/A", "NONE", "-"}:
+            entry_unit = ""
+        if entry_unit and not (stock_row.unit or "").strip():
+            stock_row.unit = entry_unit
+
+        if entry.gst_rate is not None and float(entry.gst_rate) >= 0:
+            if (stock_row.gst_rate is None or float(stock_row.gst_rate) == 0.0) and float(entry.gst_rate) > 0:
+                stock_row.gst_rate = float(entry.gst_rate)
+
+        if entry.hsn_code is not None:
+            raw_hsn = str(entry.hsn_code).strip()
+            digits_hsn = "".join(ch for ch in raw_hsn if ch.isdigit())
+            if digits_hsn:
+                parsed_hsn = int(digits_hsn)
+                if parsed_hsn > 0 and (stock_row.hsn_code is None or int(stock_row.hsn_code) <= 0):
+                    stock_row.hsn_code = parsed_hsn
+
         # ── Adjust total stock quantity ────────────────────────────────────────
         if payload.revert:
             stock_row.quantity = float(stock_row.quantity or 0) + qty
@@ -2850,6 +2873,12 @@ def sync_invoice_stock(payload: InvoiceSyncSchema, db: Session = Depends(get_db)
                         new_qty = (current_item_qty + qty) if payload.revert else max(0.0, current_item_qty - qty)
                         gd_item = dict(gd_item)
                         gd_item['quantity'] = new_qty
+                        if stock_row.unit and not gd_item.get('unit'):
+                            gd_item['unit'] = stock_row.unit
+                        if stock_row.gst_rate is not None and gd_item.get('gst_rate') is None:
+                            gd_item['gst_rate'] = stock_row.gst_rate
+                        if stock_row.hsn_code and not gd_item.get('hsn_code'):
+                            gd_item['hsn_code'] = stock_row.hsn_code
                         updated = True
                     new_items.append(gd_item)
 
@@ -2857,12 +2886,22 @@ def sync_invoice_stock(payload: InvoiceSyncSchema, db: Session = Depends(get_db)
                     new_items.append({
                         'itemName': item_name,
                         'quantity': qty,
-                        'unit': stock_row.unit
+                        'unit': stock_row.unit,
+                        'gst_rate': stock_row.gst_rate,
+                        'hsn_code': stock_row.hsn_code,
                     })
                 gd_row.items = new_items
                 flag_modified(gd_row, "items")
 
-        synced_items.append({"item": item_name, "qty": qty, "new_total": stock_row.quantity, "godown": target_key})
+        synced_items.append({
+            "item": item_name,
+            "qty": qty,
+            "new_total": stock_row.quantity,
+            "godown": target_key,
+            "unit": stock_row.unit,
+            "gst_rate": stock_row.gst_rate,
+            "hsn_code": stock_row.hsn_code,
+        })
 
     try:
         db.commit()

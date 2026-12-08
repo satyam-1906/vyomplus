@@ -198,6 +198,33 @@ def startup_db_cleanup():
         db.execute(text("ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS thumbnail VARCHAR;"))
         db.execute(text("ALTER TABLE stock ADD COLUMN IF NOT EXISTS is_incomplete BOOLEAN DEFAULT FALSE;"))
         db.execute(text("ALTER TABLE stock ADD COLUMN IF NOT EXISTS missing_fields JSONB DEFAULT '[]'::jsonb;"))
+        # Drop legacy global unique constraints on multi-tenant inventory tables
+        db.execute(text("ALTER TABLE stock DROP CONSTRAINT IF EXISTS stock_item_key;"))
+        db.execute(text("ALTER TABLE godown DROP CONSTRAINT IF EXISTS godown_godown_name_key;"))
+        db.execute(text("ALTER TABLE units DROP CONSTRAINT IF EXISTS units_symbol_key;"))
+        db.execute(text("""
+            DO $$
+            DECLARE r RECORD;
+            BEGIN
+                FOR r IN (
+                    SELECT conrelid::regclass::text AS tbl, conname
+                    FROM pg_constraint
+                    WHERE contype = 'u'
+                      AND conrelid IN ('stock'::regclass, 'godown'::regclass, 'units'::regclass)
+                      AND array_length(conkey, 1) = 1
+                ) LOOP
+                    EXECUTE format('ALTER TABLE %s DROP CONSTRAINT IF EXISTS %I', r.tbl, r.conname);
+                END LOOP;
+            EXCEPTION WHEN others THEN NULL;
+            END $$;
+        """))
+        db.execute(text("""
+            DO $$
+            BEGIN
+                CREATE UNIQUE INDEX IF NOT EXISTS uq_stock_uid_item ON stock(COALESCE(unique_id, ''), LOWER(item));
+            EXCEPTION WHEN others THEN NULL;
+            END $$;
+        """))
         # Migrate BRS table to exactly two columns: bank_statement_id and voucher_id
         db.execute(text("""
             DO $$

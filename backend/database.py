@@ -179,7 +179,7 @@ class units(Base):
     __tablename__ = "units"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     unique_id: Mapped[Optional[str]] = mapped_column(String, index=True, nullable=True)
-    symbol: Mapped[str] = mapped_column(String, unique=True)
+    symbol: Mapped[str] = mapped_column(String)
     name: Mapped[str] = mapped_column(String)
     conversion: Mapped[Dict[str, Any]] = mapped_column(JSONB, nullable=false, default=dict)
     decimals: Mapped[int] = mapped_column(Integer)

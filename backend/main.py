@@ -962,8 +962,30 @@ def _normalise_mime(raw: str) -> str:
     return "image/jpeg" if mime == "image/jpg" else mime
 
 
+def _get_company_names_for_uid(db: Session, current_uid: Optional[str]) -> list[str]:
+    """Return non-empty company account names (display/trade/legal) for a tenant unique_id."""
+    if not current_uid:
+        return []
+    names: list[str] = []
+    profile = db.query(BusinessProfile).filter(BusinessProfile.unique_id == current_uid).first()
+    if not profile:
+        user = db.query(Users).filter(Users.unique_id == current_uid).first()
+        if user:
+            profile = db.query(BusinessProfile).filter(BusinessProfile.user_id == user.id).first()
+    if profile:
+        for attr in ("display_name", "trade_name", "legal_name"):
+            val = getattr(profile, attr, None)
+            if val and isinstance(val, str) and val.strip():
+                names.append(val.strip())
+    return names
+
+
 @app.post("/extract-OCR")
-async def extractOCR(request: Request):
+async def extractOCR(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_uid: str = Depends(get_current_unique_id),
+):
     content_type = _normalise_mime(request.headers.get("Content-Type", ""))
     schema = request.headers.get("Schema")
 
@@ -986,8 +1008,9 @@ async def extractOCR(request: Request):
     binary_redis_client.set('cached_file', file_bytes, ex=600)
     redis_client.set('cached_file_type', content_type, ex=600)
 
+    company_names = _get_company_names_for_uid(db, current_uid) if schema == "voucher" else []
     try:
-        return ocr_extraction(file_bytes, content_type, schema)
+        return ocr_extraction(file_bytes, content_type, schema, company_names=company_names)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"OCR extraction failed: {str(e)}")
 
@@ -2971,7 +2994,8 @@ def ingest_invoice(payload: WhatsAppIngestInvoiceSchema, background_tasks: Backg
     if file_bytes:
         try:
             from utils.direct_ocr_extractor import ocr_extraction
-            extracted = ocr_extraction(file_bytes, content_type, schema="voucher")
+            company_names = _get_company_names_for_uid(db, uid)
+            extracted = ocr_extraction(file_bytes, content_type, schema="voucher", company_names=company_names)
             if isinstance(extracted, dict):
                 reports = extracted.get("reports")
                 if isinstance(reports, list) and len(reports) > 0 and isinstance(reports[0], dict):

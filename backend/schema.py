@@ -108,6 +108,8 @@ class VoucherExtractionSchema(BaseModel):
     date: str = Field(description='The date the mentioned in the invoice.')
     voucher_no: str = Field(description='Create a new voucher number according to the format \"VCH-yyyymmdd-hhnnss\" where \"y\" is for year, \"m\" is for month and \"d\" is for day, \"hhnnss\" is the time stamp in 24hr format.')
     party: str = Field(description='The name of the party (person or entity) recieving the payment.')
+    seller_name: Optional[str] = Field(default="NA", description='The name of the seller / supplier / vendor (e.g. "Sold By", "From", "Supplier") on the invoice or voucher, or "NA" if not found.')
+    buyer_name: Optional[str] = Field(default="NA", description='The name of the buyer / customer / recipient (e.g. "Bill To", "Billed To", "Buyer") on the invoice or voucher, or "NA" if not found.')
     items: List[ItemSchema]
     amount: float = Field(description='The net amount shown on the bill exclusive of GST.')
     gst_amount: float = Field(description='The net GST amount shown on the bill inclusive of all types of GST.')

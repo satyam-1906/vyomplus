@@ -1,7 +1,9 @@
 import json
 import os
+import re
 import uuid
 from io import StringIO
+from typing import Optional
 
 import boto3
 import pandas as pd
@@ -133,7 +135,109 @@ def append_extracted_data(data: dict):
     return presigned_url, s3_key
 
 
-def ocr_extraction(file_bytes, content_type, schema):
+_LEGAL_ENTITY_SUFFIXES = (
+    "private limited",
+    "pvt limited",
+    "private ltd",
+    "pvt ltd",
+    "corporation",
+    "limited",
+    "ltd",
+    "pvt",
+    "llp",
+    "llc",
+    "inc",
+    "corp",
+    "co",
+)
+
+
+def _normalize_company_name(name: Optional[str]) -> str:
+    """Normalize a company or party name for case- and punctuation-insensitive comparison."""
+    if not name or not isinstance(name, str):
+        return ""
+    cleaned = re.sub(r"[^a-z0-9\s]", " ", name.lower())
+    collapsed = " ".join(cleaned.split())
+    if collapsed in {"", "na", "n a", "none", "null"}:
+        return ""
+    return collapsed
+
+
+def _strip_legal_suffixes(norm_name: str) -> str:
+    """Strip common trailing corporate suffixes when enough core name remains."""
+    core = norm_name
+    changed = True
+    while changed and core:
+        changed = False
+        for suffix in _LEGAL_ENTITY_SUFFIXES:
+            token = f" {suffix}"
+            if core.endswith(token):
+                candidate = core[: -len(token)].strip()
+                if len(candidate) >= 3:
+                    core = candidate
+                    changed = True
+                    break
+    return core
+
+
+def _names_match(extracted_name: Optional[str], company_names: list[str]) -> bool:
+    """Return True if an extracted buyer/seller name matches any of the company account names."""
+    norm_ext = _normalize_company_name(extracted_name)
+    if not norm_ext:
+        return False
+    core_ext = _strip_legal_suffixes(norm_ext)
+
+    for comp in company_names:
+        norm_comp = _normalize_company_name(comp)
+        if not norm_comp:
+            continue
+        if norm_ext == norm_comp:
+            return True
+        core_comp = _strip_legal_suffixes(norm_comp)
+        if len(core_ext) >= 3 and len(core_comp) >= 3 and core_ext == core_comp:
+            return True
+    return False
+
+
+def classify_voucher_type_by_company(parsed: dict, company_names: list[str]) -> dict:
+    """Classify extracted vouchers as Purchase or Sales by comparing buyer/seller names against the company account."""
+    if not company_names or not isinstance(parsed, dict):
+        return parsed
+    reports = parsed.get("reports")
+    if not isinstance(reports, list):
+        return parsed
+
+    for rec in reports:
+        if not isinstance(rec, dict):
+            continue
+        buyer_name = rec.get("buyer_name")
+        seller_name = rec.get("seller_name")
+
+        if _names_match(buyer_name, company_names):
+            rec["voucher_type"] = "Purchase"
+            if rec.get("meta_type") in (None, "", "Sales", "Purchase"):
+                rec["meta_type"] = "Purchase"
+            if (
+                not rec.get("party")
+                or str(rec.get("party")).strip().upper() == "NA"
+                or _names_match(rec.get("party"), company_names)
+            ) and seller_name and str(seller_name).strip().upper() != "NA":
+                rec["party"] = str(seller_name).strip()
+        elif _names_match(seller_name, company_names):
+            rec["voucher_type"] = "Sales"
+            if rec.get("meta_type") in (None, "", "Sales", "Purchase"):
+                rec["meta_type"] = "Sales"
+            if (
+                not rec.get("party")
+                or str(rec.get("party")).strip().upper() == "NA"
+                or _names_match(rec.get("party"), company_names)
+            ) and buyer_name and str(buyer_name).strip().upper() != "NA":
+                rec["party"] = str(buyer_name).strip()
+
+    return parsed
+
+
+def ocr_extraction(file_bytes, content_type, schema, company_names: Optional[list[str]] = None):
     client = genai.Client()
     if schema in {'invoice', 'invoiceExtraction', 'invoice-extraction', 'invoice_extraction'}:
         output_schema = LLMSchema.model_json_schema()
@@ -202,4 +306,6 @@ def ocr_extraction(file_bytes, content_type, schema):
         return {"reports": []}
     if isinstance(parsed, BaseModel):
         parsed = parsed.model_dump()
+    if schema == 'voucher' and company_names:
+        parsed = classify_voucher_type_by_company(parsed, company_names)
     return parsed

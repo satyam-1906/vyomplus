@@ -213,7 +213,16 @@ def classify_voucher_type_by_company(parsed: dict, company_names: list[str]) -> 
         buyer_name = rec.get("buyer_name")
         seller_name = rec.get("seller_name")
 
-        if _names_match(buyer_name, company_names):
+        matched_role = None
+        for comp_name in company_names:
+            if _names_match(buyer_name, [comp_name]):
+                matched_role = "Purchase"
+                break
+            if _names_match(seller_name, [comp_name]):
+                matched_role = "Sales"
+                break
+
+        if matched_role == "Purchase":
             rec["voucher_type"] = "Purchase"
             if rec.get("meta_type") in (None, "", "Sales", "Purchase"):
                 rec["meta_type"] = "Purchase"
@@ -223,7 +232,7 @@ def classify_voucher_type_by_company(parsed: dict, company_names: list[str]) -> 
                 or _names_match(rec.get("party"), company_names)
             ) and seller_name and str(seller_name).strip().upper() != "NA":
                 rec["party"] = str(seller_name).strip()
-        elif _names_match(seller_name, company_names):
+        elif matched_role == "Sales":
             rec["voucher_type"] = "Sales"
             if rec.get("meta_type") in (None, "", "Sales", "Purchase"):
                 rec["meta_type"] = "Sales"

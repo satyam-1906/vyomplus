@@ -963,20 +963,24 @@ def _normalise_mime(raw: str) -> str:
 
 
 def _get_company_names_for_uid(db: Session, current_uid: Optional[str]) -> list[str]:
-    """Return non-empty company account names (display/trade/legal) for a tenant unique_id."""
+    """Return non-empty BusinessProfile names in priority order: legal_name, trade_name, display_name."""
     if not current_uid:
         return []
     names: list[str] = []
+    seen: set[str] = set()
     profile = db.query(BusinessProfile).filter(BusinessProfile.unique_id == current_uid).first()
     if not profile:
         user = db.query(Users).filter(Users.unique_id == current_uid).first()
         if user:
             profile = db.query(BusinessProfile).filter(BusinessProfile.user_id == user.id).first()
     if profile:
-        for attr in ("display_name", "trade_name", "legal_name"):
+        for attr in ("legal_name", "trade_name", "display_name"):
             val = getattr(profile, attr, None)
-            if val and isinstance(val, str) and val.strip():
-                names.append(val.strip())
+            if val and isinstance(val, str):
+                cleaned = val.strip()
+                if cleaned and cleaned.lower() not in seen:
+                    seen.add(cleaned.lower())
+                    names.append(cleaned)
     return names
 
 

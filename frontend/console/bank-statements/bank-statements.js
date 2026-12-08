@@ -9,6 +9,61 @@ let bsLimit = 20;
 let bsTotal = 0;
 let bsTotalPages = 1;
 let bsMetrics = null;
+const selectedStatementIds = new Set();
+
+function syncStatementSelectionUI() {
+    const validIds = new Set(statements.map(s => String(s.id || s.referrence_no)));
+    Array.from(selectedStatementIds).forEach(id => {
+        if (!validIds.has(id)) selectedStatementIds.delete(id);
+    });
+
+    const count = selectedStatementIds.size;
+    const defaultControls = document.getElementById('bs-header-default-controls');
+    const bulkControls = document.getElementById('bs-header-bulk-controls');
+    const countPill = document.getElementById('bs-bulk-selected-count');
+
+    if (defaultControls && bulkControls) {
+        if (count > 0) {
+            defaultControls.style.display = 'none';
+            bulkControls.style.display = 'flex';
+        } else {
+            defaultControls.style.display = 'flex';
+            bulkControls.style.display = 'none';
+            document.getElementById('bs-bulk-status-dropdown')?.classList.remove('show');
+        }
+    }
+    if (countPill) countPill.textContent = `${count} selected`;
+
+    const visibleIds = statements.map(s => String(s.id || s.referrence_no));
+    const visibleSelectedCount = visibleIds.filter(id => selectedStatementIds.has(id)).length;
+    const selectAllCb = document.getElementById('select-all-statements');
+    if (selectAllCb) {
+        selectAllCb.checked = visibleIds.length > 0 && visibleSelectedCount === visibleIds.length;
+        selectAllCb.indeterminate = visibleSelectedCount > 0 && visibleSelectedCount < visibleIds.length;
+    }
+}
+
+function toggleStatementSelection(recordId, isSelected) {
+    const key = String(recordId);
+    if (isSelected) selectedStatementIds.add(key);
+    else selectedStatementIds.delete(key);
+
+    document.querySelectorAll(`.bs-row-select-cb[data-id="${CSS.escape(key)}"]`).forEach(cb => {
+        cb.checked = isSelected;
+        const row = cb.closest('.bs-row');
+        if (row) row.classList.toggle('selected', isSelected);
+    });
+    syncStatementSelectionUI();
+}
+
+function toggleSelectAllStatements(isSelected) {
+    statements.forEach(s => {
+        const key = String(s.id || s.referrence_no);
+        if (isSelected) selectedStatementIds.add(key);
+        else selectedStatementIds.delete(key);
+    });
+    renderStatements();
+}
 
 // Local cache of vouchers
 let allVouchers = [];
@@ -177,7 +232,7 @@ function renderStatements() {
         const isSearch = query.length > 0 || typeFilter !== 'All Types' || statFilter !== 'All Statuses';
         tbody.innerHTML = `
             <tr>
-                <td colspan="8">
+                <td colspan="9">
                     <div class="vyom-empty-state">
                         <i class="ti ${isSearch ? 'ti-search-off' : 'ti-building-bank'}"></i>
                         <div class="empty-title">${isSearch ? 'No matching statement entries' : 'No bank statement records found'}</div>
@@ -191,6 +246,7 @@ function renderStatements() {
             </tr>
         `;
         if (window.VyomPagination) window.VyomPagination.render('bs-pagination', { total: 0 });
+        syncStatementSelectionUI();
         return;
     }
 
@@ -201,12 +257,17 @@ function renderStatements() {
         const typeChipBg  = isCredit ? 'rgba(16,185,129,0.1)'    : 'rgba(248,113,113,0.1)';
         const typeChipCol = isCredit ? '#10B981'                  : '#f87171';
         const recordId = s.id || s.referrence_no;
+        const isSelected = selectedStatementIds.has(String(recordId));
 
         const tr = document.createElement('tr');
+        tr.className = 'bs-row' + (isSelected ? ' selected' : '');
         tr.style.cssText = 'border-bottom:1px solid var(--color-border);transition:background .2s;';
         tr.onmouseenter = function() { tr.style.background = 'rgba(118,159,205,0.07)'; };
         tr.onmouseleave = function() { tr.style.background = ''; };
         tr.innerHTML =
+            '<td class="bs-checkbox-cell" style="padding:14px 10px 14px 16px;width:40px;">' +
+                '<input type="checkbox" class="bs-checkbox bs-row-select-cb" data-id="' + String(recordId).replace(/"/g, '&quot;') + '" ' + (isSelected ? 'checked' : '') + ' aria-label="Select statement">' +
+            '</td>' +
             '<td style="padding:14px 16px;color:#38bdf8;font-weight:600;font-family:monospace;">' + (s.referrence_no || '\u2014') + '</td>' +
             '<td style="padding:14px 16px;color:var(--color-text-secondary);">' + displayDate(s.transaction_date) + '</td>' +
             '<td style="padding:14px 16px;">' +
@@ -224,8 +285,23 @@ function renderStatements() {
                     '<div class="action-dropdown-item remove" onclick="event.stopPropagation(); triggerRemoveStatement(\'' + recordId + '\')" ><i class="ti ti-trash"></i> Remove</div>' +
                 '</div>' +
             '</td>';
+        const rowCb = tr.querySelector('.bs-row-select-cb');
+        if (rowCb) {
+            rowCb.addEventListener('click', (e) => e.stopPropagation());
+            rowCb.addEventListener('change', (e) => toggleStatementSelection(recordId, e.target.checked));
+        }
+        tr.querySelector('.bs-checkbox-cell')?.addEventListener('click', (e) => {
+            if (e.target === rowCb) return;
+            e.stopPropagation();
+            if (rowCb) {
+                rowCb.checked = !rowCb.checked;
+                toggleStatementSelection(recordId, rowCb.checked);
+            }
+        });
         tbody.appendChild(tr);
     });
+
+    syncStatementSelectionUI();
 
     if (window.VyomPagination) {
         window.VyomPagination.render('bs-pagination', {
@@ -249,9 +325,9 @@ function renderStatements() {
 async function loadStatements(pageOverride = null) {
     if (pageOverride !== null) bsPage = pageOverride;
     if (window.VyomSkeleton) {
-        tbody.innerHTML = window.VyomSkeleton.tableHtml(8, 6);
+        tbody.innerHTML = window.VyomSkeleton.tableHtml(9, 6);
     } else {
-        tbody.innerHTML = '<tr><td colspan="8" style="padding:28px;text-align:center;color:var(--color-text-muted);">Loading statements&hellip;</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" style="padding:28px;text-align:center;color:var(--color-text-muted);">Loading statements&hellip;</td></tr>';
     }
     try {
         const query      = (document.getElementById('bs-search')?.value ?? '').trim();
@@ -301,6 +377,131 @@ document.getElementById('bs-search').addEventListener('input', () => {
 });
 document.getElementById('bs-filter-type').addEventListener('change', () => loadStatements(1));
 document.getElementById('bs-filter-status').addEventListener('change', () => loadStatements(1));
+
+// ── Bulk Selection & Header Actions ─────────────────────────────────────────
+document.getElementById('select-all-statements')?.addEventListener('change', (e) => {
+    toggleSelectAllStatements(e.target.checked);
+});
+
+const bsBulkStatusBtn = document.getElementById('bs-bulk-status-btn');
+const bsBulkStatusDropdown = document.getElementById('bs-bulk-status-dropdown');
+if (bsBulkStatusBtn && bsBulkStatusDropdown) {
+    bsBulkStatusBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        bsBulkStatusDropdown.classList.toggle('show');
+    });
+    document.addEventListener('click', (e) => {
+        if (!e.target.closest('#bs-bulk-status-wrap')) {
+            bsBulkStatusDropdown.classList.remove('show');
+        }
+    });
+    bsBulkStatusDropdown.querySelectorAll('.bulk-status-option').forEach(opt => {
+        opt.addEventListener('click', async () => {
+            const newStatus = opt.dataset.status;
+            bsBulkStatusDropdown.classList.remove('show');
+            if (!newStatus || selectedStatementIds.size === 0) return;
+
+            const selectedKeys = Array.from(selectedStatementIds);
+            const numericIds = selectedKeys.map(k => parseInt(k, 10)).filter(n => !Number.isNaN(n));
+            const headers = Object.assign({ 'Content-Type': 'application/json' }, window.VyomUser ? window.VyomUser.getAuthHeaders() : {});
+
+            try {
+                if (numericIds.length > 0) {
+                    const res = await fetch(`${window.API_BASE}/bank-statements/bulk-status`, {
+                        method: 'POST',
+                        credentials: 'include',
+                        headers,
+                        body: JSON.stringify({ statement_ids: numericIds, status: newStatus }),
+                    });
+                    if (!res.ok) throw new Error('Server returned ' + res.status);
+                }
+                statements.forEach(s => {
+                    if (selectedStatementIds.has(String(s.id || s.referrence_no))) {
+                        s.reconciliation_status = newStatus;
+                    }
+                });
+                selectedStatementIds.clear();
+                renderStatements();
+                updateMetrics();
+                if (typeof showToast === 'function') {
+                    showToast(`Updated status to "${newStatus}" for ${selectedKeys.length} statement(s).`, 'success');
+                }
+            } catch (err) {
+                console.error('[BS Bulk Status] Failed:', err);
+                notify('Failed to update selected statement statuses.', 'error');
+            }
+        });
+    });
+}
+
+const bsBulkDeleteModal = document.getElementById('bs-bulk-delete-modal');
+const bsBulkDeleteBtn = document.getElementById('bs-bulk-delete-btn');
+const bsBulkDeleteCloseBtn = document.getElementById('bs-bulk-delete-close-btn');
+const bsBulkDeleteCancelBtn = document.getElementById('bs-bulk-delete-cancel-btn');
+const bsBulkDeleteConfirmBtn = document.getElementById('bs-bulk-delete-confirm-btn');
+const bsBulkDeleteMsg = document.getElementById('bs-bulk-delete-message');
+
+function closeBsBulkDeleteModal() {
+    if (bsBulkDeleteModal) bsBulkDeleteModal.classList.remove('show');
+}
+
+if (bsBulkDeleteBtn && bsBulkDeleteModal) {
+    bsBulkDeleteBtn.addEventListener('click', () => {
+        const count = selectedStatementIds.size;
+        if (count === 0) return;
+        if (bsBulkDeleteMsg) {
+            bsBulkDeleteMsg.textContent = `Are you sure you want to delete ${count} selected bank statement${count === 1 ? '' : 's'}? Any linked bank reconciliation records will also be removed.`;
+        }
+        bsBulkDeleteModal.classList.add('show');
+    });
+    bsBulkDeleteCloseBtn?.addEventListener('click', closeBsBulkDeleteModal);
+    bsBulkDeleteCancelBtn?.addEventListener('click', closeBsBulkDeleteModal);
+    bsBulkDeleteModal.addEventListener('click', (e) => {
+        if (e.target === bsBulkDeleteModal) closeBsBulkDeleteModal();
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && bsBulkDeleteModal.classList.contains('show')) {
+            closeBsBulkDeleteModal();
+        }
+    });
+}
+
+if (bsBulkDeleteConfirmBtn) {
+    bsBulkDeleteConfirmBtn.addEventListener('click', async () => {
+        if (selectedStatementIds.size === 0) return;
+        const selectedKeys = Array.from(selectedStatementIds);
+        const numericIds = selectedKeys.map(k => parseInt(k, 10)).filter(n => !Number.isNaN(n));
+        const headers = Object.assign({ 'Content-Type': 'application/json' }, window.VyomUser ? window.VyomUser.getAuthHeaders() : {});
+
+        const vb = window.VyomButton;
+        if (vb) vb.setLoading(bsBulkDeleteConfirmBtn, 'Deleting…');
+        else bsBulkDeleteConfirmBtn.disabled = true;
+
+        try {
+            if (numericIds.length > 0) {
+                const res = await fetch(`${window.API_BASE}/bank-statements/bulk-delete`, {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers,
+                    body: JSON.stringify({ statement_ids: numericIds }),
+                });
+                if (!res.ok) throw new Error('Server returned ' + res.status);
+            }
+            selectedStatementIds.clear();
+            closeBsBulkDeleteModal();
+            await loadStatements(bsPage);
+            if (typeof showToast === 'function') {
+                showToast(`Deleted ${selectedKeys.length} bank statement(s).`, 'success');
+            }
+        } catch (err) {
+            console.error('[BS Bulk Delete] Failed:', err);
+            notify('Failed to delete selected bank statements.', 'error');
+        } finally {
+            if (vb) vb.reset(bsBulkDeleteConfirmBtn);
+            else bsBulkDeleteConfirmBtn.disabled = false;
+        }
+    });
+}
 
 /* ------------------------------------------------------------------ */
 /*  Modal open / close                                                  */

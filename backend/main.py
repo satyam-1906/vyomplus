@@ -39,6 +39,7 @@ from schema import (
     NotificationLogSchema, InvoiceGenerationSchema, InvoiceSyncSchema, InvoiceSyncItemSchema,
     PendingVoucherInputSchema, WhatsAppResetSessionSchema, WhatsAppIngestInvoiceSchema,
     ReportGenerateSchema, WhatsAppLinkSchema, BusinessProfileSchema, BulkVoucherIdsSchema, BulkVoucherStatusSchema,
+    BulkBankStatementIdsSchema, BulkBankStatementStatusSchema,
     UpdatePersonalInfoSchema, UpdateBusinessInfoSchema, ChangePasswordSchema, UpdateCommunicationPrefsSchema
 )
 from database import (
@@ -1740,12 +1741,66 @@ def delete_bank_statement(bs_id: int, db: Session = Depends(get_db), current_uid
     if not bs:
         raise HTTPException(status_code=404, detail="Bank statement not found")
     try:
+        db.query(BRS).filter(BRS.bank_statement_id == bs.id).delete(synchronize_session=False)
         db.delete(bs)
         db.commit()
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
     return {"message": "Bank statement deleted successfully"}
+
+
+@app.post("/bank-statements/bulk-delete")
+def bulk_delete_bank_statements(
+    payload: BulkBankStatementIdsSchema,
+    db: Session = Depends(get_db),
+    current_uid: str = Depends(get_current_unique_id),
+):
+    """Bulk-deletes selected bank statements and removes any linked BRS entries."""
+    ids = [int(i) for i in (payload.statement_ids or []) if i is not None]
+    if not ids:
+        return {"deleted_count": 0, "deleted_ids": []}
+
+    rows = db.query(BankStatements).filter(BankStatements.id.in_(ids), BankStatements.unique_id == current_uid).all()
+    deleted_ids = [bs.id for bs in rows]
+    for bs in rows:
+        db.delete(bs)
+
+    if deleted_ids:
+        db.query(BRS).filter(BRS.bank_statement_id.in_(deleted_ids)).delete(synchronize_session=False)
+
+    try:
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+    return {"message": "Bank statements deleted", "deleted_count": len(deleted_ids), "deleted_ids": deleted_ids}
+
+
+@app.post("/bank-statements/bulk-status")
+def bulk_update_bank_statement_status(
+    payload: BulkBankStatementStatusSchema,
+    db: Session = Depends(get_db),
+    current_uid: str = Depends(get_current_unique_id),
+):
+    """Updates reconciliation_status for all selected bank statements owned by the current user."""
+    ids = [int(i) for i in (payload.statement_ids or []) if i is not None]
+    new_status = (payload.status or "").strip().lower()
+    if not ids or not new_status:
+        raise HTTPException(status_code=400, detail="statement_ids and status are required")
+
+    rows = db.query(BankStatements).filter(BankStatements.id.in_(ids), BankStatements.unique_id == current_uid).all()
+    updated_ids = []
+    for bs in rows:
+        bs.reconciliation_status = new_status
+        updated_ids.append(bs.id)
+
+    try:
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+    return {"message": "Bank statement statuses updated", "updated_count": len(updated_ids), "updated_ids": updated_ids, "status": new_status}
 
 import difflib
 

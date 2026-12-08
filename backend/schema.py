@@ -141,6 +141,13 @@ class BulkVoucherStatusSchema(BaseModel):
     voucher_ids: List[int]
     status: str
 
+class BulkBankStatementIdsSchema(BaseModel):
+    statement_ids: List[int]
+
+class BulkBankStatementStatusSchema(BaseModel):
+    statement_ids: List[int]
+    status: str
+
 class BankStatementSchema(BaseModel):
     bank_name: str = Field(description='Name of the bank mentioned in the transaction.')
     account_number: str = Field(description='Account number from/to which the transaction was made in the format \"xxxxxxxx####\" and replace only the # with the last 4 digits of the account number.')

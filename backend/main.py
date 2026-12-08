@@ -31,7 +31,7 @@ import uuid
 from redis import Redis
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
-from typing import Any, List
+from typing import Any, List, Optional
 from utils.direct_ocr_extractor import ocr_extraction
 from botocore.exceptions import ClientError
 from schema import (

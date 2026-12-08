@@ -1434,7 +1434,7 @@ async function fetchAllVouchers() {
     }
     try {
         const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
-        const res = await fetch(`${window.API_BASE}/vouchers`, { credentials: 'include', headers: headers });
+        const res = await fetch(`${window.API_BASE}/vouchers?voucher_type=Sales`, { credentials: 'include', headers: headers });
         if (!res.ok) throw new Error();
         salesInvoices = await res.json();
         renderInvoiceList();
@@ -1448,17 +1448,16 @@ function renderInvoiceList() {
 
     const startDate = document.getElementById('filter-start-date').value;
     const endDate = document.getElementById('filter-end-date').value;
-    const typeFilter = document.getElementById('filter-voucher-type')?.value || 'All';
 
     const filtered = salesInvoices.filter(v => {
+        if ((v.voucher_type || '').toLowerCase() !== 'sales') return false;
         if (startDate && v.date < startDate) return false;
         if (endDate && v.date > endDate) return false;
-        if (typeFilter !== 'All' && v.voucher_type?.toLowerCase() !== typeFilter.toLowerCase()) return false;
         return true;
     });
 
     if (filtered.length === 0) {
-        invoiceListContainer.innerHTML = '<div style="padding:20px; text-align:center; color:var(--text-lo); font-size:13px;">No vouchers found.</div>';
+        invoiceListContainer.innerHTML = '<div style="padding:20px; text-align:center; color:var(--text-lo); font-size:13px;">No sales vouchers found.</div>';
         return;
     }
 
@@ -1587,7 +1586,7 @@ document.getElementById('confirm-yes-btn').addEventListener('click', async funct
     }
 });
 
-['filter-start-date', 'filter-end-date', 'filter-voucher-type'].forEach(id => {
+['filter-start-date', 'filter-end-date'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.addEventListener('change', renderInvoiceList);
 });

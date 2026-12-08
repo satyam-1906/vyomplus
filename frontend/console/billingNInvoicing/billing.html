@@ -695,7 +695,7 @@ body { font-family:'Inter',sans-serif; background-color:var(--bg-0); color:var(-
                     <div class="glass-card-header">
                         <h3><i class="ti ti-list"></i> Generated Vouchers</h3>
                     </div>
-                    <div class="invoice-filters" style="grid-template-columns: repeat(3, 1fr);">
+                    <div class="invoice-filters" style="grid-template-columns: repeat(2, 1fr);">
                         <div class="form-group">
                             <label for="filter-start-date">Start Date</label>
                             <input type="date" id="filter-start-date">
@@ -703,22 +703,6 @@ body { font-family:'Inter',sans-serif; background-color:var(--bg-0); color:var(-
                         <div class="form-group">
                             <label for="filter-end-date">End Date</label>
                             <input type="date" id="filter-end-date">
-                        </div>
-                        <div class="form-group">
-                            <label for="filter-voucher-type">Voucher Type</label>
-                            <select id="filter-voucher-type" style="background:var(--input-bg); border:1px solid var(--border-strong); border-radius:9px; padding:10px 12px; color:var(--text-hi); font-size:13px; font-family:inherit; outline:none; cursor:pointer;">
-                                <option value="All">All Types</option>
-                                <option value="Sales">Sales Invoice</option>
-                                <option value="Purchase">Purchase Invoice</option>
-                                <option value="Payment">Payment</option>
-                                <option value="Receipt">Receipt</option>
-                                <option value="Contra">Contra</option>
-                                <option value="Journal">Journal</option>
-                                <option value="CreditNote">Credit Note</option>
-                                <option value="DebitNote">Debit Note</option>
-                                <option value="SalesOrder">Sales Order</option>
-                                <option value="PurchaseOrder">Purchase Order</option>
-                            </select>
                         </div>
                     </div>
                     <div class="invoice-list" id="invoice-list-container">

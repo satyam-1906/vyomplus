@@ -269,8 +269,9 @@ def resolve_whatsapp_unique_id(account: Optional[WhatsAppAccount] = None, wa_id:
     if account and account.user_id:
         user = db.query(Users).filter(Users.id == account.user_id).first()
 
-    # 2. If no user linked yet on account, try matching registered user by mobile number
-    if not user and clean_wa:
+    # 2. If no account exists yet, try matching registered user by mobile number
+    #    (Never auto-relink an existing account that was explicitly logged out / pending_link)
+    if not account and not user and clean_wa:
         last_10 = clean_wa[-10:] if len(clean_wa) >= 10 else clean_wa
         user = db.query(Users).filter(
             (Users.mobile == wa_id) |
@@ -532,6 +533,53 @@ def process_and_store_whatsapp_media(media_id: str, msg_type: str, mime_type: Op
     return vch, vch
 
 # ── Webhook Event Processing State Engine ──────────────────────────────────────
+def _send_logout_confirmation(wa_id: str, session: Dict[str, Any]) -> Dict[str, Any]:
+    """Prompt the user to confirm unlinking their VyomPlus account from WhatsApp."""
+    session["state"] = "CONFIRM_LOGOUT"
+    save_session(wa_id, session)
+    send_whatsapp_buttons(
+        wa_id,
+        "⚠️ *Logout Confirmation*\n\nThis will unlink your VyomPlus account from WhatsApp. You'll need to re-verify your account to use VyomPlus on WhatsApp again.\n\nAre you sure?",
+        [
+            {"id": "logout_confirm_yes", "title": "✅ Yes, Logout"},
+            {"id": "logout_confirm_no",  "title": "❌ No, Go Back"}
+        ]
+    )
+    return {"status": "ok", "detail": "logout confirmation prompt sent"}
+
+
+def _perform_whatsapp_logout(wa_id: str, account: Optional[WhatsAppAccount], db: Session) -> Dict[str, Any]:
+    """Unlink the WhatsApp account, clear its session, and notify the user."""
+    if account:
+        account.user_id = None
+        account.unique_id = None
+        account.status = "pending_link"
+        account.verified_at = None
+        try:
+            db.commit()
+        except Exception:
+            db.rollback()
+
+    clear_session(wa_id)
+
+    send_whatsapp_text(
+        wa_id,
+        "✅ *You have been logged out.*\n\n"
+        "Your WhatsApp number has been unlinked from VyomPlus.\n"
+        "Send any message to link a new account."
+    )
+    return {"status": "ok", "detail": "account unlinked and session cleared"}
+
+
+def _handle_logout_cancel(wa_id: str, session: Dict[str, Any]) -> Dict[str, Any]:
+    """Cancel logout and return the user to the main menu."""
+    session["state"] = "MAIN_MENU"
+    save_session(wa_id, session)
+    send_whatsapp_text(wa_id, "👍 Logout cancelled.")
+    _send_main_menu(wa_id)
+    return {"status": "ok", "detail": "logout cancelled"}
+
+
 def process_whatsapp_event(body: Dict[str, Any], db: Session):
     """Parses inbound WhatsApp webhook payload and executes state machine."""
     entry = body.get("entry", [])
@@ -595,8 +643,8 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
         (WhatsAppAccount.mobile == wa_plus)
     ).first()
 
-    # If unlinked in WhatsAppAccount, check if a registered user exists with this mobile number
-    if not account or not account.user_id:
+    # Auto-link only for brand-new WhatsApp contacts (not accounts that explicitly logged out)
+    if not account:
         last_10 = clean_wa[-10:] if len(clean_wa) >= 10 else clean_wa
         matched_user = db.query(Users).filter(
             (Users.mobile == wa_id) |
@@ -641,19 +689,22 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
         session = get_session(wa_id)
         state = "MAIN_MENU"
 
-    # If logout keyword is received (global intercept for linked users only)
-    if text_content.lower() in ("logout", "log out", "unlink", "disconnect") and account and account.user_id:
-        session["state"] = "CONFIRM_LOGOUT"
-        save_session(wa_id, session)
-        send_whatsapp_buttons(
-            wa_id,
-            "⚠️ *Logout Confirmation*\n\nThis will unlink your VyomPlus account from WhatsApp. You'll need to re-verify your account to use VyomPlus on WhatsApp again.\n\nAre you sure?",
-            [
-                {"id": "logout_confirm_yes", "title": "✅ Yes, Logout"},
-                {"id": "logout_confirm_no",  "title": "❌ No, Go Back"}
-            ]
-        )
-        return {"status": "ok", "detail": "logout confirmation prompt sent"}
+    # Handle explicit logout confirmation buttons regardless of session state (prevents loops if session expired)
+    if account and account.user_id and account.status == "active":
+        if button_id == "logout_confirm_yes":
+            return _perform_whatsapp_logout(wa_id, account, db)
+        if button_id == "logout_confirm_no":
+            return _handle_logout_cancel(wa_id, session)
+
+    # If logout keyword is received (global intercept for linked users not already confirming logout)
+    if (
+        state != "CONFIRM_LOGOUT"
+        and text_content.lower().strip() in ("logout", "log out", "unlink", "disconnect")
+        and account
+        and account.user_id
+        and account.status == "active"
+    ):
+        return _send_logout_confirmation(wa_id, session)
 
     print(text_content)
 
@@ -835,18 +886,8 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
             _send_bill_collection_prompt(wa_id)
             return {"status": "ok", "detail": "prompted for bill item list"}
 
-        elif button_id == "logout_account" or "logout" in text_content.lower() or "log out" in text_content.lower():
-            session["state"] = "CONFIRM_LOGOUT"
-            save_session(wa_id, session)
-            send_whatsapp_buttons(
-                wa_id,
-                "⚠️ *Logout Confirmation*\n\nThis will unlink your VyomPlus account from WhatsApp. You'll need to re-verify your account to use VyomPlus on WhatsApp again.\n\nAre you sure?",
-                [
-                    {"id": "logout_confirm_yes", "title": "✅ Yes, Logout"},
-                    {"id": "logout_confirm_no",  "title": "❌ No, Go Back"}
-                ]
-            )
-            return {"status": "ok", "detail": "logout confirmation prompt sent"}
+        elif button_id == "logout_account" or text_content.lower().strip() in ("logout", "log out", "unlink", "disconnect"):
+            return _send_logout_confirmation(wa_id, session)
 
         else:
             send_whatsapp_text(wa_id, "Sorry, I didn't get that.")
@@ -998,35 +1039,12 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
 
     # STATE 6: CONFIRM_LOGOUT
     elif state == "CONFIRM_LOGOUT":
-        if button_id == "logout_confirm_yes" or text_content.lower() in ("yes", "y", "confirm", "logout"):
-            # ── Unlink: clear all WA credentials, reset status to pending_link ──
-            if account:
-                account.user_id = None
-                account.unique_id = None
-                account.status = "pending_link"
-                account.verified_at = None
-                try:
-                    db.commit()
-                except Exception:
-                    db.rollback()
+        norm_text = text_content.lower().strip()
+        if button_id == "logout_confirm_yes" or norm_text in ("yes", "y", "confirm", "logout", "log out", "unlink", "disconnect", "✅ yes, logout"):
+            return _perform_whatsapp_logout(wa_id, account, db)
 
-            # Clear session entirely
-            clear_session(wa_id)
-
-            send_whatsapp_text(
-                wa_id,
-                "✅ *You have been logged out.*\n\n"
-                "Your WhatsApp number has been unlinked from VyomPlus.\n"
-                "Send any message to link a new account."
-            )
-            return {"status": "ok", "detail": "account unlinked and session cleared"}
-
-        elif button_id == "logout_confirm_no" or text_content.lower() in ("no", "n", "cancel", "back"):
-            session["state"] = "MAIN_MENU"
-            save_session(wa_id, session)
-            send_whatsapp_text(wa_id, "👍 Logout cancelled.")
-            _send_main_menu(wa_id)
-            return {"status": "ok", "detail": "logout cancelled"}
+        elif button_id == "logout_confirm_no" or norm_text in ("no", "n", "cancel", "back", "❌ no, go back"):
+            return _handle_logout_cancel(wa_id, session)
 
         else:
             # Re-prompt if input was unclear

@@ -246,6 +246,9 @@ def startup_db_cleanup():
             CREATE INDEX IF NOT EXISTS idx_brs_bank_stmt ON "BRS"(bank_statement_id);
             CREATE INDEX IF NOT EXISTS idx_brs_voucher ON "BRS"(voucher_id);
         """))
+        # Remove legacy unowned bank statements and orphaned BRS links
+        db.execute(text('DELETE FROM "bankStatements" WHERE unique_id IS NULL OR unique_id = \'\';'))
+        db.execute(text('DELETE FROM "BRS" WHERE bank_statement_id NOT IN (SELECT id FROM "bankStatements");'))
         # P1 Performance indexes
         db.execute(text('CREATE INDEX IF NOT EXISTS idx_stock_uid_item ON stock(unique_id, LOWER(item));'))
         db.execute(text('CREATE INDEX IF NOT EXISTS idx_godown_uid_name ON godown(unique_id, LOWER(godown_name));'))
@@ -1650,7 +1653,7 @@ def get_bank_statements(
 ):
     base_query = db.query(BankStatements)
     if current_uid:
-        base_query = base_query.filter(or_(BankStatements.unique_id == current_uid, BankStatements.unique_id.is_(None), BankStatements.unique_id == ""))
+        base_query = base_query.filter(BankStatements.unique_id == current_uid)
 
     query = base_query
     if transaction_type and transaction_type.strip().lower() not in {"all", "all types"}:
@@ -1701,7 +1704,7 @@ def get_bank_statements(
 def get_bank_statement(bs_id: int, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
     query = db.query(BankStatements).filter(BankStatements.id == bs_id)
     if current_uid:
-        query = query.filter(or_(BankStatements.unique_id == current_uid, BankStatements.unique_id.is_(None), BankStatements.unique_id == ""))
+        query = query.filter(BankStatements.unique_id == current_uid)
     bs = query.first()
     if not bs:
         raise HTTPException(status_code=404, detail="Bank statement not found")
@@ -1806,7 +1809,7 @@ def auto_match_brs(db: Session = Depends(get_db), current_uid: str = Depends(get
     # 2. Fetch eligible bank statements (pending / not reconciled)
     bs_query = db.query(BankStatements)
     if current_uid:
-        bs_query = bs_query.filter(or_(BankStatements.unique_id == current_uid, BankStatements.unique_id.is_(None), BankStatements.unique_id == ""))
+        bs_query = bs_query.filter(BankStatements.unique_id == current_uid)
     all_bs = bs_query.order_by(BankStatements.id.desc()).all()
     unlinked_bs = [
         bs for bs in all_bs
@@ -1943,11 +1946,7 @@ def get_BRS(
         query = query.filter(
             or_(
                 BankStatements.unique_id == current_uid,
-                BankStatements.unique_id.is_(None),
-                BankStatements.unique_id == "",
                 Vouchers.unique_id == current_uid,
-                Vouchers.unique_id.is_(None),
-                Vouchers.unique_id == ""
             )
         )
     ordered = query.order_by(BRS.bank_statement_id.desc())

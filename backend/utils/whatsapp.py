@@ -1352,7 +1352,7 @@ def _send_company_list_menu(wa_id: str, companies: List[BusinessProfile]):
     rows = []
     for comp in companies[:10]:
         cname = _company_display_name(comp)
-        desc = comp.gstin if comp.gstin else ("Unregistered" if comp.registration_status == "unregistered" else "Registered")
+        desc = comp.gstin if comp.gstin else (comp.gst_status or comp.entity_type or "Unregistered")
         rows.append({
             "id": f"select_company_uid:{comp.unique_id}",
             "title": cname[:24],

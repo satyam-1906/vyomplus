@@ -637,6 +637,69 @@
             display: none;
             box-shadow: var(--shadow-depth);
         }
+
+        /* Hub Skeleton Loader States */
+        .hub-skeleton-card {
+            background: var(--color-bg-surface);
+            border: 1px solid var(--color-border);
+            border-radius: 14px;
+            padding: 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            min-height: 156px;
+        }
+        .hub-skeleton-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        .hub-skeleton-identity {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex: 1;
+            min-width: 0;
+        }
+        .hub-skeleton-lines {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+            flex: 1;
+        }
+        .hub-skeleton-footer {
+            margin-top: auto;
+            padding-top: 10px;
+            border-top: 1px solid var(--color-border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .form-field.is-loading input {
+            color: transparent !important;
+            background: linear-gradient(
+                90deg,
+                rgba(255, 255, 255, 0.03) 25%,
+                rgba(255, 255, 255, 0.09) 37%,
+                rgba(255, 255, 255, 0.03) 63%
+            ) !important;
+            background-size: 200% 100% !important;
+            animation: skeleton-shimmer 1.5s ease-in-out infinite;
+            pointer-events: none;
+        }
+        html.light-mode .form-field.is-loading input {
+            background: linear-gradient(
+                90deg,
+                rgba(9, 36, 42, 0.05) 25%,
+                rgba(9, 36, 42, 0.12) 37%,
+                rgba(9, 36, 42, 0.05) 63%
+            ) !important;
+            background-size: 200% 100% !important;
+        }
+        .hub-user-avatar.is-loading {
+            color: transparent !important;
+        }
     </style>
 </head>
 <body>
@@ -645,7 +708,7 @@
         <div class="hub-brand">
             <div class="hub-brand-left">
                 <div class="hub-brand-logo">V+</div>
-                <span class="hub-brand-name" id="hub-workspace-name">VyomPlus</span>
+                <span class="hub-brand-name" id="hub-workspace-name"><span class="skeleton skeleton-text" style="width:96px;height:14px;"></span></span>
             </div>
             <span class="hub-plan-pill">Account</span>
         </div>
@@ -665,10 +728,10 @@
 
         <div class="hub-sidebar-footer">
             <div class="hub-user-chip">
-                <div class="hub-user-avatar" id="hub-user-avatar">U</div>
+                <div class="hub-user-avatar skeleton is-loading" id="hub-user-avatar">U</div>
                 <div class="hub-user-meta">
-                    <div class="hub-user-name" id="hub-user-name">Loading...</div>
-                    <div class="hub-user-email" id="hub-user-email">—</div>
+                    <div class="hub-user-name" id="hub-user-name"><span class="skeleton skeleton-text" style="width:92px;height:12px;"></span></div>
+                    <div class="hub-user-email" id="hub-user-email"><span class="skeleton skeleton-text-sm" style="width:124px;height:10px;"></span></div>
                 </div>
             </div>
             <button class="hub-logout-icon-btn logout-btn" title="Logout"><i class="ti ti-logout"></i></button>
@@ -706,15 +769,15 @@
                         <div class="hub-stat-card">
                             <div class="hub-stat-row">
                                 <span class="hub-stat-label"><i class="ti ti-building"></i> Total Companies</span>
-                                <span class="hub-stat-val" id="stat-total-companies">0</span>
+                                <span class="hub-stat-val" id="stat-total-companies"><span class="skeleton skeleton-text" style="width:28px;height:15px;"></span></span>
                             </div>
                             <div class="hub-stat-row">
                                 <span class="hub-stat-label"><i class="ti ti-certificate"></i> Registered (GST)</span>
-                                <span class="hub-stat-val" id="stat-registered-companies">0</span>
+                                <span class="hub-stat-val" id="stat-registered-companies"><span class="skeleton skeleton-text" style="width:28px;height:15px;"></span></span>
                             </div>
                             <div class="hub-stat-row">
                                 <span class="hub-stat-label"><i class="ti ti-briefcase"></i> Unregistered</span>
-                                <span class="hub-stat-val" id="stat-unregistered-companies">0</span>
+                                <span class="hub-stat-val" id="stat-unregistered-companies"><span class="skeleton skeleton-text" style="width:28px;height:15px;"></span></span>
                             </div>
                         </div>
 
@@ -728,10 +791,60 @@
                     <div>
                         <div class="hub-section-title">
                             <span>Your Companies</span>
-                            <span style="font-size:12px;color:var(--color-text-muted);" id="companies-count-label">0 companies</span>
+                            <span style="font-size:12px;color:var(--color-text-muted);" id="companies-count-label"><span class="skeleton skeleton-text" style="width:78px;height:12px;"></span></span>
                         </div>
                         <div class="companies-grid" id="companies-grid">
-                            <!-- Populated by dashboard.js -->
+                            <div class="hub-skeleton-card">
+                                <div class="hub-skeleton-row">
+                                    <div class="hub-skeleton-identity">
+                                        <span class="skeleton" style="width:40px;height:40px;border-radius:10px;flex-shrink:0;"></span>
+                                        <div class="hub-skeleton-lines">
+                                            <span class="skeleton skeleton-text" style="width:72%;height:14px;"></span>
+                                            <span class="skeleton skeleton-text-sm" style="width:52%;"></span>
+                                        </div>
+                                    </div>
+                                    <span class="skeleton skeleton-badge" style="width:68px;"></span>
+                                </div>
+                                <div class="hub-skeleton-lines"><span class="skeleton skeleton-text-sm" style="width:44%;"></span></div>
+                                <div class="hub-skeleton-footer">
+                                    <span class="skeleton skeleton-text" style="width:92px;height:12px;"></span>
+                                    <span class="skeleton" style="width:26px;height:26px;border-radius:6px;"></span>
+                                </div>
+                            </div>
+                            <div class="hub-skeleton-card">
+                                <div class="hub-skeleton-row">
+                                    <div class="hub-skeleton-identity">
+                                        <span class="skeleton" style="width:40px;height:40px;border-radius:10px;flex-shrink:0;"></span>
+                                        <div class="hub-skeleton-lines">
+                                            <span class="skeleton skeleton-text" style="width:64%;height:14px;"></span>
+                                            <span class="skeleton skeleton-text-sm" style="width:48%;"></span>
+                                        </div>
+                                    </div>
+                                    <span class="skeleton skeleton-badge" style="width:68px;"></span>
+                                </div>
+                                <div class="hub-skeleton-lines"><span class="skeleton skeleton-text-sm" style="width:40%;"></span></div>
+                                <div class="hub-skeleton-footer">
+                                    <span class="skeleton skeleton-text" style="width:92px;height:12px;"></span>
+                                    <span class="skeleton" style="width:26px;height:26px;border-radius:6px;"></span>
+                                </div>
+                            </div>
+                            <div class="hub-skeleton-card">
+                                <div class="hub-skeleton-row">
+                                    <div class="hub-skeleton-identity">
+                                        <span class="skeleton" style="width:40px;height:40px;border-radius:10px;flex-shrink:0;"></span>
+                                        <div class="hub-skeleton-lines">
+                                            <span class="skeleton skeleton-text" style="width:78%;height:14px;"></span>
+                                            <span class="skeleton skeleton-text-sm" style="width:56%;"></span>
+                                        </div>
+                                    </div>
+                                    <span class="skeleton skeleton-badge" style="width:68px;"></span>
+                                </div>
+                                <div class="hub-skeleton-lines"><span class="skeleton skeleton-text-sm" style="width:46%;"></span></div>
+                                <div class="hub-skeleton-footer">
+                                    <span class="skeleton skeleton-text" style="width:92px;height:12px;"></span>
+                                    <span class="skeleton" style="width:26px;height:26px;border-radius:6px;"></span>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -742,19 +855,19 @@
                 <div class="hub-stat-card" style="max-width:640px;">
                     <h3 style="margin-bottom:16px;">Personal Account Details</h3>
                     <div class="form-grid">
-                        <div class="form-field">
+                        <div class="form-field is-loading">
                             <label>Full Name</label>
                             <input type="text" id="prof-full-name" placeholder="Full Name">
                         </div>
-                        <div class="form-field">
+                        <div class="form-field is-loading">
                             <label>Email</label>
                             <input type="email" id="prof-email" disabled>
                         </div>
-                        <div class="form-field">
+                        <div class="form-field is-loading">
                             <label>Mobile Number</label>
                             <input type="tel" id="prof-mobile" placeholder="Mobile Number">
                         </div>
-                        <div class="form-field">
+                        <div class="form-field is-loading">
                             <label>Recovery Email</label>
                             <input type="email" id="prof-recovery-email" placeholder="Recovery Email">
                         </div>
@@ -775,7 +888,7 @@
                     </div>
                     <div class="hub-stat-row">
                         <span class="hub-stat-label"><i class="ti ti-fingerprint"></i> User UID</span>
-                        <span class="hub-stat-val" id="settings-user-uid" style="font-family:monospace;font-size:12px;">—</span>
+                        <span class="hub-stat-val" id="settings-user-uid" style="font-family:monospace;font-size:12px;"><span class="skeleton skeleton-text" style="width:140px;height:13px;"></span></span>
                     </div>
                     <div class="hub-stat-row">
                         <span class="hub-stat-label"><i class="ti ti-logout"></i> Sign Out</span>

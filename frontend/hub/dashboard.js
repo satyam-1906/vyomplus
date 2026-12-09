@@ -51,8 +51,54 @@
         });
     });
 
+    // ── Skeleton Loaders ───────────────────────────────────────────────────
+    function renderCompaniesSkeleton() {
+        const statIds = ['stat-total-companies', 'stat-registered-companies', 'stat-unregistered-companies'];
+        statIds.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.innerHTML = '<span class="skeleton skeleton-text" style="width:28px;height:15px;"></span>';
+        });
+        const countLabel = document.getElementById('companies-count-label');
+        if (countLabel) countLabel.innerHTML = '<span class="skeleton skeleton-text" style="width:78px;height:12px;"></span>';
+
+        if (!companiesGrid) return;
+        const cardSkel = `
+            <div class="hub-skeleton-card">
+                <div class="hub-skeleton-row">
+                    <div class="hub-skeleton-identity">
+                        <span class="skeleton" style="width:40px;height:40px;border-radius:10px;flex-shrink:0;"></span>
+                        <div class="hub-skeleton-lines">
+                            <span class="skeleton skeleton-text" style="width:70%;height:14px;"></span>
+                            <span class="skeleton skeleton-text-sm" style="width:50%;"></span>
+                        </div>
+                    </div>
+                    <span class="skeleton skeleton-badge" style="width:68px;"></span>
+                </div>
+                <div class="hub-skeleton-lines"><span class="skeleton skeleton-text-sm" style="width:44%;"></span></div>
+                <div class="hub-skeleton-footer">
+                    <span class="skeleton skeleton-text" style="width:92px;height:12px;"></span>
+                    <span class="skeleton" style="width:26px;height:26px;border-radius:6px;"></span>
+                </div>
+            </div>
+        `;
+        companiesGrid.innerHTML = cardSkel.repeat(3);
+    }
+
+    function setUserSkeleton(isLoading) {
+        const avatarEl = document.getElementById('hub-user-avatar');
+        if (avatarEl) {
+            avatarEl.classList.toggle('skeleton', isLoading);
+            avatarEl.classList.toggle('is-loading', isLoading);
+        }
+        document.querySelectorAll('#panel-profile .form-field').forEach(f => {
+            f.classList.toggle('is-loading', isLoading);
+        });
+    }
+
     // ── Load User & Companies ──────────────────────────────────────────────
     async function loadHubData() {
+        setUserSkeleton(true);
+        renderCompaniesSkeleton();
         try {
             const [profRes, compRes] = await Promise.all([
                 fetch(window.API_BASE + '/profile/details', { credentials: 'include', headers: getAuthHeaders() }),
@@ -70,19 +116,26 @@
                 currentUser = profData.user || {};
                 if (window.VyomUser) window.VyomUser.set(currentUser);
                 populateUserUI(currentUser);
+            } else {
+                setUserSkeleton(false);
             }
 
             if (compRes.ok) {
                 const compData = await compRes.json();
                 companies = Array.isArray(compData.companies) ? compData.companies : [];
                 renderCompanies();
+            } else {
+                renderCompanies();
             }
         } catch (err) {
             console.error('Failed to load hub data:', err);
+            setUserSkeleton(false);
+            renderCompanies();
         }
     }
 
     function populateUserUI(user) {
+        setUserSkeleton(false);
         const name = user.full_name || user.username || 'User';
         const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'U';
         const wsName = document.getElementById('hub-workspace-name');

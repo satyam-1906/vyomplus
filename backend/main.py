@@ -966,10 +966,6 @@ def create_company(payload: CompanyCreateSchema, db: Session = Depends(get_db), 
         pan_holder_name=None if is_unregistered else payload.pan_holder_name,
         financial_year=payload.financial_year or "April-March",
         currency=payload.currency or "INR",
-        reg_address=payload.reg_address,
-        state=payload.state,
-        city=payload.city,
-        pincode=payload.pincode,
     )
     db.add(profile)
 

@@ -695,3 +695,73 @@ body {
     color: var(--text-hi);
     border-color: var(--text-mid);
 }
+
+/* Numerical Input Stepper (+ / - Buttons) */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+input[type="number"] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+
+.num-stepper {
+    display: flex;
+    align-items: stretch;
+    width: 100%;
+    min-width: 0;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--input-bg, rgba(15, 38, 32, 0.7));
+    overflow: hidden;
+}
+
+.num-stepper:focus-within {
+    border-color: var(--accent);
+}
+
+.num-stepper > input[type="number"] {
+    flex: 1 1 0%;
+    min-width: 0 !important;
+    width: 100% !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    outline: none !important;
+    text-align: center;
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+}
+
+.num-stepper-btn {
+    flex: 0 0 34px;
+    width: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-mid);
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    user-select: none;
+    font-family: inherit;
+}
+
+.num-stepper-btn:hover:not(:disabled) {
+    background: rgba(124, 213, 177, 0.16);
+    color: var(--accent);
+}
+
+.num-stepper-dec {
+    border-right: 1px solid var(--border);
+}
+
+.num-stepper-inc {
+    border-left: 1px solid var(--border);
+}

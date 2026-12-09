@@ -468,4 +468,116 @@
     } else {
         ensureSharedModules();
     }
+
+    // Replace native browser numerical spin/wheel increment with explicit + / - buttons
+    function stepNumberInput(input, dir) {
+        if (!input || input.disabled || input.readOnly) return;
+        const rawStep = parseFloat(input.getAttribute('step'));
+        const delta = (!isNaN(rawStep) && rawStep >= 1) ? rawStep : 1;
+        const minAttr = input.getAttribute('min');
+        const maxAttr = input.getAttribute('max');
+        const hasMin = minAttr !== null && minAttr !== '' && !isNaN(parseFloat(minAttr));
+        const hasMax = maxAttr !== null && maxAttr !== '' && !isNaN(parseFloat(maxAttr));
+        const minVal = hasMin ? parseFloat(minAttr) : -Infinity;
+        const maxVal = hasMax ? parseFloat(maxAttr) : Infinity;
+
+        let current = parseFloat(input.value);
+        if (isNaN(current)) {
+            current = (dir > 0 && hasMin) ? (minVal - delta) : 0;
+        }
+
+        let next = Math.round((current + dir * delta) * 1e6) / 1e6;
+        if (next < minVal) next = minVal;
+        if (next > maxVal) next = maxVal;
+
+        input.value = String(next);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    function enhanceNumberInput(input) {
+        if (!input || input.dataset.stepperInit === '1' || input.closest('.num-stepper') || input.dataset.noStepper === 'true') {
+            return;
+        }
+        input.dataset.stepperInit = '1';
+
+        input.addEventListener('wheel', function (e) {
+            e.preventDefault();
+        }, { passive: false });
+
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                e.preventDefault();
+            }
+        });
+
+        const parent = input.parentNode;
+        if (!parent) return;
+
+        const wrapper = document.createElement('div');
+        wrapper.className = 'num-stepper';
+
+        const decBtn = document.createElement('button');
+        decBtn.type = 'button';
+        decBtn.className = 'num-stepper-btn num-stepper-dec';
+        decBtn.setAttribute('aria-label', 'Decrement');
+        decBtn.textContent = '−';
+
+        const incBtn = document.createElement('button');
+        incBtn.type = 'button';
+        incBtn.className = 'num-stepper-btn num-stepper-inc';
+        incBtn.setAttribute('aria-label', 'Increment');
+        incBtn.textContent = '+';
+
+        const syncDisabled = () => {
+            const dis = Boolean(input.disabled || input.readOnly);
+            decBtn.disabled = dis;
+            incBtn.disabled = dis;
+        };
+        syncDisabled();
+
+        decBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            stepNumberInput(input, -1);
+        });
+        incBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            stepNumberInput(input, 1);
+        });
+
+        parent.insertBefore(wrapper, input);
+        wrapper.appendChild(decBtn);
+        wrapper.appendChild(input);
+        wrapper.appendChild(incBtn);
+    }
+
+    function enhanceAllNumberInputs(root) {
+        if (!root || !root.querySelectorAll) return;
+        if (root.matches && root.matches('input[type="number"]')) {
+            enhanceNumberInput(root);
+        }
+        root.querySelectorAll('input[type="number"]').forEach(enhanceNumberInput);
+    }
+
+    function initNumberSteppers() {
+        enhanceAllNumberInputs(document);
+        if (typeof MutationObserver !== 'undefined' && document.body) {
+            const observer = new MutationObserver((mutations) => {
+                for (const m of mutations) {
+                    for (const node of m.addedNodes) {
+                        if (node.nodeType === 1) {
+                            enhanceAllNumberInputs(node);
+                        }
+                    }
+                }
+            });
+            observer.observe(document.body, { childList: true, subtree: true });
+        }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initNumberSteppers);
+    } else {
+        initNumberSteppers();
+    }
 })();

@@ -141,7 +141,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 <div style="padding:20px 0;">
                     <i class="ti ti-building-off" style="font-size:32px; color:var(--color-text-muted); display:block; margin-bottom:12px;"></i>
                     <strong style="display:block; margin-bottom:6px; color:var(--color-text-secondary);">${escapeHtml(message)}</strong>
-                    <a href="../../onboarding/" style="color:var(--color-accent); font-size:12px;">Complete business setup →</a>
+                    <a href="../../hub/dashboard.html" style="color:var(--color-accent); font-size:12px;">Create or select a company →</a>
                 </div>
             </td></tr>`;
 

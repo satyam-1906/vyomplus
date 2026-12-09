@@ -56,12 +56,15 @@ window.VyomUser = (function () {
         localStorage.removeItem('session_token');
         localStorage.removeItem('sharing_token');
         localStorage.removeItem('active_org_id');
+        localStorage.removeItem('active_company_uid');
+        localStorage.removeItem('active_company_name');
+        localStorage.removeItem('active_company_data');
         localStorage.removeItem('email');
         localStorage.removeItem('onboarding_complete');
         localStorage.removeItem('sidebar_collapsed');
         // Delete all cookies with past expiration date
         var pastDate = 'Thu, 01 Jan 1970 00:00:00 GMT';
-        ['session_token', 'unique_id', 'vyom_user_auth', 'sharing_token'].forEach(function(k) {
+        ['session_token', 'unique_id', 'active_company_uid', 'vyom_user_auth', 'sharing_token'].forEach(function(k) {
             document.cookie = k + '=; path=/; max-age=0; expires=' + pastDate + '; SameSite=Lax';
         });
     }
@@ -113,6 +116,8 @@ window.VyomUser = (function () {
     }
 
     function getRole() {
+        var activeName = localStorage.getItem('active_company_name');
+        if (activeName) return activeName;
         var profile = get();
         if (!profile) return '';
         if (profile.role_name) return profile.role_name;
@@ -129,7 +134,35 @@ window.VyomUser = (function () {
         if (roleEl)   roleEl.textContent   = getRole();
     }
 
+    function getActiveCompanyUid() {
+        var loc = localStorage.getItem('active_company_uid');
+        if (loc) return loc;
+        var match = document.cookie.match(/active_company_uid=([^;]+)/);
+        return match ? match[1] : '';
+    }
+
+    function setActiveCompany(company) {
+        if (!company || !company.unique_id) return;
+        localStorage.setItem('active_company_uid', company.unique_id);
+        var cname = company.display_name || company.trade_name || company.legal_name || 'Company';
+        localStorage.setItem('active_company_name', cname);
+        localStorage.setItem('active_company_data', JSON.stringify(company));
+        document.cookie = 'active_company_uid=' + company.unique_id + '; path=/; max-age=2592000; SameSite=Lax';
+        var current = get() || {};
+        current.business = company;
+        set(current);
+    }
+
+    function clearActiveCompany() {
+        localStorage.removeItem('active_company_uid');
+        localStorage.removeItem('active_company_name');
+        localStorage.removeItem('active_company_data');
+        document.cookie = 'active_company_uid=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax';
+    }
+
     function getUniqueId() {
+        var activeComp = getActiveCompanyUid();
+        if (activeComp) return activeComp;
         var p = get();
         if (p && p.unique_id) return p.unique_id;
         var loc = localStorage.getItem('unique_id');
@@ -162,6 +195,8 @@ window.VyomUser = (function () {
         var headers = {};
         var uid = getUniqueId();
         if (uid) headers['X-Unique-ID'] = uid;
+        var activeComp = getActiveCompanyUid();
+        if (activeComp) headers['X-Company-UID'] = activeComp;
         var token = getToken();
         if (token) headers['Authorization'] = 'Bearer ' + token;
         var sharingToken = getSharingToken();
@@ -205,7 +240,7 @@ window.VyomUser = (function () {
         }
     }
 
-    return { get, set, clear, logout, getInitials, getDisplayName, getRole, populateSidebar, refreshFromAPI, getUniqueId, getToken, getSharingToken, getCookieToken, getAuthHeaders };
+    return { get, set, clear, logout, getInitials, getDisplayName, getRole, populateSidebar, refreshFromAPI, getUniqueId, getActiveCompanyUid, setActiveCompany, clearActiveCompany, getToken, getSharingToken, getCookieToken, getAuthHeaders };
 })();
 
 // Global listener to wire any logout buttons across console pages

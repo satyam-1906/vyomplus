@@ -53,6 +53,8 @@ async function register() {
     const fullName = document.getElementById('fullName').value;
     const email = document.getElementById('email').value;
     const mobile = document.getElementById('mobile').value;
+    const recoveryEmailEl = document.getElementById('recoveryEmail');
+    const recoveryEmail = recoveryEmailEl ? recoveryEmailEl.value.trim() : '';
     const password = document.getElementById('password').value;
     const registerBtn = document.getElementById('registerBtn');
 
@@ -61,6 +63,7 @@ async function register() {
     else { registerBtn.disabled = true; registerBtn.innerHTML = 'Registering... <span class="spinner"></span>'; }
 
     const registrationData = { email, full_name: fullName, mobile, password };
+    if (recoveryEmail) registrationData.recovery_email = recoveryEmail;
 
     try {
         const response = await fetch(API_BASE + '/create', {
@@ -274,12 +277,8 @@ async function login() {
 
             loginForm.reset();
             setTimeout(() => {
-                if (data.onboarding_complete) {
-                    window.location.href = "../console/overview/overview.html";
-                } else {
-                    window.location.href = "../onboarding/onboarding.html";
-                }
-            }, 1500);
+                window.location.href = "../hub/dashboard.html";
+            }, 1200);
 
         } else {
             if (vb) vb.setError(loginBtn, 'Login Failed', 2400);

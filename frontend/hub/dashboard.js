@@ -1,0 +1,415 @@
+(function () {
+    const token = window.VyomUser ? window.VyomUser.getToken() : localStorage.getItem('session_token');
+    if (!token) {
+        window.location.href = '../loginNAuth/login.html';
+        return;
+    }
+
+    let companies = [];
+    let currentUser = null;
+    let currentPhase = 1;
+    let selectedRegType = 'registered';
+
+    const companiesGrid = document.getElementById('companies-grid');
+    const searchInput = document.getElementById('company-search-input');
+    const sidebarSearch = document.getElementById('sidebar-quick-search');
+    const modal = document.getElementById('create-company-modal');
+
+    function showToast(msg) {
+        const toast = document.getElementById('hub-toast');
+        if (!toast) return;
+        toast.textContent = msg;
+        toast.style.display = 'block';
+        setTimeout(() => { toast.style.display = 'none'; }, 3000);
+    }
+
+    function escHtml(str) {
+        return String(str || '').replace(/[&<>"']/g, s => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[s]));
+    }
+
+    function getAuthHeaders(extra) {
+        const headers = Object.assign({}, window.VyomUser ? window.VyomUser.getAuthHeaders() : {});
+        if (extra) Object.assign(headers, extra);
+        return headers;
+    }
+
+    // ── Navigation between Hub Panels ──────────────────────────────────────
+    document.querySelectorAll('.hub-nav-item[data-panel]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const target = btn.getAttribute('data-panel');
+            document.querySelectorAll('.hub-nav-item').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            document.querySelectorAll('.hub-panel').forEach(p => p.classList.remove('active'));
+            const panel = document.getElementById('panel-' + target);
+            if (panel) panel.classList.add('active');
+            const titleEl = document.getElementById('hub-topbar-title');
+            if (titleEl) {
+                titleEl.textContent = target === 'companies' ? 'Overview' : (target === 'profile' ? 'Account Profile' : 'Settings');
+            }
+        });
+    });
+
+    // ── Load User & Companies ──────────────────────────────────────────────
+    async function loadHubData() {
+        try {
+            const [profRes, compRes] = await Promise.all([
+                fetch(window.API_BASE + '/profile/details', { credentials: 'include', headers: getAuthHeaders() }),
+                fetch(window.API_BASE + '/companies', { credentials: 'include', headers: getAuthHeaders() })
+            ]);
+
+            if (profRes.status === 401 || compRes.status === 401) {
+                if (window.VyomUser) window.VyomUser.clear();
+                window.location.href = '../loginNAuth/login.html';
+                return;
+            }
+
+            if (profRes.ok) {
+                const profData = await profRes.json();
+                currentUser = profData.user || {};
+                if (window.VyomUser) window.VyomUser.set(currentUser);
+                populateUserUI(currentUser);
+            }
+
+            if (compRes.ok) {
+                const compData = await compRes.json();
+                companies = Array.isArray(compData.companies) ? compData.companies : [];
+                renderCompanies();
+            }
+        } catch (err) {
+            console.error('Failed to load hub data:', err);
+        }
+    }
+
+    function populateUserUI(user) {
+        const name = user.full_name || user.username || 'User';
+        const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'U';
+        const wsName = document.getElementById('hub-workspace-name');
+        const avatarEl = document.getElementById('hub-user-avatar');
+        const nameEl = document.getElementById('hub-user-name');
+        const emailEl = document.getElementById('hub-user-email');
+        const uidEl = document.getElementById('settings-user-uid');
+
+        if (wsName) wsName.textContent = name.split(' ')[0] + "'s Hub";
+        if (avatarEl) avatarEl.textContent = initials;
+        if (nameEl) nameEl.textContent = name;
+        if (emailEl) emailEl.textContent = user.email || '';
+        if (uidEl) uidEl.textContent = user.unique_id || '—';
+
+        const pfName = document.getElementById('prof-full-name');
+        const pfEmail = document.getElementById('prof-email');
+        const pfMobile = document.getElementById('prof-mobile');
+        const pfRec = document.getElementById('prof-recovery-email');
+        if (pfName) pfName.value = user.full_name || '';
+        if (pfEmail) pfEmail.value = user.email || '';
+        if (pfMobile) pfMobile.value = user.mobile || '';
+        if (pfRec) pfRec.value = user.recovery_email || '';
+    }
+
+    function renderCompanies() {
+        const q = (searchInput?.value || sidebarSearch?.value || '').trim().toLowerCase();
+        const filtered = companies.filter(c => {
+            if (!q) return true;
+            const hay = [c.legal_name, c.trade_name, c.display_name, c.gstin, c.email, c.unique_id].join(' ').toLowerCase();
+            return hay.includes(q);
+        });
+
+        const regCount = companies.filter(c => (c.entity_type || '').toLowerCase() !== 'unregistered').length;
+        const unregCount = companies.length - regCount;
+        document.getElementById('stat-total-companies').textContent = String(companies.length);
+        document.getElementById('stat-registered-companies').textContent = String(regCount);
+        document.getElementById('stat-unregistered-companies').textContent = String(unregCount);
+        document.getElementById('companies-count-label').textContent = `${filtered.length} compan${filtered.length === 1 ? 'y' : 'ies'}`;
+
+        const cardsHtml = filtered.map(c => {
+            const name = c.display_name || c.trade_name || c.legal_name || 'Untitled Company';
+            const isUnreg = (c.entity_type || '').toLowerCase() === 'unregistered';
+            const badgeClass = isUnreg ? 'unregistered' : 'registered';
+            const badgeText = isUnreg ? 'Unregistered' : 'Registered';
+            const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'C';
+            const uidShort = c.unique_id ? c.unique_id.slice(0, 8) + '…' : '—';
+            const subLine = isUnreg ? (c.email || c.phone || 'Unregistered Business') : (c.gstin || c.entity_type || 'Registered Business');
+
+            return `
+                <div class="company-card" data-company-uid="${escHtml(c.unique_id)}">
+                    <div class="company-card-top">
+                        <div class="company-card-identity">
+                            <div class="company-icon-box">${escHtml(initials)}</div>
+                            <div style="min-width:0;">
+                                <div class="company-title" title="${escHtml(name)}">${escHtml(name)}</div>
+                                <div class="company-subtitle">${escHtml(subLine)}</div>
+                            </div>
+                        </div>
+                        <span class="company-badge ${badgeClass}">${badgeText}</span>
+                    </div>
+                    <div class="company-card-meta">
+                        ${c.legal_name && c.legal_name !== name ? `<div>Legal: ${escHtml(c.legal_name)}</div>` : ''}
+                        <div>UID: <span style="font-family:monospace;">${escHtml(uidShort)}</span></div>
+                    </div>
+                    <div class="company-card-footer">
+                        <span style="color:var(--color-accent); font-weight:600;">Open Console <i class="ti ti-arrow-right"></i></span>
+                        <button type="button" class="company-delete-btn" data-delete-uid="${escHtml(c.unique_id)}" title="Delete Company">
+                            <i class="ti ti-trash"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        const createCardHtml = `
+            <div class="create-company-card" id="inline-create-company-card">
+                <div class="create-company-plus"><i class="ti ti-building-plus"></i></div>
+                <div style="font-weight:700; font-size:14.5px; color:var(--color-text-primary);">Create New Company</div>
+                <div style="font-size:12px; color:var(--color-text-muted); max-width:210px;">
+                    ${companies.length === 0 ? 'Get started by creating your first isolated company workspace.' : 'Add another registered or unregistered company.'}
+                </div>
+            </div>
+        `;
+
+        companiesGrid.innerHTML = cardsHtml + createCardHtml;
+    }
+
+    companiesGrid.addEventListener('click', async (e) => {
+        const delBtn = e.target.closest('.company-delete-btn');
+        if (delBtn) {
+            e.stopPropagation();
+            const uid = delBtn.getAttribute('data-delete-uid');
+            if (!uid) return;
+            if (!confirm('Delete this company from your dashboard?')) return;
+            try {
+                const res = await fetch(`${window.API_BASE}/companies/${encodeURIComponent(uid)}`, {
+                    method: 'DELETE',
+                    credentials: 'include',
+                    headers: getAuthHeaders()
+                });
+                if (res.ok) {
+                    if (localStorage.getItem('active_company_uid') === uid && window.VyomUser) {
+                        window.VyomUser.clearActiveCompany();
+                    }
+                    companies = companies.filter(c => c.unique_id !== uid);
+                    renderCompanies();
+                    showToast('Company deleted.');
+                } else {
+                    const err = await res.json().catch(() => ({}));
+                    showToast(err.detail || 'Failed to delete company.');
+                }
+            } catch (err) {
+                showToast('Network error deleting company.');
+            }
+            return;
+        }
+
+        const createCard = e.target.closest('#inline-create-company-card');
+        if (createCard) {
+            openCreateModal();
+            return;
+        }
+
+        const card = e.target.closest('.company-card[data-company-uid]');
+        if (card) {
+            const uid = card.getAttribute('data-company-uid');
+            const company = companies.find(c => c.unique_id === uid);
+            if (company && window.VyomUser) {
+                window.VyomUser.setActiveCompany(company);
+                window.location.href = '../console/overview/overview.html';
+            }
+        }
+    });
+
+    if (searchInput) searchInput.addEventListener('input', renderCompanies);
+    if (sidebarSearch) sidebarSearch.addEventListener('input', () => {
+        if (searchInput) searchInput.value = sidebarSearch.value;
+        renderCompanies();
+    });
+
+    // ── Multi-Phase Create Company Modal ───────────────────────────────────
+    function openCreateModal() {
+        currentPhase = 1;
+        selectedRegType = 'registered';
+        document.getElementById('create-company-form').reset();
+        document.querySelectorAll('.reg-type-card').forEach(c => {
+            c.classList.toggle('selected', c.getAttribute('data-reg-type') === 'registered');
+        });
+        updateModalPhaseUI();
+        modal.classList.add('show');
+    }
+
+    function closeCreateModal() {
+        modal.classList.remove('show');
+    }
+
+    function updateModalPhaseUI() {
+        const p1 = document.getElementById('phase-1');
+        const p2Reg = document.getElementById('phase-2-registered');
+        const p3Reg = document.getElementById('phase-3-registered');
+        const p2Unreg = document.getElementById('phase-2-unregistered');
+        const pill3 = document.getElementById('phase-pill-3');
+        const backBtn = document.getElementById('modal-back-btn');
+        const nextBtn = document.getElementById('modal-next-btn');
+        const submitBtn = document.getElementById('modal-submit-btn');
+
+        p1.style.display = 'none';
+        p2Reg.style.display = 'none';
+        p3Reg.style.display = 'none';
+        p2Unreg.style.display = 'none';
+
+        pill3.style.display = selectedRegType === 'registered' ? 'block' : 'none';
+
+        document.querySelectorAll('.phase-step-pill').forEach(pill => {
+            const step = parseInt(pill.getAttribute('data-step'), 10);
+            pill.classList.remove('active', 'done');
+            if (step === currentPhase) pill.classList.add('active');
+            else if (step < currentPhase) pill.classList.add('done');
+        });
+
+        backBtn.style.visibility = currentPhase > 1 ? 'visible' : 'hidden';
+
+        if (currentPhase === 1) {
+            p1.style.display = 'block';
+            nextBtn.style.display = 'inline-flex';
+            submitBtn.style.display = 'none';
+        } else if (currentPhase === 2 && selectedRegType === 'registered') {
+            p2Reg.style.display = 'block';
+            nextBtn.style.display = 'inline-flex';
+            submitBtn.style.display = 'none';
+        } else if (currentPhase === 2 && selectedRegType === 'unregistered') {
+            p2Unreg.style.display = 'block';
+            nextBtn.style.display = 'none';
+            submitBtn.style.display = 'inline-flex';
+        } else if (currentPhase === 3 && selectedRegType === 'registered') {
+            p3Reg.style.display = 'block';
+            nextBtn.style.display = 'none';
+            submitBtn.style.display = 'inline-flex';
+        }
+    }
+
+    document.querySelectorAll('.reg-type-card').forEach(card => {
+        card.addEventListener('click', () => {
+            selectedRegType = card.getAttribute('data-reg-type') || 'registered';
+            document.querySelectorAll('.reg-type-card').forEach(c => c.classList.remove('selected'));
+            card.classList.add('selected');
+            updateModalPhaseUI();
+        });
+    });
+
+    document.getElementById('open-create-company-btn').addEventListener('click', openCreateModal);
+    document.getElementById('close-company-modal').addEventListener('click', closeCreateModal);
+
+    document.getElementById('modal-back-btn').addEventListener('click', () => {
+        if (currentPhase > 1) {
+            currentPhase -= 1;
+            updateModalPhaseUI();
+        }
+    });
+
+    document.getElementById('modal-next-btn').addEventListener('click', () => {
+        if (currentPhase === 2 && selectedRegType === 'registered') {
+            const legal = document.getElementById('reg-legal-name').value.trim();
+            if (!legal) {
+                showToast('Please enter Legal Business Name.');
+                return;
+            }
+        }
+        currentPhase += 1;
+        updateModalPhaseUI();
+    });
+
+    document.getElementById('create-company-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        let payload;
+        if (selectedRegType === 'unregistered') {
+            const name = document.getElementById('unreg-name').value.trim();
+            if (!name) {
+                showToast('Please enter Company Name.');
+                return;
+            }
+            payload = {
+                registration_type: 'unregistered',
+                entity_type: 'Unregistered',
+                legal_name: name,
+                trade_name: name,
+                display_name: name,
+                email: document.getElementById('unreg-email').value.trim() || null,
+                phone: document.getElementById('unreg-phone').value.trim() || null,
+                city: document.getElementById('unreg-city').value.trim() || null,
+                state: document.getElementById('unreg-state').value.trim() || null,
+            };
+        } else {
+            const legal = document.getElementById('reg-legal-name').value.trim();
+            if (!legal) {
+                showToast('Please enter Legal Business Name.');
+                return;
+            }
+            const trade = document.getElementById('reg-trade-name').value.trim();
+            payload = {
+                registration_type: 'registered',
+                entity_type: document.getElementById('reg-entity-type').value,
+                legal_name: legal,
+                trade_name: trade || legal,
+                display_name: trade || legal,
+                email: document.getElementById('reg-email').value.trim() || null,
+                phone: document.getElementById('reg-phone').value.trim() || null,
+                city: document.getElementById('reg-city').value.trim() || null,
+                state: document.getElementById('reg-state').value.trim() || null,
+                gstin: document.getElementById('reg-gstin').value.trim().toUpperCase() || null,
+                gst_status: document.getElementById('reg-gst-status').value,
+                pan: document.getElementById('reg-pan').value.trim().toUpperCase() || null,
+                pan_holder_name: document.getElementById('reg-pan-holder').value.trim() || null,
+                financial_year: document.getElementById('reg-fy').value,
+            };
+        }
+
+        const submitBtn = document.getElementById('modal-submit-btn');
+        submitBtn.disabled = true;
+        try {
+            const res = await fetch(window.API_BASE + '/companies', {
+                method: 'POST',
+                credentials: 'include',
+                headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (res.ok && data.company) {
+                companies.push(data.company);
+                renderCompanies();
+                closeCreateModal();
+                showToast('Company created successfully!');
+            } else {
+                showToast(data.detail || 'Failed to create company.');
+            }
+        } catch (err) {
+            showToast('Network error creating company.');
+        } finally {
+            submitBtn.disabled = false;
+        }
+    });
+
+    // ── Personal Profile Save ──────────────────────────────────────────────
+    document.getElementById('save-personal-btn').addEventListener('click', async () => {
+        const body = {
+            full_name: document.getElementById('prof-full-name').value.trim(),
+            mobile: document.getElementById('prof-mobile').value.trim(),
+            recovery_email: document.getElementById('prof-recovery-email').value.trim(),
+        };
+        try {
+            const res = await fetch(window.API_BASE + '/profile/personal', {
+                method: 'PUT',
+                credentials: 'include',
+                headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify(body)
+            });
+            if (res.ok) {
+                const data = await res.json();
+                if (data.user) populateUserUI(data.user);
+                showToast('Personal profile updated.');
+            } else {
+                showToast('Failed to update profile.');
+            }
+        } catch (err) {
+            showToast('Network error updating profile.');
+        }
+    });
+
+    loadHubData();
+})();

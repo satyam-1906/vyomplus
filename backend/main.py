@@ -38,7 +38,7 @@ from schema import (
     VoucherSchema, BankStatementInputSchema, BRSInputSchema, BRSItemSchema, BRSBulkCreateSchema, GodownSchema, UnitSchema, StockSchema,
     NotificationLogSchema, InvoiceGenerationSchema, InvoiceSyncSchema, InvoiceSyncItemSchema,
     PendingVoucherInputSchema, WhatsAppResetSessionSchema, WhatsAppIngestInvoiceSchema,
-    ReportGenerateSchema, WhatsAppLinkSchema, BusinessProfileSchema, BulkVoucherIdsSchema, BulkVoucherStatusSchema,
+    ReportGenerateSchema, WhatsAppLinkSchema, BusinessProfileSchema, CompanyCreateSchema, BulkVoucherIdsSchema, BulkVoucherStatusSchema,
     BulkBankStatementIdsSchema, BulkBankStatementStatusSchema,
     UpdatePersonalInfoSchema, UpdateBusinessInfoSchema, ChangePasswordSchema, UpdateCommunicationPrefsSchema
 )
@@ -247,9 +247,40 @@ def startup_db_cleanup():
             CREATE INDEX IF NOT EXISTS idx_brs_bank_stmt ON "BRS"(bank_statement_id);
             CREATE INDEX IF NOT EXISTS idx_brs_voucher ON "BRS"(voucher_id);
         """))
-        # Remove legacy unowned bank statements and orphaned BRS links
+        # Remove legacy / non-compliant database records lacking required isolation & profile fields
+        db.execute(text('ALTER TABLE test ADD COLUMN IF NOT EXISTS company_uids JSONB DEFAULT \'[]\'::jsonb;'))
+        db.execute(text("""
+            DO $$
+            DECLARE r RECORD;
+            BEGIN
+                FOR r IN (
+                    SELECT conname
+                    FROM pg_constraint
+                    WHERE conrelid = 'business_profiles'::regclass
+                      AND contype = 'u'
+                      AND array_length(conkey, 1) = 1
+                      AND conkey[1] = (
+                          SELECT attnum FROM pg_attribute
+                          WHERE attrelid = 'business_profiles'::regclass AND attname = 'user_id'
+                      )
+                ) LOOP
+                    EXECUTE format('ALTER TABLE business_profiles DROP CONSTRAINT IF EXISTS %I', r.conname);
+                END LOOP;
+            EXCEPTION WHEN others THEN NULL;
+            END $$;
+        """))
+        db.execute(text('CREATE INDEX IF NOT EXISTS idx_bp_user_id ON business_profiles(user_id);'))
+        db.execute(text('CREATE INDEX IF NOT EXISTS idx_bp_unique_id ON business_profiles(unique_id);'))
+        db.execute(text('DELETE FROM vouchers WHERE unique_id IS NULL OR unique_id = \'\';'))
         db.execute(text('DELETE FROM "bankStatements" WHERE unique_id IS NULL OR unique_id = \'\';'))
-        db.execute(text('DELETE FROM "BRS" WHERE bank_statement_id NOT IN (SELECT id FROM "bankStatements");'))
+        db.execute(text('DELETE FROM "BRS" WHERE bank_statement_id NOT IN (SELECT id FROM "bankStatements") OR voucher_id NOT IN (SELECT id FROM vouchers);'))
+        db.execute(text('DELETE FROM stock WHERE unique_id IS NULL OR unique_id = \'\';'))
+        db.execute(text('DELETE FROM godown WHERE unique_id IS NULL OR unique_id = \'\';'))
+        db.execute(text('DELETE FROM units WHERE unique_id IS NULL OR unique_id = \'\';'))
+        db.execute(text('DELETE FROM "notificationLogs" WHERE unique_id IS NULL OR unique_id = \'\';'))
+        db.execute(text('DELETE FROM business_profiles WHERE unique_id IS NULL OR unique_id = \'\' OR legal_name IS NULL OR legal_name = \'\';'))
+        db.execute(text('DELETE FROM test WHERE unique_id IS NULL OR unique_id = \'\' OR email IS NULL OR email = \'\';'))
+        db.execute(text('UPDATE test SET company_uids = \'[]\'::jsonb WHERE company_uids IS NULL;'))
         # P1 Performance indexes
         db.execute(text('CREATE INDEX IF NOT EXISTS idx_stock_uid_item ON stock(unique_id, LOWER(item));'))
         db.execute(text('CREATE INDEX IF NOT EXISTS idx_godown_uid_name ON godown(unique_id, LOWER(godown_name));'))
@@ -274,9 +305,48 @@ def get_db():
 def chek():
     return {"status": "Running"}
 
+def _get_requested_company_uid(request: Request) -> Optional[str]:
+    """Extract an explicitly selected company UID from headers, cookies, or query params."""
+    return (
+        request.headers.get("X-Company-UID")
+        or request.headers.get("X-Unique-ID")
+        or request.cookies.get("active_company_uid")
+        or request.query_params.get("company_uid")
+        or request.query_params.get("unique_id")
+    )
+
+
+def _user_can_access_company(db: Session, user: Users, company_uid: str) -> bool:
+    """Verify the authenticated user owns or is an active member of company_uid."""
+    if not user or not company_uid:
+        return False
+    if company_uid in (user.company_uids or []):
+        return True
+    owned = db.query(BusinessProfile).filter(
+        BusinessProfile.unique_id == company_uid,
+        BusinessProfile.user_id == user.id,
+    ).first()
+    if owned:
+        return True
+    memberships = db.query(OrganizationMembers).filter(
+        OrganizationMembers.user_id == user.id,
+        OrganizationMembers.status == "active",
+    ).all()
+    if memberships:
+        org_ids = [m.organization_id for m in memberships]
+        member_org = db.query(BusinessProfile).filter(
+            BusinessProfile.id.in_(org_ids),
+            BusinessProfile.unique_id == company_uid,
+        ).first()
+        if member_org:
+            return True
+    return False
+
+
 def get_current_unique_id(request: Request, response: Response = None, db: Session = Depends(get_db)) -> str:
-    """Dependency to retrieve or establish the current user's unique_id from sharing tokens, session, query params, cookies, or headers."""
+    """Dependency to retrieve the active company UID (or user UID fallback) with strict tenant verification."""
     secret = os.getenv("SECRET")
+    requested_company_uid = _get_requested_company_uid(request)
 
     # 1. Check sharing token (header, cookie, or query param)
     sharing_token = request.headers.get("X-Sharing-Token") or request.cookies.get("sharing_token") or request.query_params.get("sharing_token")
@@ -299,9 +369,6 @@ def get_current_unique_id(request: Request, response: Response = None, db: Sessi
     if token:
         try:
             payload = jwt.decode(token, secret or '', algorithms=["HS256"])
-            if payload.get("owner_unique_id"):
-                return payload.get("owner_unique_id")
-
             username = payload.get("sub")
             user_id = payload.get("user_id")
             user = None
@@ -311,7 +378,16 @@ def get_current_unique_id(request: Request, response: Response = None, db: Sessi
                 user = db.query(Users).filter(Users.username == username).first()
 
             if user:
-                # If active member of an organization, return org owner's unique_id
+                # If client explicitly selected a company UID, verify ownership/membership and isolate to that company
+                if requested_company_uid and _user_can_access_company(db, user, requested_company_uid):
+                    return requested_company_uid
+
+                # If user has linked companies, default to first company UID
+                user_companies = [c for c in (user.company_uids or []) if c]
+                if user_companies:
+                    return user_companies[0]
+
+                # If active member of an organization, return org's unique_id
                 membership = db.query(OrganizationMembers).filter(
                     OrganizationMembers.user_id == user.id,
                     OrganizationMembers.status == "active"
@@ -319,12 +395,16 @@ def get_current_unique_id(request: Request, response: Response = None, db: Sessi
                 if membership:
                     org = db.query(BusinessProfile).filter(BusinessProfile.id == membership.organization_id).first()
                     if org:
+                        if org.unique_id:
+                            return org.unique_id
                         owner = db.query(Users).filter(Users.id == org.user_id).first()
                         if owner and owner.unique_id:
                             return owner.unique_id
 
                 # If direct business owner
                 owned_org = db.query(BusinessProfile).filter(BusinessProfile.user_id == user.id).first()
+                if owned_org and owned_org.unique_id:
+                    return owned_org.unique_id
                 if owned_org and user.unique_id:
                     return user.unique_id
 
@@ -334,25 +414,22 @@ def get_current_unique_id(request: Request, response: Response = None, db: Sessi
                 if response:
                     response.set_cookie(key="unique_id", value=user.unique_id, max_age=2592000, path="/", samesite="lax")
                 return user.unique_id
+
+            if payload.get("owner_unique_id"):
+                return payload.get("owner_unique_id")
         except Exception:
             pass
 
-    # 3. Check query parameter
-    query_uid = request.query_params.get("unique_id")
-    if query_uid:
-        return query_uid
+    # 3. Check query parameter / cookie / header
+    if requested_company_uid:
+        return requested_company_uid
 
     # 4. Check cookie
     cookie_uid = request.cookies.get("unique_id")
     if cookie_uid:
         return cookie_uid
 
-    # 5. Check X-Unique-ID header
-    hdr_uid = request.headers.get("X-Unique-ID")
-    if hdr_uid:
-        return hdr_uid
-
-    # 6. Check if there's a primary registered user in DB as default fallback
+    # 5. Check if there's a primary registered user in DB as default fallback
     primary_user = db.query(Users).filter(Users.unique_id.isnot(None)).first()
     if primary_user and primary_user.unique_id:
         return primary_user.unique_id
@@ -378,10 +455,12 @@ def crea(payload: CreateSchema, db: Session=Depends(get_db)):
         password=password,
         full_name=full_name,
         mobile=mobile,
+        recovery_email=payload.recovery_email,
         unique_id=user_uid,
+        company_uids=[],
         isactive=False,
-        onboarding_complete=False,
-        account_status="pending_onboarding"
+        onboarding_complete=True,
+        account_status="active"
     )
     db.add(db_note)
     try:
@@ -500,6 +579,7 @@ def logi(payload: LoginSchema, response: Response, db:Session=Depends(get_db)):
                 "communication_preferences": user.communication_preferences,
                 "marketing_consent": user.marketing_consent,
                 "onboarding_complete": user.onboarding_complete,
+                "company_uids": list(user.company_uids or []),
                 "business": biz_data
             }
         except VerifyMismatchError:
@@ -592,6 +672,7 @@ def check_auto_login(request: Request, response: Response, db: Session = Depends
             "communication_preferences": user.communication_preferences,
             "marketing_consent": user.marketing_consent,
             "onboarding_complete": user.onboarding_complete,
+            "company_uids": list(user.company_uids or []),
             "business": biz_data
         }
     except jwt.ExpiredSignatureError:
@@ -663,85 +744,26 @@ def get_current_user_from_token(request: Request, response: Response = None, db:
 
     raise HTTPException(status_code=401, detail="Not authenticated")
 
-@app.get("/onboarding/status")
-def get_onboarding_status(user: Users = Depends(get_current_user_from_token), db: Session = Depends(get_db)):
-    is_complete = user.onboarding_complete
-    if not is_complete:
-        membership = db.query(OrganizationMembers).filter(
-            OrganizationMembers.user_id == user.id,
-            OrganizationMembers.status == "active"
-        ).first()
-        if membership:
-            is_complete = True
-    return {
-        "onboarding_complete": is_complete,
-        "full_name": user.full_name,
-        "email": user.email,
-        "mobile": user.mobile
-    }
-
-@app.post("/onboarding/complete")
-def complete_onboarding(payload: BusinessProfileSchema, db: Session = Depends(get_db), user: Users = Depends(get_current_user_from_token)):
-    # Save/update business profile
-    profile = db.query(BusinessProfile).filter(BusinessProfile.user_id == user.id).first()
-    if not profile:
-        profile = BusinessProfile(user_id=user.id, unique_id=user.unique_id)
-        db.add(profile)
-    else:
-        profile.unique_id = user.unique_id
-    
-    # Map profile fields
-    data = payload.dict(exclude_unset=True)
-    user_fields = {"two_fa_enabled", "two_fa_method", "transaction_pin", "recovery_email"}
-    date_fields = {
-        "date_incorporation", "date_commenced", "accounting_start",
-        "books_from_date", "gst_reg_date", "gst_effective_date"
-    }
-    non_nullable_fields = {
-        "financial_year", "currency", "timezone",
-        "two_fa_enabled", "pan_verified", "tax_audit_applicable",
-        "tds_applicable", "tcs_applicable"
-    }
-    
-    for field, val in data.items():
-        # Sanitize empty strings to None for date fields or blank string values
-        if field in date_fields and (val == "" or (isinstance(val, str) and not val.strip())):
-            val = None
-        elif isinstance(val, str) and not val.strip():
-            val = None
-
-        if val is None and field in non_nullable_fields:
-            continue
-
-        if field in user_fields:
-            if hasattr(user, field):
-                setattr(user, field, val)
-        elif hasattr(profile, field):
-            setattr(profile, field, val)
-        
-    user.onboarding_complete = True
-    user.account_status = "active"
-    try:
-        db.commit()
-    except Exception as e:
-        db.rollback()
-        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
-    return {"message": "Onboarding completed successfully"}
-
 
 @app.get("/profile/details")
-def get_profile_details(db: Session = Depends(get_db), user: Users = Depends(get_current_user_from_token)):
-    profile = db.query(BusinessProfile).filter(BusinessProfile.user_id == user.id).first()
+def get_profile_details(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: Users = Depends(get_current_user_from_token),
+):
+    requested_uid = _get_requested_company_uid(request)
+    profile = None
+    if requested_uid and _user_can_access_company(db, user, requested_uid):
+        profile = db.query(BusinessProfile).filter(BusinessProfile.unique_id == requested_uid).first()
     if not profile:
-        # Check if user is an active member of any business
+        profile = db.query(BusinessProfile).filter(BusinessProfile.user_id == user.id).first()
+    if not profile:
         membership = db.query(OrganizationMembers).filter(
             OrganizationMembers.user_id == user.id,
             OrganizationMembers.status == "active"
         ).first()
         if membership:
             profile = db.query(BusinessProfile).filter(BusinessProfile.id == membership.organization_id).first()
-    # No longer falling back to any random business profile —
-    # returns null for users who have not completed business setup or received a membership.
 
     profile_data = None
     if profile:
@@ -765,7 +787,8 @@ def get_profile_details(db: Session = Depends(get_db), user: Users = Depends(get
             "last_login": user.last_login.isoformat() if user.last_login else None,
             "communication_preferences": user.communication_preferences,
             "marketing_consent": user.marketing_consent,
-            "onboarding_complete": user.onboarding_complete
+            "onboarding_complete": user.onboarding_complete,
+            "company_uids": list(user.company_uids or []),
         },
         "business": profile_data
     }
@@ -810,15 +833,28 @@ def update_personal_info(
 
 @app.put("/profile/business")
 def update_business_info(
+    request: Request,
     payload: UpdateBusinessInfoSchema,
     db: Session = Depends(get_db),
     user: Users = Depends(get_current_user_from_token)
 ):
-    """Update business/tax/GST information for the logged-in user."""
-    profile = db.query(BusinessProfile).filter(BusinessProfile.user_id == user.id).first()
+    """Update business/tax/GST information for the active company of the logged-in user."""
+    requested_uid = _get_requested_company_uid(request)
+    profile = None
+    if requested_uid and _user_can_access_company(db, user, requested_uid):
+        profile = db.query(BusinessProfile).filter(BusinessProfile.unique_id == requested_uid).first()
     if not profile:
-        profile = BusinessProfile(user_id=user.id, unique_id=user.unique_id)
+        profile = db.query(BusinessProfile).filter(BusinessProfile.user_id == user.id).first()
+    if not profile:
+        new_company_uid = str(uuid.uuid4())
+        profile = BusinessProfile(user_id=user.id, unique_id=new_company_uid)
         db.add(profile)
+        uids = list(user.company_uids or [])
+        if new_company_uid not in uids:
+            uids.append(new_company_uid)
+            user.company_uids = uids
+            from sqlalchemy.orm.attributes import flag_modified
+            flag_modified(user, "company_uids")
     data = payload.dict(exclude_unset=True, exclude_none=True)
     for field, val in data.items():
         if hasattr(profile, field):
@@ -834,6 +870,146 @@ def update_business_info(
         if hasattr(v, 'isoformat'):
             profile_data[k] = v.isoformat()
     return {"message": "Business information updated successfully", "business": profile_data}
+
+
+def _company_to_dict(bp: BusinessProfile) -> dict:
+    data = {c.name: getattr(bp, c.name) for c in bp.__table__.columns}
+    for k, v in data.items():
+        if hasattr(v, "isoformat"):
+            data[k] = v.isoformat()
+    return data
+
+
+@app.get("/companies")
+def list_user_companies(db: Session = Depends(get_db), user: Users = Depends(get_current_user_from_token)):
+    """Return all companies owned by or accessible to the authenticated user."""
+    from sqlalchemy.orm.attributes import flag_modified
+    owned = db.query(BusinessProfile).filter(BusinessProfile.user_id == user.id).order_by(BusinessProfile.id.asc()).all()
+    uid_list = list(user.company_uids or [])
+    changed = False
+    for bp in owned:
+        if not bp.unique_id:
+            bp.unique_id = str(uuid.uuid4())
+            changed = True
+        if bp.unique_id not in uid_list:
+            uid_list.append(bp.unique_id)
+            changed = True
+    if changed:
+        user.company_uids = uid_list
+        flag_modified(user, "company_uids")
+        try:
+            db.commit()
+        except Exception:
+            db.rollback()
+
+    seen_ids = {bp.id for bp in owned}
+    companies = [_company_to_dict(bp) for bp in owned]
+
+    # Also include active organization memberships
+    memberships = db.query(OrganizationMembers).filter(
+        OrganizationMembers.user_id == user.id,
+        OrganizationMembers.status == "active"
+    ).all()
+    for m in memberships:
+        if m.organization_id and m.organization_id not in seen_ids:
+            org = db.query(BusinessProfile).filter(BusinessProfile.id == m.organization_id).first()
+            if org:
+                seen_ids.add(org.id)
+                companies.append(_company_to_dict(org))
+
+    return {
+        "user_uid": user.unique_id,
+        "company_uids": list(user.company_uids or []),
+        "companies": companies,
+    }
+
+
+@app.post("/companies")
+def create_company(payload: CompanyCreateSchema, db: Session = Depends(get_db), user: Users = Depends(get_current_user_from_token)):
+    """Create a new isolated company under the user's account and append its company_uid to Users.company_uids."""
+    from sqlalchemy.orm.attributes import flag_modified
+    company_uid = str(uuid.uuid4())
+    is_unregistered = (payload.registration_type or "").strip().lower() == "unregistered" or (payload.entity_type or "").strip().lower() == "unregistered"
+
+    legal_name = (payload.legal_name or payload.trade_name or payload.display_name or "").strip()
+    if not legal_name:
+        raise HTTPException(status_code=400, detail="Company name is required")
+
+    profile = BusinessProfile(
+        user_id=user.id,
+        unique_id=company_uid,
+        entity_type="Unregistered" if is_unregistered else (payload.entity_type or "Registered"),
+        legal_name=legal_name,
+        trade_name=(payload.trade_name or legal_name).strip(),
+        display_name=(payload.display_name or payload.trade_name or legal_name).strip(),
+        email=(payload.email or "").strip() or None,
+        phone=(payload.phone or "").strip() or None,
+        business_constitution=None if is_unregistered else payload.business_constitution,
+        nature_business=payload.nature_business,
+        industry_sector=payload.industry_sector,
+        gstin=None if is_unregistered else ((payload.gstin or "").strip().upper() or None),
+        gst_status="Unregistered" if is_unregistered else (payload.gst_status or "Active"),
+        gst_reg_date=None if is_unregistered else payload.gst_reg_date,
+        pan=None if is_unregistered else ((payload.pan or "").strip().upper() or None),
+        pan_holder_name=None if is_unregistered else payload.pan_holder_name,
+        financial_year=payload.financial_year or "April-March",
+        currency=payload.currency or "INR",
+        reg_address=payload.reg_address,
+        state=payload.state,
+        city=payload.city,
+        pincode=payload.pincode,
+    )
+    db.add(profile)
+
+    uids = list(user.company_uids or [])
+    if company_uid not in uids:
+        uids.append(company_uid)
+    user.company_uids = uids
+    flag_modified(user, "company_uids")
+    user.onboarding_complete = True
+    user.account_status = "active"
+
+    try:
+        db.commit()
+        db.refresh(profile)
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+
+    return {
+        "message": "Company created successfully",
+        "company_uid": company_uid,
+        "company_uids": list(user.company_uids or []),
+        "company": _company_to_dict(profile),
+    }
+
+
+@app.delete("/companies/{company_uid}")
+def delete_company(company_uid: str, db: Session = Depends(get_db), user: Users = Depends(get_current_user_from_token)):
+    """Delete a company owned by the user and remove its company_uid from Users.company_uids."""
+    from sqlalchemy.orm.attributes import flag_modified
+    profile = db.query(BusinessProfile).filter(
+        BusinessProfile.unique_id == company_uid,
+        BusinessProfile.user_id == user.id,
+    ).first()
+    if not profile:
+        raise HTTPException(status_code=404, detail="Company not found or not owned by user")
+
+    uids = [u for u in (user.company_uids or []) if u != company_uid]
+    user.company_uids = uids
+    flag_modified(user, "company_uids")
+    db.delete(profile)
+    try:
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+
+    return {
+        "message": "Company deleted successfully",
+        "company_uid": company_uid,
+        "company_uids": uids,
+    }
 
 
 @app.post("/profile/change-password")

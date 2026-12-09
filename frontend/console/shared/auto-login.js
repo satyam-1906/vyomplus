@@ -100,11 +100,9 @@
                 };
                 localStorage.setItem('vyom_user_profile', JSON.stringify(profile));
 
-                // Determine redirect path to console
+                // Determine redirect path to Company Hub Dashboard
                 var currentPath = window.location.pathname;
-                var target = data.onboarding_complete
-                    ? 'console/overview/overview.html'
-                    : 'onboarding/onboarding.html';
+                var target = 'hub/dashboard.html';
 
                 if (currentPath.includes('/loginNAuth/')) {
                     window.location.replace('../' + target);

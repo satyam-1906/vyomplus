@@ -48,7 +48,8 @@ class Users(Base):
     last_login: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     last_login_ip: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     last_login_device: Mapped[Optional[str]] = mapped_column(String, nullable=True)
-    account_status: Mapped[str] = mapped_column(String, default="pending_onboarding")
+    account_status: Mapped[str] = mapped_column(String, default="active")
+    company_uids: Mapped[List[str]] = mapped_column(JSONB, default=list)
     consent_tos: Mapped[bool] = mapped_column(Boolean, default=False)
     consent_privacy: Mapped[bool] = mapped_column(Boolean, default=False)
     marketing_consent: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -58,7 +59,7 @@ class BusinessProfile(Base):
     __tablename__ = "business_profiles"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     unique_id: Mapped[Optional[str]] = mapped_column(String, index=True, nullable=True)
-    user_id: Mapped[int] = mapped_column(Integer, unique=True, nullable=False)
+    user_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
     
     # Business Profile Fields
     entity_type: Mapped[Optional[str]] = mapped_column(String, nullable=True)

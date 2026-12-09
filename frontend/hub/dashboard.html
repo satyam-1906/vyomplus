@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Companies Hub — VyomPlus</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kumbh+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+    <link rel="stylesheet" href="../console/shared/sidebar.css">
+    <script src="../console/shared/theme.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: var(--font-family);
+            background: var(--color-bg-deep);
+            color: var(--color-text-primary);
+            min-height: 100vh;
+            display: flex;
+            overflow-x: hidden;
+        }
+
+        /* ── Left Menu Pane (Vercel-style, VyomPlus theme) ── */
+        .hub-sidebar {
+            width: 248px;
+            min-width: 248px;
+            background: var(--color-bg-surface);
+            border-right: 1px solid var(--color-border);
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            position: sticky;
+            top: 0;
+            z-index: 40;
+        }
+        .hub-brand {
+            padding: 16px 16px 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            border-bottom: 1px solid var(--color-border);
+        }
+        .hub-brand-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
+        .hub-brand-logo {
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            background: linear-gradient(135deg, var(--color-accent), #2a8360);
+            color: #06140f;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 14px;
+            flex-shrink: 0;
+        }
+        .hub-brand-name {
+            font-size: 14px;
+            font-weight: 700;
+            color: var(--color-text-primary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .hub-plan-pill {
+            font-size: 10px;
+            font-weight: 600;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: rgba(124, 213, 177, 0.14);
+            color: var(--color-accent);
+            border: 1px solid rgba(124, 213, 177, 0.25);
+        }
+        .hub-sidebar-search {
+            padding: 12px 14px 8px;
+        }
+        .hub-sidebar-search-box {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 7px 10px;
+            border-radius: 8px;
+            background: var(--color-bg-card);
+            border: 1px solid var(--color-border);
+            color: var(--color-text-muted);
+            font-size: 12.5px;
+        }
+        .hub-sidebar-search-box input {
+            background: none;
+            border: none;
+            outline: none;
+            color: var(--color-text-primary);
+            font-family: inherit;
+            font-size: 12.5px;
+            width: 100%;
+        }
+        .hub-nav {
+            flex: 1;
+            overflow-y: auto;
+            padding: 6px 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .hub-nav-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 9px 12px;
+            border-radius: 8px;
+            color: var(--color-text-secondary);
+            font-size: 13.5px;
+            font-weight: 500;
+            cursor: pointer;
+            border: 1px solid transparent;
+            background: transparent;
+            text-align: left;
+            width: 100%;
+            font-family: inherit;
+            transition: all 0.16s ease;
+        }
+        .hub-nav-item:hover {
+            background: rgba(124, 213, 177, 0.08);
+            color: var(--color-text-primary);
+        }
+        .hub-nav-item.active {
+            background: rgba(124, 213, 177, 0.14);
+            color: var(--color-text-primary);
+            border-color: rgba(124, 213, 177, 0.25);
+            font-weight: 600;
+        }
+        .hub-nav-item i {
+            font-size: 17px;
+            color: var(--color-accent);
+        }
+        .hub-sidebar-footer {
+            padding: 12px 14px;
+            border-top: 1px solid var(--color-border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .hub-user-chip {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            min-width: 0;
+        }
+        .hub-user-avatar {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: rgba(124, 213, 177, 0.18);
+            color: var(--color-accent);
+            font-weight: 700;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .hub-user-meta {
+            min-width: 0;
+        }
+        .hub-user-name {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--color-text-primary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .hub-user-email {
+            font-size: 11px;
+            color: var(--color-text-muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .hub-logout-icon-btn {
+            background: none;
+            border: 1px solid var(--color-border);
+            color: var(--color-text-secondary);
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            transition: all 0.2s;
+        }
+        .hub-logout-icon-btn:hover {
+            border-color: var(--color-error);
+            color: var(--color-error);
+            background: rgba(239, 68, 68, 0.08);
+        }
+
+        /* ── Main Content Area ── */
+        .hub-main {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+        }
+        .hub-topbar {
+            height: 58px;
+            padding: 0 28px;
+            border-bottom: 1px solid var(--color-border);
+            background: var(--color-bg-surface);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            position: sticky;
+            top: 0;
+            z-index: 30;
+        }
+        .hub-topbar-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 14px;
+            font-weight: 600;
+        }
+        .hub-topbar-right {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .btn-primary {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 8px 15px;
+            border-radius: 8px;
+            border: none;
+            background: var(--color-primary);
+            color: var(--color-primary-btn-text);
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .btn-primary:hover {
+            background: var(--color-primary-hover);
+            transform: translateY(-1px);
+        }
+        .btn-secondary {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 8px 14px;
+            border-radius: 8px;
+            border: 1px solid var(--color-border);
+            background: var(--color-bg-card);
+            color: var(--color-text-primary);
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .btn-secondary:hover {
+            border-color: var(--color-border-hover);
+        }
+
+        .hub-content {
+            padding: 26px 28px 48px;
+            max-width: 1320px;
+            width: 100%;
+            margin: 0 auto;
+        }
+        .hub-search-toolbar {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+        .hub-search-input-wrap {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 14px;
+            border-radius: 10px;
+            background: var(--color-bg-surface);
+            border: 1px solid var(--color-border);
+        }
+        .hub-search-input-wrap input {
+            flex: 1;
+            background: none;
+            border: none;
+            outline: none;
+            color: var(--color-text-primary);
+            font-family: inherit;
+            font-size: 13.5px;
+        }
+
+        /* ── Vercel-inspired 2-column Hub Grid ── */
+        .hub-overview-layout {
+            display: grid;
+            grid-template-columns: 300px 1fr;
+            gap: 24px;
+            align-items: start;
+        }
+        @media (max-width: 980px) {
+            .hub-overview-layout {
+                grid-template-columns: 1fr;
+            }
+            .hub-sidebar {
+                display: none;
+            }
+        }
+        .hub-section-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--color-text-secondary);
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .hub-stat-card {
+            background: var(--color-bg-surface);
+            border: 1px solid var(--color-border);
+            border-radius: 12px;
+            padding: 18px;
+            margin-bottom: 16px;
+        }
+        .hub-stat-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 9px 0;
+            border-bottom: 1px solid rgba(213, 240, 246, 0.06);
+            font-size: 13px;
+        }
+        .hub-stat-row:last-child { border-bottom: none; }
+        .hub-stat-label { color: var(--color-text-secondary); display: flex; align-items: center; gap: 8px; }
+        .hub-stat-val { font-weight: 700; color: var(--color-text-primary); }
+
+        /* ── Companies Cards Grid ── */
+        .companies-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
+            gap: 16px;
+        }
+        .company-card {
+            background: var(--color-bg-surface);
+            border: 1px solid var(--color-border);
+            border-radius: 12px;
+            padding: 18px;
+            cursor: pointer;
+            transition: all 0.22s ease;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            position: relative;
+        }
+        .company-card:hover {
+            border-color: var(--color-accent);
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-hover);
+        }
+        .company-card-top {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .company-card-identity {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 0;
+        }
+        .company-icon-box {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            background: rgba(124, 213, 177, 0.14);
+            border: 1px solid rgba(124, 213, 177, 0.28);
+            color: var(--color-accent);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            font-weight: 800;
+            flex-shrink: 0;
+        }
+        .company-title {
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--color-text-primary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .company-subtitle {
+            font-size: 12px;
+            color: var(--color-text-muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-top: 2px;
+        }
+        .company-badge {
+            font-size: 11px;
+            font-weight: 600;
+            padding: 3px 9px;
+            border-radius: 999px;
+            flex-shrink: 0;
+        }
+        .company-badge.registered {
+            background: rgba(124, 213, 177, 0.14);
+            color: var(--color-accent);
+            border: 1px solid rgba(124, 213, 177, 0.3);
+        }
+        .company-badge.unregistered {
+            background: rgba(245, 158, 11, 0.14);
+            color: #fbbf24;
+            border: 1px solid rgba(245, 158, 11, 0.3);
+        }
+        .company-card-meta {
+            font-size: 12px;
+            color: var(--color-text-secondary);
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .company-card-footer {
+            margin-top: auto;
+            padding-top: 10px;
+            border-top: 1px solid var(--color-border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 12px;
+            color: var(--color-text-muted);
+        }
+        .company-delete-btn {
+            background: none;
+            border: 1px solid transparent;
+            color: var(--color-text-muted);
+            padding: 4px 7px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            transition: all 0.15s;
+        }
+        .company-delete-btn:hover {
+            color: var(--color-error);
+            border-color: rgba(239, 68, 68, 0.35);
+            background: rgba(239, 68, 68, 0.1);
+        }
+
+        /* ── Create New Company Card ── */
+        .create-company-card {
+            background: transparent;
+            border: 1.5px dashed var(--color-border);
+            border-radius: 12px;
+            padding: 24px 18px;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            gap: 10px;
+            min-height: 172px;
+            transition: all 0.22s ease;
+        }
+        .create-company-card:hover {
+            border-color: var(--color-accent);
+            background: rgba(124, 213, 177, 0.06);
+        }
+        .create-company-plus {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            background: rgba(124, 213, 177, 0.14);
+            color: var(--color-accent);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+        }
+
+        /* ── Multi-Phase Modal Overlay ── */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(4, 10, 8, 0.78);
+            backdrop-filter: blur(10px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        .modal-overlay.show { display: flex; }
+        .modal-card {
+            width: 100%;
+            max-width: 620px;
+            max-height: 90vh;
+            overflow-y: auto;
+            background: var(--color-bg-surface);
+            border: 1px solid var(--color-border);
+            border-radius: 16px;
+            padding: 26px;
+            box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+        }
+        .modal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 18px;
+        }
+        .modal-title { font-size: 18px; font-weight: 700; }
+        .modal-close {
+            background: none;
+            border: 1px solid var(--color-border);
+            color: var(--color-text-secondary);
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+        .phase-steps {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 22px;
+        }
+        .phase-step-pill {
+            flex: 1;
+            padding: 7px 10px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 600;
+            text-align: center;
+            background: var(--color-bg-card);
+            border: 1px solid var(--color-border);
+            color: var(--color-text-muted);
+        }
+        .phase-step-pill.active {
+            border-color: var(--color-accent);
+            color: var(--color-accent);
+            background: rgba(124, 213, 177, 0.12);
+        }
+        .phase-step-pill.done {
+            border-color: rgba(124, 213, 177, 0.4);
+            color: var(--color-text-primary);
+        }
+
+        .reg-type-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+            margin-bottom: 18px;
+        }
+        @media (max-width: 560px) { .reg-type-grid { grid-template-columns: 1fr; } }
+        .reg-type-card {
+            background: var(--color-bg-card);
+            border: 1.5px solid var(--color-border);
+            border-radius: 12px;
+            padding: 18px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .reg-type-card:hover, .reg-type-card.selected {
+            border-color: var(--color-accent);
+            background: rgba(124, 213, 177, 0.1);
+        }
+        .reg-type-card h4 { font-size: 15px; margin: 10px 0 6px; }
+        .reg-type-card p { font-size: 12.5px; color: var(--color-text-secondary); line-height: 1.45; }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+        }
+        @media (max-width: 560px) { .form-grid { grid-template-columns: 1fr; } }
+        .form-field { display: flex; flex-direction: column; gap: 6px; }
+        .form-field.full { grid-column: 1 / -1; }
+        .form-field label {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--color-text-secondary);
+        }
+        .form-field input, .form-field select {
+            background: var(--color-bg-input);
+            border: 1px solid var(--color-border);
+            border-radius: 8px;
+            padding: 10px 12px;
+            color: var(--color-text-primary);
+            font-family: inherit;
+            font-size: 13.5px;
+            outline: none;
+        }
+        .form-field input:focus, .form-field select:focus {
+            border-color: var(--color-accent);
+        }
+        .modal-footer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-top: 22px;
+            padding-top: 16px;
+            border-top: 1px solid var(--color-border);
+        }
+        .hub-panel { display: none; }
+        .hub-panel.active { display: block; }
+        .hub-toast {
+            position: fixed;
+            bottom: 22px;
+            right: 22px;
+            background: var(--color-bg-card);
+            border: 1px solid var(--color-accent);
+            color: var(--color-text-primary);
+            padding: 12px 18px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 600;
+            z-index: 2000;
+            display: none;
+            box-shadow: var(--shadow-depth);
+        }
+    </style>
+</head>
+<body>
+    <!-- Left Menu Pane -->
+    <aside class="hub-sidebar">
+        <div class="hub-brand">
+            <div class="hub-brand-left">
+                <div class="hub-brand-logo">V+</div>
+                <span class="hub-brand-name" id="hub-workspace-name">VyomPlus</span>
+            </div>
+            <span class="hub-plan-pill">Account</span>
+        </div>
+
+        <div class="hub-sidebar-search">
+            <div class="hub-sidebar-search-box">
+                <i class="ti ti-search"></i>
+                <input type="text" id="sidebar-quick-search" placeholder="Find company...">
+            </div>
+        </div>
+
+        <nav class="hub-nav">
+            <button class="hub-nav-item active" data-panel="companies"><i class="ti ti-building-store"></i><span>Companies</span></button>
+            <button class="hub-nav-item" data-panel="profile"><i class="ti ti-user-circle"></i><span>Account Profile</span></button>
+            <button class="hub-nav-item" data-panel="settings"><i class="ti ti-settings"></i><span>Settings</span></button>
+        </nav>
+
+        <div class="hub-sidebar-footer">
+            <div class="hub-user-chip">
+                <div class="hub-user-avatar" id="hub-user-avatar">U</div>
+                <div class="hub-user-meta">
+                    <div class="hub-user-name" id="hub-user-name">Loading...</div>
+                    <div class="hub-user-email" id="hub-user-email">—</div>
+                </div>
+            </div>
+            <button class="hub-logout-icon-btn logout-btn" title="Logout"><i class="ti ti-logout"></i></button>
+        </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="hub-main">
+        <header class="hub-topbar">
+            <div class="hub-topbar-left">
+                <span style="color:var(--color-text-muted);">All Companies</span>
+                <span style="color:var(--color-text-muted);">/</span>
+                <span id="hub-topbar-title">Overview</span>
+            </div>
+            <div class="hub-topbar-right">
+                <button class="btn-primary" id="open-create-company-btn"><i class="ti ti-plus"></i> Create Company</button>
+                <button class="btn-secondary theme-toggle-btn" title="Switch Theme"><i class="ti ti-sun"></i></button>
+            </div>
+        </header>
+
+        <main class="hub-content">
+            <!-- Panel 1: Companies Overview -->
+            <section class="hub-panel active" id="panel-companies">
+                <div class="hub-search-toolbar">
+                    <div class="hub-search-input-wrap">
+                        <i class="ti ti-search" style="color:var(--color-text-muted);"></i>
+                        <input type="text" id="company-search-input" placeholder="Search companies by name, GSTIN, or UID...">
+                    </div>
+                </div>
+
+                <div class="hub-overview-layout">
+                    <!-- Left Summary Column -->
+                    <div>
+                        <div class="hub-section-title"><span>Account Summary</span></div>
+                        <div class="hub-stat-card">
+                            <div class="hub-stat-row">
+                                <span class="hub-stat-label"><i class="ti ti-building"></i> Total Companies</span>
+                                <span class="hub-stat-val" id="stat-total-companies">0</span>
+                            </div>
+                            <div class="hub-stat-row">
+                                <span class="hub-stat-label"><i class="ti ti-certificate"></i> Registered (GST)</span>
+                                <span class="hub-stat-val" id="stat-registered-companies">0</span>
+                            </div>
+                            <div class="hub-stat-row">
+                                <span class="hub-stat-label"><i class="ti ti-briefcase"></i> Unregistered</span>
+                                <span class="hub-stat-val" id="stat-unregistered-companies">0</span>
+                            </div>
+                        </div>
+
+                        <div class="hub-section-title"><span>Workspace Isolation</span></div>
+                        <div class="hub-stat-card" style="font-size:12.5px; color:var(--color-text-secondary); line-height:1.55;">
+                            Each company has its own isolated <strong>Company UID</strong>. Selecting a company opens its dedicated ledgers, vouchers, inventory, and bank reconciliations without mixing data across companies.
+                        </div>
+                    </div>
+
+                    <!-- Right Companies Grid -->
+                    <div>
+                        <div class="hub-section-title">
+                            <span>Your Companies</span>
+                            <span style="font-size:12px;color:var(--color-text-muted);" id="companies-count-label">0 companies</span>
+                        </div>
+                        <div class="companies-grid" id="companies-grid">
+                            <!-- Populated by dashboard.js -->
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Panel 2: Account Profile -->
+            <section class="hub-panel" id="panel-profile">
+                <div class="hub-stat-card" style="max-width:640px;">
+                    <h3 style="margin-bottom:16px;">Personal Account Details</h3>
+                    <div class="form-grid">
+                        <div class="form-field">
+                            <label>Full Name</label>
+                            <input type="text" id="prof-full-name" placeholder="Full Name">
+                        </div>
+                        <div class="form-field">
+                            <label>Email</label>
+                            <input type="email" id="prof-email" disabled>
+                        </div>
+                        <div class="form-field">
+                            <label>Mobile Number</label>
+                            <input type="tel" id="prof-mobile" placeholder="Mobile Number">
+                        </div>
+                        <div class="form-field">
+                            <label>Recovery Email</label>
+                            <input type="email" id="prof-recovery-email" placeholder="Recovery Email">
+                        </div>
+                    </div>
+                    <div style="margin-top:18px; display:flex; justify-content:flex-end;">
+                        <button class="btn-primary" id="save-personal-btn"><i class="ti ti-device-floppy"></i> Save Personal Info</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Panel 3: Settings -->
+            <section class="hub-panel" id="panel-settings">
+                <div class="hub-stat-card" style="max-width:640px;">
+                    <h3 style="margin-bottom:12px;">Account & Appearance Settings</h3>
+                    <div class="hub-stat-row">
+                        <span class="hub-stat-label"><i class="ti ti-palette"></i> Theme Preference</span>
+                        <button class="btn-secondary theme-toggle-btn"><i class="ti ti-sun"></i> Toggle Light / Dark</button>
+                    </div>
+                    <div class="hub-stat-row">
+                        <span class="hub-stat-label"><i class="ti ti-fingerprint"></i> User UID</span>
+                        <span class="hub-stat-val" id="settings-user-uid" style="font-family:monospace;font-size:12px;">—</span>
+                    </div>
+                    <div class="hub-stat-row">
+                        <span class="hub-stat-label"><i class="ti ti-logout"></i> Sign Out</span>
+                        <button class="btn-secondary logout-btn" style="color:var(--color-error);">Logout of Account</button>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Multi-Phase Create Company Modal -->
+    <div class="modal-overlay" id="create-company-modal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 class="modal-title" id="modal-step-title">Create New Company</h3>
+                <button type="button" class="modal-close" id="close-company-modal"><i class="ti ti-x"></i></button>
+            </div>
+
+            <div class="phase-steps" id="phase-steps-bar">
+                <div class="phase-step-pill active" data-step="1">1. Company Type</div>
+                <div class="phase-step-pill" data-step="2">2. Company Details</div>
+                <div class="phase-step-pill" data-step="3" id="phase-pill-3">3. GST &amp; PAN</div>
+            </div>
+
+            <form id="create-company-form">
+                <!-- Phase 1: Registered vs Unregistered -->
+                <div id="phase-1">
+                    <div class="reg-type-grid">
+                        <div class="reg-type-card selected" data-reg-type="registered">
+                            <i class="ti ti-certificate" style="font-size:26px; color:var(--color-accent);"></i>
+                            <h4>Registered Company</h4>
+                            <p>GST-registered or incorporated entity. Collects company details, GSTIN, and PAN information.</p>
+                        </div>
+                        <div class="reg-type-card" data-reg-type="unregistered">
+                            <i class="ti ti-building-store" style="font-size:26px; color:#fbbf24;"></i>
+                            <h4>Unregistered Company</h4>
+                            <p>Unregistered business or sole trader. Collects only basic company name, email, and mobile number.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Phase 2A: Registered Company Details -->
+                <div id="phase-2-registered" style="display:none;">
+                    <div class="form-grid">
+                        <div class="form-field full">
+                            <label for="reg-legal-name">Legal Business Name *</label>
+                            <input type="text" id="reg-legal-name" placeholder="e.g. Acme Tech Private Limited">
+                        </div>
+                        <div class="form-field">
+                            <label for="reg-trade-name">Trade / Brand Name</label>
+                            <input type="text" id="reg-trade-name" placeholder="e.g. Acme Tech">
+                        </div>
+                        <div class="form-field">
+                            <label for="reg-entity-type">Entity Type</label>
+                            <select id="reg-entity-type">
+                                <option value="Private Limited">Private Limited</option>
+                                <option value="LLP">LLP</option>
+                                <option value="Partnership">Partnership</option>
+                                <option value="Proprietorship">Proprietorship</option>
+                                <option value="Public Limited">Public Limited</option>
+                                <option value="OPC">One Person Company (OPC)</option>
+                            </select>
+                        </div>
+                        <div class="form-field">
+                            <label for="reg-email">Company Email</label>
+                            <input type="email" id="reg-email" placeholder="accounts@company.com">
+                        </div>
+                        <div class="form-field">
+                            <label for="reg-phone">Company Phone</label>
+                            <input type="tel" id="reg-phone" placeholder="10-digit phone">
+                        </div>
+                        <div class="form-field">
+                            <label for="reg-city">City</label>
+                            <input type="text" id="reg-city" placeholder="City">
+                        </div>
+                        <div class="form-field">
+                            <label for="reg-state">State</label>
+                            <input type="text" id="reg-state" placeholder="State">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Phase 3: Registered GSTIN & PAN -->
+                <div id="phase-3-registered" style="display:none;">
+                    <div class="form-grid">
+                        <div class="form-field">
+                            <label for="reg-gstin">GSTIN</label>
+                            <input type="text" id="reg-gstin" placeholder="15-character GSTIN" maxlength="15" style="text-transform:uppercase;">
+                        </div>
+                        <div class="form-field">
+                            <label for="reg-gst-status">GST Status</label>
+                            <select id="reg-gst-status">
+                                <option value="Active">Active</option>
+                                <option value="Composition">Composition</option>
+                                <option value="Pending">Pending</option>
+                            </select>
+                        </div>
+                        <div class="form-field">
+                            <label for="reg-pan">PAN Number</label>
+                            <input type="text" id="reg-pan" placeholder="10-character PAN" maxlength="10" style="text-transform:uppercase;">
+                        </div>
+                        <div class="form-field">
+                            <label for="reg-pan-holder">PAN Holder Name</label>
+                            <input type="text" id="reg-pan-holder" placeholder="Registered PAN holder">
+                        </div>
+                        <div class="form-field full">
+                            <label for="reg-fy">Financial Year</label>
+                            <select id="reg-fy">
+                                <option value="April-March">April - March</option>
+                                <option value="January-December">January - December</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Phase 2B: Unregistered Company Basic Details -->
+                <div id="phase-2-unregistered" style="display:none;">
+                    <div class="form-grid">
+                        <div class="form-field full">
+                            <label for="unreg-name">Company Name *</label>
+                            <input type="text" id="unreg-name" placeholder="e.g. Sharma Traders">
+                        </div>
+                        <div class="form-field">
+                            <label for="unreg-email">Company Email</label>
+                            <input type="email" id="unreg-email" placeholder="contact@business.com">
+                        </div>
+                        <div class="form-field">
+                            <label for="unreg-phone">Company Mobile Number</label>
+                            <input type="tel" id="unreg-phone" placeholder="10-digit mobile">
+                        </div>
+                        <div class="form-field">
+                            <label for="unreg-city">City <span style="opacity:0.6;">(Optional)</span></label>
+                            <input type="text" id="unreg-city" placeholder="City">
+                        </div>
+                        <div class="form-field">
+                            <label for="unreg-state">State <span style="opacity:0.6;">(Optional)</span></label>
+                            <input type="text" id="unreg-state" placeholder="State">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn-secondary" id="modal-back-btn" style="visibility:hidden;"><i class="ti ti-arrow-left"></i> Back</button>
+                    <div style="display:flex; gap:10px;">
+                        <button type="button" class="btn-primary" id="modal-next-btn">Next <i class="ti ti-arrow-right"></i></button>
+                        <button type="submit" class="btn-primary" id="modal-submit-btn" style="display:none;"><i class="ti ti-check"></i> Create Company</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="hub-toast" id="hub-toast"></div>
+
+    <script src="../console/shared/user-cache.js"></script>
+    <script src="dashboard.js"></script>
+</body>
+</html>

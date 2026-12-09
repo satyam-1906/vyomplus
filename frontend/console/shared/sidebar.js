@@ -60,6 +60,24 @@
     if (topbarRight) {
         // Insert as first item in topbar actions
         topbarRight.insertBefore(themeBtn, topbarRight.firstChild);
+        // Inject "All Companies" switcher button on console pages
+        if (window.location.pathname.includes('/console/') && !localStorage.getItem('sharing_token')) {
+            const hubBtn = document.createElement('a');
+            hubBtn.href = '../../hub/dashboard.html';
+            hubBtn.className = 'topbar-hub-switch-btn';
+            hubBtn.title = 'Switch Company / All Companies';
+            hubBtn.style.cssText = 'display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;border:1px solid var(--color-border);background:var(--color-bg-card);color:var(--color-text-secondary);font-size:12px;font-weight:600;text-decoration:none;transition:all 0.2s;';
+            hubBtn.innerHTML = '<i class="ti ti-building"></i><span>Companies</span>';
+            hubBtn.addEventListener('mouseenter', () => {
+                hubBtn.style.borderColor = 'var(--color-accent)';
+                hubBtn.style.color = 'var(--color-text-primary)';
+            });
+            hubBtn.addEventListener('mouseleave', () => {
+                hubBtn.style.borderColor = 'var(--color-border)';
+                hubBtn.style.color = 'var(--color-text-secondary)';
+            });
+            topbarRight.insertBefore(hubBtn, themeBtn);
+        }
     } else {
         // Fallback to top-right floating corner if topbar doesn't exist
         themeBtn.classList.add('floating-theme-toggle');

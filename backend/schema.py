@@ -14,6 +14,7 @@ class CreateSchema(BaseModel):
     full_name: str
     mobile: str
     password: str
+    recovery_email: Optional[str] = None
 
 class EmailSchema(BaseModel):
     otp: str
@@ -22,6 +23,30 @@ class EmailSchema(BaseModel):
 class LoginSchema(BaseModel):
     email: str
     password: str
+
+class CompanyCreateSchema(BaseModel):
+    registration_type: str = "registered"  # "registered" | "unregistered"
+    entity_type: Optional[str] = None
+    legal_name: Optional[str] = None
+    trade_name: Optional[str] = None
+    display_name: Optional[str] = None
+    email: Optional[str] = None
+    phone: Optional[str] = None
+    business_constitution: Optional[str] = None
+    nature_business: Optional[str] = None
+    industry_sector: Optional[str] = None
+    gstin: Optional[str] = None
+    gst_status: Optional[str] = None
+    gst_reg_date: Optional[str] = None
+    pan: Optional[str] = None
+    pan_holder_name: Optional[str] = None
+    financial_year: Optional[str] = "April-March"
+    currency: Optional[str] = "INR"
+    reg_address: Optional[str] = None
+    state: Optional[str] = None
+    city: Optional[str] = None
+    pincode: Optional[str] = None
+
 
 class BusinessProfileSchema(BaseModel):
     entity_type: Optional[str] = None

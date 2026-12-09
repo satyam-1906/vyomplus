@@ -60,28 +60,201 @@
     if (topbarRight) {
         // Insert as first item in topbar actions
         topbarRight.insertBefore(themeBtn, topbarRight.firstChild);
-        // Inject "All Companies" switcher button on console pages
-        if (window.location.pathname.includes('/console/') && !localStorage.getItem('sharing_token')) {
-            const hubBtn = document.createElement('a');
-            hubBtn.href = '../../hub/dashboard.html';
-            hubBtn.className = 'topbar-hub-switch-btn';
-            hubBtn.title = 'Switch Company / All Companies';
-            hubBtn.style.cssText = 'display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;border:1px solid var(--color-border);background:var(--color-bg-card);color:var(--color-text-secondary);font-size:12px;font-weight:600;text-decoration:none;transition:all 0.2s;';
-            hubBtn.innerHTML = '<i class="ti ti-building"></i><span>Companies</span>';
-            hubBtn.addEventListener('mouseenter', () => {
-                hubBtn.style.borderColor = 'var(--color-accent)';
-                hubBtn.style.color = 'var(--color-text-primary)';
-            });
-            hubBtn.addEventListener('mouseleave', () => {
-                hubBtn.style.borderColor = 'var(--color-border)';
-                hubBtn.style.color = 'var(--color-text-secondary)';
-            });
-            topbarRight.insertBefore(hubBtn, themeBtn);
-        }
     } else {
         // Fallback to top-right floating corner if topbar doesn't exist
         themeBtn.classList.add('floating-theme-toggle');
         document.body.appendChild(themeBtn);
+    }
+
+    // Move "All Companies" navigation into the shared left menu pane
+    const sidebarNav = document.querySelector('.sidebar-nav');
+    if (sidebarNav && window.location.pathname.includes('/console/') && !localStorage.getItem('sharing_token')) {
+        if (!sidebarNav.querySelector('a[href*="hub/dashboard.html"]')) {
+            const companiesLink = document.createElement('a');
+            companiesLink.href = '../../hub/dashboard.html';
+            companiesLink.className = 'nav-item';
+            companiesLink.setAttribute('data-tooltip', 'All Companies');
+            companiesLink.innerHTML = '<i class="ti ti-building nav-icon"></i><span class="nav-label">All Companies</span>';
+            const firstNavItem = sidebarNav.querySelector('.nav-item');
+            if (firstNavItem) {
+                sidebarNav.insertBefore(companiesLink, firstNavItem);
+            } else {
+                sidebarNav.appendChild(companiesLink);
+            }
+        }
+    }
+
+    // Bottom-left profile button -> Hot Company Switcher Dropdown
+    const sidebarFooter = document.querySelector('.sidebar-footer');
+    const sidebarUserBtn = sidebarFooter ? sidebarFooter.querySelector('.sidebar-user') : null;
+    if (sidebarFooter && sidebarUserBtn && window.location.pathname.includes('/console/') && !localStorage.getItem('sharing_token')) {
+        sidebarUserBtn.setAttribute('role', 'button');
+        sidebarUserBtn.setAttribute('aria-haspopup', 'true');
+        sidebarUserBtn.setAttribute('aria-expanded', 'false');
+        sidebarUserBtn.title = 'Switch Company';
+
+        if (!sidebarUserBtn.querySelector('.sidebar-user-chevron')) {
+            const chevron = document.createElement('i');
+            chevron.className = 'ti ti-selector sidebar-user-chevron';
+            sidebarUserBtn.appendChild(chevron);
+        }
+
+        const dropdown = document.createElement('div');
+        dropdown.className = 'company-switcher-dropdown';
+        dropdown.id = 'company-switcher-dropdown';
+        dropdown.innerHTML = `
+            <div class="company-switcher-header">
+                <span>Switch Company</span>
+            </div>
+            <div class="company-switcher-list" id="company-switcher-list">
+                <div class="company-switcher-empty">Loading companies...</div>
+            </div>
+            <div class="company-switcher-actions">
+                <a href="../../hub/dashboard.html" class="company-switcher-action-link">
+                    <i class="ti ti-building-store"></i>
+                    <span>All Companies</span>
+                </a>
+                <a href="../profile/profile.html" class="company-switcher-action-link">
+                    <i class="ti ti-user-circle"></i>
+                    <span>My Profile</span>
+                </a>
+            </div>
+        `;
+        sidebarFooter.appendChild(dropdown);
+
+        let cachedCompanies = null;
+        let isLoadingCompanies = false;
+
+        function getCompanyInitials(name) {
+            const parts = String(name || 'C').trim().split(/\s+/);
+            if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+            return parts[0].slice(0, 2).toUpperCase();
+        }
+
+        function escapeHtml(str) {
+            return String(str || '').replace(/[&<>"']/g, function (m) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m];
+            });
+        }
+
+        function renderCompanyTabs(companies) {
+            const listEl = dropdown.querySelector('#company-switcher-list');
+            if (!listEl) return;
+
+            if (!companies || companies.length === 0) {
+                listEl.innerHTML = '<div class="company-switcher-empty">No companies found. Create one in All Companies.</div>';
+                return;
+            }
+
+            const activeUid = window.VyomUser ? window.VyomUser.getActiveCompanyUid() : localStorage.getItem('active_company_uid');
+            listEl.innerHTML = '';
+
+            companies.forEach(function (company) {
+                const cname = company.display_name || company.trade_name || company.legal_name || 'Company';
+                const sub = company.gstin
+                    ? company.gstin
+                    : (company.registration_status === 'unregistered' ? 'Unregistered' : 'Registered');
+                const isActive = Boolean(activeUid && company.unique_id === activeUid);
+
+                const tab = document.createElement('button');
+                tab.type = 'button';
+                tab.className = 'company-switcher-tab' + (isActive ? ' active' : '');
+                tab.innerHTML = `
+                    <span class="company-switcher-badge">${escapeHtml(getCompanyInitials(cname))}</span>
+                    <span class="company-switcher-meta">
+                        <span class="company-switcher-name">${escapeHtml(cname)}</span>
+                        <span class="company-switcher-sub">${escapeHtml(sub)}</span>
+                    </span>
+                    ${isActive ? '<i class="ti ti-check company-switcher-check"></i>' : ''}
+                `;
+                tab.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    if (isActive) {
+                        closeSwitcher();
+                        return;
+                    }
+                    if (window.VyomUser && typeof window.VyomUser.setActiveCompany === 'function') {
+                        window.VyomUser.setActiveCompany(company);
+                    } else if (company.unique_id) {
+                        localStorage.setItem('active_company_uid', company.unique_id);
+                        localStorage.setItem('active_company_name', cname);
+                        localStorage.setItem('active_company_data', JSON.stringify(company));
+                        document.cookie = 'active_company_uid=' + company.unique_id + '; path=/; max-age=2592000; SameSite=Lax';
+                    }
+                    window.location.reload();
+                });
+                listEl.appendChild(tab);
+            });
+        }
+
+        async function loadCompaniesForSwitcher() {
+            if (isLoadingCompanies) return;
+            isLoadingCompanies = true;
+            const listEl = dropdown.querySelector('#company-switcher-list');
+            if (!cachedCompanies && listEl) {
+                listEl.innerHTML = '<div class="company-switcher-empty">Loading companies...</div>';
+            }
+            try {
+                const headers = window.VyomUser && typeof window.VyomUser.getAuthHeaders === 'function'
+                    ? window.VyomUser.getAuthHeaders()
+                    : {};
+                const res = await fetch((window.API_BASE || '') + '/companies', {
+                    method: 'GET',
+                    credentials: 'include',
+                    headers: headers,
+                });
+                if (!res.ok) throw new Error('Failed to load companies');
+                const data = await res.json();
+                cachedCompanies = Array.isArray(data.companies) ? data.companies : [];
+                renderCompanyTabs(cachedCompanies);
+            } catch (err) {
+                if (!cachedCompanies && listEl) {
+                    listEl.innerHTML = '<div class="company-switcher-empty">Unable to load companies</div>';
+                }
+            } finally {
+                isLoadingCompanies = false;
+            }
+        }
+
+        function openSwitcher() {
+            dropdown.classList.add('show');
+            sidebarFooter.classList.add('switcher-open');
+            sidebarUserBtn.setAttribute('aria-expanded', 'true');
+            if (cachedCompanies) renderCompanyTabs(cachedCompanies);
+            loadCompaniesForSwitcher();
+        }
+
+        function closeSwitcher() {
+            dropdown.classList.remove('show');
+            sidebarFooter.classList.remove('switcher-open');
+            sidebarUserBtn.setAttribute('aria-expanded', 'false');
+        }
+
+        sidebarUserBtn.addEventListener('click', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (dropdown.classList.contains('show')) {
+                closeSwitcher();
+            } else {
+                openSwitcher();
+            }
+        });
+
+        dropdown.addEventListener('click', function (e) {
+            e.stopPropagation();
+        });
+
+        document.addEventListener('click', function (e) {
+            if (dropdown.classList.contains('show') && !sidebarFooter.contains(e.target)) {
+                closeSwitcher();
+            }
+        });
+
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && dropdown.classList.contains('show')) {
+                closeSwitcher();
+            }
+        });
     }
 
     // Mobile overlay toggle

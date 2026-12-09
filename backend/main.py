@@ -189,67 +189,26 @@ def startup_template_seed():
             print(f"[Template Startup Warning] Could not seed default template to S3: {e}")
     threading.Thread(target=_seed, daemon=True).start()
 
+def _exec_migration_step(db, sql: str) -> None:
+    """Execute a single startup DDL/cleanup statement in isolation so one failure never rolls back others."""
+    from sqlalchemy import text
+    try:
+        db.execute(text(sql))
+        db.commit()
+    except Exception as step_err:
+        db.rollback()
+        print(f"[DB Cleanup Step Warning] {step_err}")
+
+
 @app.on_event("startup")
 def startup_db_cleanup():
-    """Drop legacy pending_vouchers table if it still exists in the DB."""
+    """Run idempotent schema migrations and clean up non-compliant legacy records."""
     try:
-        from sqlalchemy import text
         db = sessionLocal()
-        db.execute(text("DROP TABLE IF EXISTS pending_vouchers CASCADE;"))
-        db.execute(text("ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS thumbnail VARCHAR;"))
-        db.execute(text("ALTER TABLE stock ADD COLUMN IF NOT EXISTS is_incomplete BOOLEAN DEFAULT FALSE;"))
-        db.execute(text("ALTER TABLE stock ADD COLUMN IF NOT EXISTS missing_fields JSONB DEFAULT '[]'::jsonb;"))
-        # Drop legacy global unique constraints on multi-tenant inventory tables
-        db.execute(text("ALTER TABLE stock DROP CONSTRAINT IF EXISTS stock_item_key;"))
-        db.execute(text("ALTER TABLE godown DROP CONSTRAINT IF EXISTS godown_godown_name_key;"))
-        db.execute(text("ALTER TABLE units DROP CONSTRAINT IF EXISTS units_symbol_key;"))
-        db.execute(text("""
-            DO $$
-            DECLARE r RECORD;
-            BEGIN
-                FOR r IN (
-                    SELECT conrelid::regclass::text AS tbl, conname
-                    FROM pg_constraint
-                    WHERE contype = 'u'
-                      AND conrelid IN ('stock'::regclass, 'godown'::regclass, 'units'::regclass)
-                      AND array_length(conkey, 1) = 1
-                ) LOOP
-                    EXECUTE format('ALTER TABLE %s DROP CONSTRAINT IF EXISTS %I', r.tbl, r.conname);
-                END LOOP;
-            EXCEPTION WHEN others THEN NULL;
-            END $$;
-        """))
-        db.execute(text("""
-            DO $$
-            BEGIN
-                CREATE UNIQUE INDEX IF NOT EXISTS uq_stock_uid_item ON stock(COALESCE(unique_id, ''), LOWER(item));
-            EXCEPTION WHEN others THEN NULL;
-            END $$;
-        """))
-        # Migrate BRS table to exactly two columns: bank_statement_id and voucher_id
-        db.execute(text("""
-            DO $$
-            BEGIN
-                IF EXISTS (
-                    SELECT 1 FROM information_schema.columns 
-                    WHERE table_name = 'BRS' AND column_name NOT IN ('bank_statement_id', 'voucher_id')
-                ) THEN
-                    DROP TABLE IF EXISTS "BRS" CASCADE;
-                END IF;
-            END $$;
-        """))
-        db.execute(text("""
-            CREATE TABLE IF NOT EXISTS "BRS" (
-                bank_statement_id INTEGER NOT NULL UNIQUE,
-                voucher_id INTEGER NOT NULL UNIQUE,
-                PRIMARY KEY (bank_statement_id, voucher_id)
-            );
-            CREATE INDEX IF NOT EXISTS idx_brs_bank_stmt ON "BRS"(bank_statement_id);
-            CREATE INDEX IF NOT EXISTS idx_brs_voucher ON "BRS"(voucher_id);
-        """))
-        # Remove legacy / non-compliant database records lacking required isolation & profile fields
-        db.execute(text('ALTER TABLE test ADD COLUMN IF NOT EXISTS company_uids JSONB DEFAULT \'[]\'::jsonb;'))
-        db.execute(text("""
+        # 1. Critical schema migrations first (isolated commits)
+        _exec_migration_step(db, 'ALTER TABLE test ADD COLUMN IF NOT EXISTS company_uids JSONB DEFAULT \'[]\'::jsonb;')
+        _exec_migration_step(db, 'UPDATE test SET company_uids = \'[]\'::jsonb WHERE company_uids IS NULL;')
+        _exec_migration_step(db, """
             DO $$
             DECLARE r RECORD;
             BEGIN
@@ -268,27 +227,80 @@ def startup_db_cleanup():
                 END LOOP;
             EXCEPTION WHEN others THEN NULL;
             END $$;
-        """))
-        db.execute(text('CREATE INDEX IF NOT EXISTS idx_bp_user_id ON business_profiles(user_id);'))
-        db.execute(text('CREATE INDEX IF NOT EXISTS idx_bp_unique_id ON business_profiles(unique_id);'))
-        db.execute(text('DELETE FROM vouchers WHERE unique_id IS NULL OR unique_id = \'\';'))
-        db.execute(text('DELETE FROM "bankStatements" WHERE unique_id IS NULL OR unique_id = \'\';'))
-        db.execute(text('DELETE FROM "BRS" WHERE bank_statement_id NOT IN (SELECT id FROM "bankStatements") OR voucher_id NOT IN (SELECT id FROM vouchers);'))
-        db.execute(text('DELETE FROM stock WHERE unique_id IS NULL OR unique_id = \'\';'))
-        db.execute(text('DELETE FROM godown WHERE unique_id IS NULL OR unique_id = \'\';'))
-        db.execute(text('DELETE FROM units WHERE unique_id IS NULL OR unique_id = \'\';'))
-        db.execute(text('DELETE FROM "notificationLogs" WHERE unique_id IS NULL OR unique_id = \'\';'))
-        db.execute(text('DELETE FROM business_profiles WHERE unique_id IS NULL OR unique_id = \'\' OR legal_name IS NULL OR legal_name = \'\';'))
-        db.execute(text('DELETE FROM test WHERE unique_id IS NULL OR unique_id = \'\' OR email IS NULL OR email = \'\';'))
-        db.execute(text('UPDATE test SET company_uids = \'[]\'::jsonb WHERE company_uids IS NULL;'))
-        # P1 Performance indexes
-        db.execute(text('CREATE INDEX IF NOT EXISTS idx_stock_uid_item ON stock(unique_id, LOWER(item));'))
-        db.execute(text('CREATE INDEX IF NOT EXISTS idx_godown_uid_name ON godown(unique_id, LOWER(godown_name));'))
-        db.execute(text('CREATE INDEX IF NOT EXISTS idx_vouchers_uid_id ON vouchers(unique_id, id DESC);'))
-        db.execute(text('CREATE INDEX IF NOT EXISTS idx_statements_uid_id ON "bankStatements"(unique_id, id DESC);'))
-        db.execute(text('CREATE INDEX IF NOT EXISTS idx_vouchers_type ON vouchers(unique_id, voucher_type);'))
-        db.execute(text('CREATE INDEX IF NOT EXISTS idx_vouchers_status ON vouchers(unique_id, status);'))
-        db.commit()
+        """)
+        _exec_migration_step(db, 'CREATE INDEX IF NOT EXISTS idx_bp_user_id ON business_profiles(user_id);')
+        _exec_migration_step(db, 'CREATE INDEX IF NOT EXISTS idx_bp_unique_id ON business_profiles(unique_id);')
+
+        # 2. Legacy table/column migrations
+        _exec_migration_step(db, "DROP TABLE IF EXISTS pending_vouchers CASCADE;")
+        _exec_migration_step(db, "ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS thumbnail VARCHAR;")
+        _exec_migration_step(db, "ALTER TABLE stock ADD COLUMN IF NOT EXISTS is_incomplete BOOLEAN DEFAULT FALSE;")
+        _exec_migration_step(db, "ALTER TABLE stock ADD COLUMN IF NOT EXISTS missing_fields JSONB DEFAULT '[]'::jsonb;")
+        _exec_migration_step(db, "ALTER TABLE stock DROP CONSTRAINT IF EXISTS stock_item_key;")
+        _exec_migration_step(db, "ALTER TABLE godown DROP CONSTRAINT IF EXISTS godown_godown_name_key;")
+        _exec_migration_step(db, "ALTER TABLE units DROP CONSTRAINT IF EXISTS units_symbol_key;")
+        _exec_migration_step(db, """
+            DO $$
+            DECLARE r RECORD;
+            BEGIN
+                FOR r IN (
+                    SELECT conrelid::regclass::text AS tbl, conname
+                    FROM pg_constraint
+                    WHERE contype = 'u'
+                      AND conrelid IN ('stock'::regclass, 'godown'::regclass, 'units'::regclass)
+                      AND array_length(conkey, 1) = 1
+                ) LOOP
+                    EXECUTE format('ALTER TABLE %s DROP CONSTRAINT IF EXISTS %I', r.tbl, r.conname);
+                END LOOP;
+            EXCEPTION WHEN others THEN NULL;
+            END $$;
+        """)
+        _exec_migration_step(db, """
+            DO $$
+            BEGIN
+                CREATE UNIQUE INDEX IF NOT EXISTS uq_stock_uid_item ON stock(COALESCE(unique_id, ''), LOWER(item));
+            EXCEPTION WHEN others THEN NULL;
+            END $$;
+        """)
+        _exec_migration_step(db, """
+            DO $$
+            BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM information_schema.columns 
+                    WHERE table_name = 'BRS' AND column_name NOT IN ('bank_statement_id', 'voucher_id')
+                ) THEN
+                    DROP TABLE IF EXISTS "BRS" CASCADE;
+                END IF;
+            END $$;
+        """)
+        _exec_migration_step(db, """
+            CREATE TABLE IF NOT EXISTS "BRS" (
+                bank_statement_id INTEGER NOT NULL UNIQUE,
+                voucher_id INTEGER NOT NULL UNIQUE,
+                PRIMARY KEY (bank_statement_id, voucher_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_brs_bank_stmt ON "BRS"(bank_statement_id);
+            CREATE INDEX IF NOT EXISTS idx_brs_voucher ON "BRS"(voucher_id);
+        """)
+
+        # 3. Remove legacy / non-compliant database records lacking required isolation & profile fields
+        _exec_migration_step(db, 'DELETE FROM vouchers WHERE unique_id IS NULL OR unique_id = \'\';')
+        _exec_migration_step(db, 'DELETE FROM "bankStatements" WHERE unique_id IS NULL OR unique_id = \'\';')
+        _exec_migration_step(db, 'DELETE FROM "BRS" WHERE bank_statement_id NOT IN (SELECT id FROM "bankStatements") OR voucher_id NOT IN (SELECT id FROM vouchers);')
+        _exec_migration_step(db, 'DELETE FROM stock WHERE unique_id IS NULL OR unique_id = \'\';')
+        _exec_migration_step(db, 'DELETE FROM godown WHERE unique_id IS NULL OR unique_id = \'\';')
+        _exec_migration_step(db, 'DELETE FROM units WHERE unique_id IS NULL OR unique_id = \'\';')
+        _exec_migration_step(db, 'DELETE FROM notification_logs WHERE unique_id IS NULL OR unique_id = \'\';')
+        _exec_migration_step(db, 'DELETE FROM business_profiles WHERE unique_id IS NULL OR unique_id = \'\' OR legal_name IS NULL OR legal_name = \'\';')
+        _exec_migration_step(db, 'DELETE FROM test WHERE unique_id IS NULL OR unique_id = \'\' OR email IS NULL OR email = \'\';')
+
+        # 4. Performance indexes
+        _exec_migration_step(db, 'CREATE INDEX IF NOT EXISTS idx_stock_uid_item ON stock(unique_id, LOWER(item));')
+        _exec_migration_step(db, 'CREATE INDEX IF NOT EXISTS idx_godown_uid_name ON godown(unique_id, LOWER(godown_name));')
+        _exec_migration_step(db, 'CREATE INDEX IF NOT EXISTS idx_vouchers_uid_id ON vouchers(unique_id, id DESC);')
+        _exec_migration_step(db, 'CREATE INDEX IF NOT EXISTS idx_statements_uid_id ON "bankStatements"(unique_id, id DESC);')
+        _exec_migration_step(db, 'CREATE INDEX IF NOT EXISTS idx_vouchers_type ON vouchers(unique_id, voucher_type);')
+        _exec_migration_step(db, 'CREATE INDEX IF NOT EXISTS idx_vouchers_status ON vouchers(unique_id, status);')
         db.close()
     except Exception as e:
         print(f"[DB Cleanup Warning] Could not complete startup cleanup: {e}")

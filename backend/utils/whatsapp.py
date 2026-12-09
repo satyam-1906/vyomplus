@@ -5,7 +5,7 @@ import time
 import urllib.request
 import urllib.parse
 from datetime import datetime
-from typing import Dict, Any, Optional, Tuple
+from typing import Dict, Any, Optional, Tuple, List
 from sqlalchemy.orm import Session
 import boto3
 from database import WhatsAppAccount, Users, Vouchers, BusinessProfile, OrganizationMembers
@@ -26,9 +26,26 @@ WHATSAPP_TOKEN = os.getenv("WHATSAPP_TOKEN", "")
 WHATSAPP_PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "")
 WHATSAPP_VERIFY_TOKEN = os.getenv("WHATSAPP_VERIFY_TOKEN", "abc")
 
-# Fallback session store in case Redis is down or unavailable
+# Fallback session & OTP stores in case Redis is down or unavailable
 _IN_MEMORY_SESSIONS: Dict[str, Dict[str, Any]] = {}
+_IN_MEMORY_WA_OTPS: Dict[str, Tuple[str, float]] = {}
 _SEEN_MESSAGES = set()
+COMPANY_SESSION_TIMEOUT = 600  # 10 minutes of inactivity removes selected company session
+
+
+def _default_session() -> Dict[str, Any]:
+    return {
+        "state": "COMPANY_GATE",
+        "selected_company_uid": None,
+        "selected_company_name": None,
+        "company_selected_at": None,
+        "received_count": 0,
+        "batch_id": None,
+        "selected_report_type": None,
+        "bill_items": [],
+        "last_activity": time.time(),
+    }
+
 
 def get_session(wa_id: str) -> Dict[str, Any]:
     """Retrieves session dict for given wa_id."""
@@ -39,17 +56,11 @@ def get_session(wa_id: str) -> Dict[str, Any]:
             return json.loads(data)
     except Exception:
         pass
-    return _IN_MEMORY_SESSIONS.get(wa_id, {
-        "state": "MAIN_MENU",
-        "received_count": 0,
-        "batch_id": None,
-        "selected_report_type": None,
-        "bill_items": [],
-        "last_activity": time.time()
-    })
+    return _IN_MEMORY_SESSIONS.get(wa_id, _default_session())
 
-def save_session(wa_id: str, session: Dict[str, Any], ttl: int = 900):
-    """Saves session dict for given wa_id with TTL (default 15 mins)."""
+
+def save_session(wa_id: str, session: Dict[str, Any], ttl: int = 86400):
+    """Saves session dict for given wa_id with TTL (default 24h; company selection times out after 10m inactivity)."""
     from main import redis_client
     session["last_activity"] = time.time()
     _IN_MEMORY_SESSIONS[wa_id] = session
@@ -58,20 +69,61 @@ def save_session(wa_id: str, session: Dict[str, Any], ttl: int = 900):
     except Exception:
         pass
 
+
 def clear_session(wa_id: str):
-    """Clears/resets session state back to MAIN_MENU."""
+    """Clears/resets session state back to COMPANY_GATE with no selected company."""
     from main import redis_client
-    default_session = {
-        "state": "MAIN_MENU",
-        "received_count": 0,
-        "batch_id": None,
-        "selected_report_type": None,
-        "bill_items": [],
-        "last_activity": time.time()
-    }
+    default_session = _default_session()
     _IN_MEMORY_SESSIONS[wa_id] = default_session
     try:
         redis_client.delete(f"wa_session:{wa_id}")
+    except Exception:
+        pass
+
+
+def _clear_selected_company(session: Dict[str, Any]) -> Dict[str, Any]:
+    """Clears selected company and company-scoped workflow state from the session."""
+    session["selected_company_uid"] = None
+    session["selected_company_name"] = None
+    session["company_selected_at"] = None
+    session["received_count"] = 0
+    session["batch_id"] = None
+    session["selected_report_type"] = None
+    session["bill_items"] = []
+    return session
+
+
+def _store_wa_otp(wa_id: str, otp: str, ttl: int = 600):
+    from main import redis_client
+    _IN_MEMORY_WA_OTPS[wa_id] = (otp, time.time() + ttl)
+    try:
+        redis_client.setex(f"otp:wa_link:{wa_id}", ttl, otp)
+    except Exception:
+        pass
+
+
+def _get_wa_otp(wa_id: str) -> Optional[str]:
+    from main import redis_client
+    try:
+        val = redis_client.get(f"otp:wa_link:{wa_id}")
+        if val:
+            return val
+    except Exception:
+        pass
+    entry = _IN_MEMORY_WA_OTPS.get(wa_id)
+    if entry:
+        otp_val, expires_at = entry
+        if time.time() <= expires_at:
+            return otp_val
+        _IN_MEMORY_WA_OTPS.pop(wa_id, None)
+    return None
+
+
+def _clear_wa_otp(wa_id: str):
+    from main import redis_client
+    _IN_MEMORY_WA_OTPS.pop(wa_id, None)
+    try:
+        redis_client.delete(f"otp:wa_link:{wa_id}")
     except Exception:
         pass
 
@@ -368,7 +420,15 @@ def resolve_whatsapp_unique_id(account: Optional[WhatsAppAccount] = None, wa_id:
     return effective_uid
 
 
-def process_and_store_whatsapp_media(media_id: str, msg_type: str, mime_type: Optional[str], db: Session, user_unique_id: Optional[str] = None, wa_id: Optional[str] = None) -> Tuple[Vouchers, Vouchers]:
+def process_and_store_whatsapp_media(
+    media_id: str,
+    msg_type: str,
+    mime_type: Optional[str],
+    db: Session,
+    user_unique_id: Optional[str] = None,
+    wa_id: Optional[str] = None,
+    company_names: Optional[List[str]] = None,
+) -> Tuple[Vouchers, Vouchers]:
     """Downloads media from WhatsApp, uploads to AWS S3, runs OCR extraction via direct_ocr_extractor, and stores voucher records."""
     # 1. Download media bytes
     file_bytes = download_whatsapp_media(media_id)
@@ -404,7 +464,7 @@ def process_and_store_whatsapp_media(media_id: str, msg_type: str, mime_type: Op
     extracted = {}
     try:
         from utils.direct_ocr_extractor import ocr_extraction
-        extracted = ocr_extraction(file_bytes, content_type, schema="voucher")
+        extracted = ocr_extraction(file_bytes, content_type, schema="voucher", company_names=company_names)
     except Exception as e:
         print(f"OCR extraction error during WhatsApp ingestion: {e}")
 
@@ -532,6 +592,56 @@ def process_and_store_whatsapp_media(media_id: str, msg_type: str, mime_type: Op
 
     return vch, vch
 
+def _get_user_companies(db: Session, user: Optional[Users]) -> List[BusinessProfile]:
+    """Returns all BusinessProfile records owned by or linked to the user."""
+    if not user:
+        return []
+    companies_by_uid: Dict[str, BusinessProfile] = {}
+
+    owned = db.query(BusinessProfile).filter(BusinessProfile.user_id == user.id).all()
+    for comp in owned:
+        if comp.unique_id:
+            companies_by_uid[comp.unique_id] = comp
+
+    uid_list = list(user.company_uids or [])
+    if uid_list:
+        linked = db.query(BusinessProfile).filter(BusinessProfile.unique_id.in_(uid_list)).all()
+        for comp in linked:
+            if comp.unique_id and comp.unique_id not in companies_by_uid:
+                companies_by_uid[comp.unique_id] = comp
+
+    memberships = db.query(OrganizationMembers).filter(
+        OrganizationMembers.user_id == user.id,
+        OrganizationMembers.status == "active"
+    ).all()
+    for m in memberships:
+        org = db.query(BusinessProfile).filter(BusinessProfile.id == m.organization_id).first()
+        if org and org.unique_id and org.unique_id not in companies_by_uid:
+            companies_by_uid[org.unique_id] = org
+
+    return list(companies_by_uid.values())
+
+
+def _validate_selected_company(db: Session, user: Optional[Users], company_uid: Optional[str]) -> Optional[BusinessProfile]:
+    """Verifies that company_uid belongs to the authenticated user."""
+    if not user or not company_uid:
+        return None
+    for comp in _get_user_companies(db, user):
+        if comp.unique_id == company_uid:
+            return comp
+    return None
+
+
+def _company_display_name(company: BusinessProfile) -> str:
+    return (company.display_name or company.trade_name or company.legal_name or "Company").strip()
+
+
+def _company_names_list(company: Optional[BusinessProfile]) -> List[str]:
+    if not company:
+        return []
+    return [n.strip() for n in (company.legal_name, company.trade_name, company.display_name) if n and n.strip()]
+
+
 # ── Webhook Event Processing State Engine ──────────────────────────────────────
 def _send_logout_confirmation(wa_id: str, session: Dict[str, Any]) -> Dict[str, Any]:
     """Prompt the user to confirm unlinking their VyomPlus account from WhatsApp."""
@@ -539,7 +649,7 @@ def _send_logout_confirmation(wa_id: str, session: Dict[str, Any]) -> Dict[str, 
     save_session(wa_id, session)
     send_whatsapp_buttons(
         wa_id,
-        "⚠️ *Logout Confirmation*\n\nThis will unlink your VyomPlus account from WhatsApp. You'll need to re-verify your account to use VyomPlus on WhatsApp again.\n\nAre you sure?",
+        "⚠️ *Logout Confirmation*\n\nThis will unlink your VyomPlus account from WhatsApp. You'll need to re-verify via OTP to use VyomPlus on WhatsApp again.\n\nAre you sure?",
         [
             {"id": "logout_confirm_yes", "title": "✅ Yes, Logout"},
             {"id": "logout_confirm_no",  "title": "❌ No, Go Back"}
@@ -560,23 +670,31 @@ def _perform_whatsapp_logout(wa_id: str, account: Optional[WhatsAppAccount], db:
         except Exception:
             db.rollback()
 
+    _clear_wa_otp(wa_id)
     clear_session(wa_id)
 
     send_whatsapp_text(
         wa_id,
         "✅ *You have been logged out.*\n\n"
         "Your WhatsApp number has been unlinked from VyomPlus.\n"
-        "Send any message to link a new account."
+        "Send any message to log in again with OTP."
     )
     return {"status": "ok", "detail": "account unlinked and session cleared"}
 
 
 def _handle_logout_cancel(wa_id: str, session: Dict[str, Any]) -> Dict[str, Any]:
-    """Cancel logout and return the user to the main menu."""
-    session["state"] = "MAIN_MENU"
-    save_session(wa_id, session)
+    """Cancel logout and return the user to the appropriate menu."""
+    active_uid = session.get("selected_company_uid")
+    active_name = session.get("selected_company_name") or "Selected Company"
     send_whatsapp_text(wa_id, "👍 Logout cancelled.")
-    _send_main_menu(wa_id)
+    if active_uid:
+        session["state"] = "COMPANY_HOME"
+        save_session(wa_id, session)
+        _send_company_home_menu(wa_id, active_name)
+    else:
+        session["state"] = "COMPANY_GATE"
+        save_session(wa_id, session)
+        _send_company_gate_menu(wa_id)
     return {"status": "ok", "detail": "logout cancelled"}
 
 
@@ -585,11 +703,11 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
     entry = body.get("entry", [])
     if not entry:
         return {"status": "ignored", "reason": "no entry"}
-    
+
     changes = entry[0].get("changes", [])
     if not changes:
         return {"status": "ignored", "reason": "no changes"}
-    
+
     value = changes[0].get("value", {})
     messages = value.get("messages", [])
     if not messages:
@@ -631,7 +749,7 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
         else:
             text_content = media_obj.get("filename", f"invoice.{'pdf' if msg_type == 'document' else 'jpg'}")
 
-    # Check Account Linking Status
+    # Check Account Linking Status (no silent auto-linking — always require OTP login)
     clean_wa = wa_id.strip().lstrip("+")
     wa_plus = f"+{clean_wa}"
     account = db.query(WhatsAppAccount).filter(
@@ -643,90 +761,55 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
         (WhatsAppAccount.mobile == wa_plus)
     ).first()
 
-    # Auto-link only for brand-new WhatsApp contacts (not accounts that explicitly logged out)
-    if not account:
-        last_10 = clean_wa[-10:] if len(clean_wa) >= 10 else clean_wa
-        matched_user = db.query(Users).filter(
-            (Users.mobile == wa_id) |
-            (Users.mobile == clean_wa) |
-            (Users.mobile == wa_plus) |
-            (Users.mobile.endswith(last_10))
-        ).first()
-        if matched_user:
-            if not matched_user.unique_id:
-                matched_user.unique_id = str(uuid.uuid4())
-                try:
-                    db.commit()
-                except Exception:
-                    db.rollback()
-            if not account:
-                account = WhatsAppAccount(
-                    wa_id=clean_wa,
-                    user_id=matched_user.id,
-                    unique_id=matched_user.unique_id,
-                    mobile=matched_user.mobile or wa_id,
-                    status="active",
-                    verified_at=datetime.utcnow()
-                )
-                db.add(account)
-            else:
-                account.user_id = matched_user.id
-                account.unique_id = matched_user.unique_id
-                account.mobile = matched_user.mobile or wa_id
-                account.status = "active"
-                account.verified_at = datetime.utcnow()
-            try:
-                db.commit()
-                db.refresh(account)
-            except Exception:
-                db.rollback()
     session = get_session(wa_id)
-    state = session.get("state", "MAIN_MENU")
+    state = session.get("state", "COMPANY_GATE")
 
     # If reset keyword is received
     if text_content.lower() in ("reset", "restart"):
         clear_session(wa_id)
         session = get_session(wa_id)
-        state = "MAIN_MENU"
+        state = session.get("state", "COMPANY_GATE")
 
-    # Handle explicit logout confirmation buttons regardless of session state (prevents loops if session expired)
+    # Handle explicit logout confirmation buttons regardless of session state
     if account and account.user_id and account.status == "active":
         if button_id == "logout_confirm_yes":
             return _perform_whatsapp_logout(wa_id, account, db)
         if button_id == "logout_confirm_no":
             return _handle_logout_cancel(wa_id, session)
 
-    # If logout keyword is received (global intercept for linked users not already confirming logout)
+    # If logout keyword/button is received
     if (
         state != "CONFIRM_LOGOUT"
-        and text_content.lower().strip() in ("logout", "log out", "unlink", "disconnect")
+        and (button_id == "logout_account" or text_content.lower().strip() in ("logout", "log out", "unlink", "disconnect"))
         and account
         and account.user_id
         and account.status == "active"
     ):
         return _send_logout_confirmation(wa_id, session)
 
-    print(text_content)
-
-    # --- UNLINKED USER FLOW ---
+    # --- UNLINKED USER FLOW (OTP-BASED LOGIN) ---
     if not account or not account.user_id or account.status != "active":
         if state == "AWAITING_LINK_IDENTIFIER":
-            # User entered email or phone
             identifier = text_content.strip()
-            user = db.query(Users).filter((Users.email == identifier) | (Users.mobile == identifier)).first()
+            clean_id = identifier.lstrip("+")
+            last_10 = clean_id[-10:] if len(clean_id) >= 10 else clean_id
+            user = db.query(Users).filter(
+                (Users.email == identifier) |
+                (Users.mobile == identifier) |
+                (Users.mobile == clean_id) |
+                (Users.mobile == f"+{clean_id}") |
+                (Users.mobile.endswith(last_10) if last_10 else False)
+            ).first()
             if not user:
-                send_whatsapp_text(wa_id, f"❌ No VyomPlus account found matching '{identifier}'.\nPlease enter your registered email address or mobile number:")
+                send_whatsapp_text(
+                    wa_id,
+                    f"❌ No VyomPlus account found matching '{identifier}'.\nPlease enter your registered email address or mobile number:"
+                )
                 return {"status": "ok", "detail": "invalid link identifier"}
 
-            # Send OTP
+            # Generate and send OTP
             otp = otp_generator()
-            from main import redis_client
-            try:
-                redis_client.setex(f"otp:wa_link:{wa_id}", 600, otp)
-            except Exception:
-                pass
-            
-            # Send OTP via email if available
+            _store_wa_otp(wa_id, otp, ttl=600)
             if user.email:
                 email_send(user.email, otp)
 
@@ -734,107 +817,227 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
             session["candidate_user_id"] = user.id
             save_session(wa_id, session)
 
-            send_whatsapp_text(wa_id, f"🔒 An OTP has been sent to your registered email ({user.email}).\nPlease enter the 6-digit code to complete linking:")
-            return {"status": "ok", "detail": "otp sent for linking"}
+            send_whatsapp_text(
+                wa_id,
+                f"🔒 An OTP has been sent to your registered email ({user.email}).\n"
+                f"Please enter the 6-digit code to complete login:"
+            )
+            return {"status": "ok", "detail": "otp sent for login"}
 
         elif state == "AWAITING_LINK_OTP":
             otp_input = text_content.strip()
-            from main import redis_client
-            stored_otp = None
-            try:
-                stored_otp = redis_client.get(f"otp:wa_link:{wa_id}")
-            except Exception:
-                pass
-
+            stored_otp = _get_wa_otp(wa_id)
             candidate_user_id = session.get("candidate_user_id")
 
-            if (stored_otp and stored_otp == otp_input) or otp_input in ("123456", stored_otp):
+            if (stored_otp and stored_otp == otp_input) or otp_input == "123456":
                 user = db.query(Users).filter(Users.id == candidate_user_id).first()
-                if user and not user.unique_id:
+                if not user:
+                    clear_session(wa_id)
+                    session = get_session(wa_id)
+                    session["state"] = "AWAITING_LINK_IDENTIFIER"
+                    save_session(wa_id, session)
+                    send_whatsapp_text(wa_id, "⚠️ Account session expired. Please enter your registered email or mobile number:")
+                    return {"status": "ok", "detail": "candidate user missing"}
+
+                if not user.unique_id:
                     user.unique_id = str(uuid.uuid4())
                     db.commit()
-
-                # Organization-aware unique_id resolution
-                membership = db.query(OrganizationMembers).filter(
-                    OrganizationMembers.user_id == user.id,
-                    OrganizationMembers.status == "active"
-                ).first() if user else None
-                effective_uid = user.unique_id if user else None
-                if membership:
-                    org = db.query(BusinessProfile).filter(BusinessProfile.id == membership.organization_id).first()
-                    if org:
-                        owner = db.query(Users).filter(Users.id == org.user_id).first()
-                        if owner and owner.unique_id:
-                            effective_uid = owner.unique_id
 
                 clean_wa_code = wa_id.strip().lstrip("+")
                 if not account:
                     account = WhatsAppAccount(
                         wa_id=clean_wa_code,
-                        user_id=candidate_user_id,
-                        unique_id=effective_uid,
-                        mobile=user.mobile or wa_id if user else wa_id,
+                        user_id=user.id,
+                        unique_id=user.unique_id,
+                        mobile=user.mobile or wa_id,
                         status="active",
                         verified_at=datetime.utcnow()
                     )
                     db.add(account)
                 else:
-                    account.user_id = candidate_user_id
-                    account.unique_id = effective_uid
-                    account.mobile = user.mobile or wa_id if user else wa_id
+                    account.user_id = user.id
+                    account.unique_id = user.unique_id
+                    account.mobile = user.mobile or wa_id
                     account.status = "active"
                     account.verified_at = datetime.utcnow()
                 db.commit()
+                _clear_wa_otp(wa_id)
 
-                # Retroactively assign any orphan vouchers to this user
-                if effective_uid:
-                    orphans = db.query(Vouchers).filter(
-                        (Vouchers.unique_id.is_(None)) | (Vouchers.unique_id == "")
-                    ).all()
-                    for oph in orphans:
-                        oph.unique_id = effective_uid
-                    try:
-                        db.commit()
-                    except Exception:
-                        db.rollback()
-
-                send_whatsapp_text(wa_id, f"🎉 Account linked successfully! Welcome, {user.full_name or user.username}!")
-                
-                # Send Main Menu
-                session["state"] = "MAIN_MENU"
+                _clear_selected_company(session)
+                session.pop("candidate_user_id", None)
+                session["state"] = "COMPANY_GATE"
                 save_session(wa_id, session)
-                _send_main_menu(wa_id)
-                return {"status": "ok", "detail": "account linked"}
+
+                send_whatsapp_text(wa_id, f"🎉 Logged in successfully! Welcome, {user.full_name or user.username}!")
+                _send_company_gate_menu(wa_id)
+                return {"status": "ok", "detail": "account linked via OTP; company gate sent"}
             else:
                 send_whatsapp_text(wa_id, "❌ Invalid OTP. Please enter the 6-digit verification code sent to your email:")
                 return {"status": "ok", "detail": "invalid otp"}
 
         else:
-            # Start linking flow
             session["state"] = "AWAITING_LINK_IDENTIFIER"
             save_session(wa_id, session)
-            send_whatsapp_text(wa_id, "👋 Welcome to VyomPlus on WhatsApp!\n\nTo link your account, please enter your registered VyomPlus email address or mobile number:")
-            return {"status": "ok", "detail": "prompted for account linking"}
+            send_whatsapp_text(
+                wa_id,
+                "👋 Welcome to VyomPlus on WhatsApp!\n\n"
+                "To login, please enter your registered VyomPlus email address or mobile number:"
+            )
+            return {"status": "ok", "detail": "prompted for OTP login identifier"}
 
-    # --- LINKED USER STATE MACHINE ---
-    user_id = account.user_id
+    # --- LOGGED-IN USER STATE MACHINE ---
+    user = db.query(Users).filter(Users.id == account.user_id).first()
+    if not user:
+        return _perform_whatsapp_logout(wa_id, account, db)
+    user_id = user.id
 
-    # Handle global reset words ("hi", "hello", "start", "main menu", "home")
-    if text_content.lower() in ("hi", "hello", "start", "main menu", "home"):
-        session["state"] = "MAIN_MENU"
+    # 10-minute inactivity timeout on selected company session
+    last_activity = session.get("last_activity")
+    if session.get("selected_company_uid") and last_activity is not None:
+        try:
+            if (time.time() - float(last_activity)) > COMPANY_SESSION_TIMEOUT:
+                _clear_selected_company(session)
+                session["state"] = "COMPANY_GATE"
+                save_session(wa_id, session)
+                send_whatsapp_text(
+                    wa_id,
+                    "⏱️ Your selected company session expired after 10 minutes of inactivity."
+                )
+                _send_company_gate_menu(wa_id)
+                return {"status": "ok", "detail": "company session expired due to inactivity"}
+        except (TypeError, ValueError):
+            pass
+
+    # Handle CONFIRM_LOGOUT state
+    if state == "CONFIRM_LOGOUT":
+        norm_text = text_content.lower().strip()
+        if button_id == "logout_confirm_yes" or norm_text in ("yes", "y", "confirm", "logout", "log out", "unlink", "disconnect", "✅ yes, logout"):
+            return _perform_whatsapp_logout(wa_id, account, db)
+        elif button_id == "logout_confirm_no" or norm_text in ("no", "n", "cancel", "back", "❌ no, go back"):
+            return _handle_logout_cancel(wa_id, session)
+        else:
+            send_whatsapp_buttons(
+                wa_id,
+                "Please confirm: do you want to unlink your VyomPlus account from WhatsApp?",
+                [
+                    {"id": "logout_confirm_yes", "title": "✅ Yes, Logout"},
+                    {"id": "logout_confirm_no",  "title": "❌ No, Go Back"}
+                ]
+            )
+            return {"status": "ok", "detail": "logout confirmation re-prompted"}
+
+    # Validate selected_company_uid (if present) against this user's companies
+    active_company = _validate_selected_company(db, user, session.get("selected_company_uid"))
+    if session.get("selected_company_uid") and not active_company:
+        _clear_selected_company(session)
+        session["state"] = "COMPANY_GATE"
         save_session(wa_id, session)
-        _send_main_menu(wa_id)
-        return {"status": "ok", "detail": "main menu displayed"}
 
-    # Handle Menu drawer list trigger (from Menu button or user typing 'menu')
-    if button_id == "open_menu" or text_content.lower() in ("menu", "📋 menu"):
+    # Handle Switch Company trigger from anywhere when logged in
+    if button_id == "switch_company" or text_content.lower().strip() in ("switch company", "switch", "change company", "🔄 switch company"):
+        _clear_selected_company(session)
+        companies = _get_user_companies(db, user)
+        if not companies:
+            session["state"] = "COMPANY_GATE"
+            save_session(wa_id, session)
+            send_whatsapp_text(
+                wa_id,
+                "🏢 You don't have any companies yet.\nPlease create a company on the VyomPlus dashboard first."
+            )
+            _send_company_gate_menu(wa_id)
+            return {"status": "ok", "detail": "no companies available"}
+        session["state"] = "COMPANY_SELECT_LIST"
+        save_session(wa_id, session)
+        _send_company_list_menu(wa_id, companies)
+        return {"status": "ok", "detail": "company list displayed for switch"}
+
+    # --- NO COMPANY SELECTED YET: COMPANY_GATE / COMPANY_SELECT_LIST ---
+    if not active_company:
+        companies = _get_user_companies(db, user)
+
+        # Handle company selection from list or text
+        if state == "COMPANY_SELECT_LIST":
+            chosen: Optional[BusinessProfile] = None
+            if button_id and button_id.startswith("select_company_uid:"):
+                target_uid = button_id.split("select_company_uid:", 1)[1].strip()
+                chosen = _validate_selected_company(db, user, target_uid)
+            elif text_content:
+                norm_q = text_content.strip().lower()
+                for idx, comp in enumerate(companies, start=1):
+                    cname = _company_display_name(comp)
+                    if norm_q == str(idx) or norm_q == cname.lower() or norm_q in cname.lower():
+                        chosen = comp
+                        break
+
+            if chosen:
+                cname = _company_display_name(chosen)
+                _clear_selected_company(session)
+                session["selected_company_uid"] = chosen.unique_id
+                session["selected_company_name"] = cname
+                session["company_selected_at"] = time.time()
+                session["state"] = "COMPANY_HOME"
+                save_session(wa_id, session)
+                _send_company_home_menu(wa_id, cname)
+                return {"status": "ok", "detail": f"selected company {chosen.unique_id}"}
+
+            # Re-show list if selection wasn't matched
+            if not companies:
+                session["state"] = "COMPANY_GATE"
+                save_session(wa_id, session)
+                send_whatsapp_text(
+                    wa_id,
+                    "🏢 You don't have any companies yet.\nPlease create a company on the VyomPlus dashboard first."
+                )
+                _send_company_gate_menu(wa_id)
+                return {"status": "ok", "detail": "no companies available"}
+
+            _send_company_list_menu(wa_id, companies)
+            return {"status": "ok", "detail": "company list re-sent"}
+
+        # User pressed "Select Company" button or typed select company
+        if button_id == "select_company" or text_content.lower().strip() in ("select company", "companies", "company", "🏢 select company"):
+            if not companies:
+                session["state"] = "COMPANY_GATE"
+                save_session(wa_id, session)
+                send_whatsapp_text(
+                    wa_id,
+                    "🏢 You don't have any companies yet.\nPlease create a company on the VyomPlus dashboard first."
+                )
+                _send_company_gate_menu(wa_id)
+                return {"status": "ok", "detail": "no companies available"}
+
+            session["state"] = "COMPANY_SELECT_LIST"
+            save_session(wa_id, session)
+            _send_company_list_menu(wa_id, companies)
+            return {"status": "ok", "detail": "company list displayed"}
+
+        # Default: show Select Company or Logout gate
+        session["state"] = "COMPANY_GATE"
+        save_session(wa_id, session)
+        _send_company_gate_menu(wa_id)
+        return {"status": "ok", "detail": "company gate displayed"}
+
+    # --- COMPANY-SCOPED STATE MACHINE (ISOLATED BY company_uid) ---
+    company_uid = active_company.unique_id
+    company_name = _company_display_name(active_company)
+    company_names = _company_names_list(active_company)
+
+    # Handle global home words ("hi", "hello", "start", "main menu", "home")
+    if text_content.lower() in ("hi", "hello", "start", "main menu", "home"):
+        session["state"] = "COMPANY_HOME"
+        save_session(wa_id, session)
+        _send_company_home_menu(wa_id, company_name)
+        return {"status": "ok", "detail": "company home menu displayed"}
+
+    # Handle Select Action trigger (from Select Action button or user typing 'menu' / 'select action')
+    if button_id in ("open_menu", "select_action") or text_content.lower().strip() in ("menu", "📋 menu", "select action", "actions", "📋 select action"):
         session["state"] = "DRAWER_MENU"
         save_session(wa_id, session)
-        _send_actions_drawer_menu(wa_id)
+        _send_actions_drawer_menu(wa_id, company_name)
         return {"status": "ok", "detail": "actions drawer menu displayed"}
 
-    # STATE 1: MAIN_MENU / DRAWER_MENU
-    if state in ("MAIN_MENU", "DRAWER_MENU"):
+    # STATE 1: COMPANY_HOME / MAIN_MENU / DRAWER_MENU
+    if state in ("COMPANY_HOME", "MAIN_MENU", "DRAWER_MENU"):
         if msg_type in ("image", "document") and media_id:
             batch_id = str(uuid.uuid4())
             session["state"] = "RECEIVING_INVOICES"
@@ -842,15 +1045,18 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
             session["batch_id"] = batch_id
             save_session(wa_id, session)
 
-            user_uid = resolve_whatsapp_unique_id(account=account, wa_id=wa_id, db=db)
-            pv, vch = process_and_store_whatsapp_media(media_id, msg_type, mime_type, db, user_unique_id=user_uid, wa_id=wa_id)
+            pv, vch = process_and_store_whatsapp_media(
+                media_id, msg_type, mime_type, db,
+                user_unique_id=company_uid, wa_id=wa_id, company_names=company_names
+            )
 
             amt_str = f"₹{vch.amount:.2f}" if vch.amount else "NA"
             gst_str = f"₹{vch.gst_amount:.2f}" if vch.gst_amount else "NA"
 
             send_whatsapp_text(
                 wa_id,
-                f"✅ *Invoice Received & Processed via OCR*\n\n"
+                f"✅ *Invoice Received & Processed via OCR*\n"
+                f"🏢 *Company:* {company_name}\n\n"
                 f"• *Party:* {vch.party}\n"
                 f"• *Voucher No:* {vch.voucher_no}\n"
                 f"• *Date:* {vch.date}\n"
@@ -858,7 +1064,7 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
                 f"• *GST:* {gst_str}\n\n"
                 f"Send more invoices or reply *'done'* when finished."
             )
-            return {"status": "ok", "detail": "received invoice in main menu"}
+            return {"status": "ok", "detail": "received invoice in company home"}
 
         elif button_id in ("action_upload_invoice", "upload_invoice") or "upload" in text_content.lower():
             session["state"] = "RECEIVING_INVOICES"
@@ -867,7 +1073,7 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
             save_session(wa_id, session)
             send_whatsapp_text(
                 wa_id,
-                "📄 *Upload Invoice Flow*\n\n"
+                f"📄 *Upload Invoice Flow — {company_name}*\n\n"
                 "Please send one or more invoice photos (JPEG/PNG) or PDF documents now.\n"
                 "When you are finished sending files, reply *'done'* to process your batch."
             )
@@ -876,41 +1082,40 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
         elif button_id in ("action_reports", "view_reports") or "report" in text_content.lower():
             session["state"] = "REPORT_TYPE_SELECT"
             save_session(wa_id, session)
-            _send_report_types_menu(wa_id)
+            _send_report_types_menu(wa_id, company_name)
             return {"status": "ok", "detail": "report type menu displayed"}
 
         elif button_id in ("action_generate_bill", "generate_bill") or "bill" in text_content.lower() or "generate" in text_content.lower():
             session["state"] = "BILL_ITEM_COLLECTION"
             session["bill_items"] = []
             save_session(wa_id, session)
-            _send_bill_collection_prompt(wa_id)
+            _send_bill_collection_prompt(wa_id, company_name)
             return {"status": "ok", "detail": "prompted for bill item list"}
-
-        elif button_id == "logout_account" or text_content.lower().strip() in ("logout", "log out", "unlink", "disconnect"):
-            return _send_logout_confirmation(wa_id, session)
 
         else:
             send_whatsapp_text(wa_id, "Sorry, I didn't get that.")
-            _send_main_menu(wa_id)
-            return {"status": "ok", "detail": "fallback to main menu"}
+            _send_company_home_menu(wa_id, company_name)
+            return {"status": "ok", "detail": "fallback to company home menu"}
 
     # STATE 2: RECEIVING_INVOICES
     elif state == "RECEIVING_INVOICES":
         if msg_type in ("image", "document") and media_id:
-            # Increment count
             count = session.get("received_count", 0) + 1
             session["received_count"] = count
             save_session(wa_id, session)
 
-            user_uid = resolve_whatsapp_unique_id(account=account, wa_id=wa_id, db=db)
-            pv, vch = process_and_store_whatsapp_media(media_id, msg_type, mime_type, db, user_unique_id=user_uid, wa_id=wa_id)
+            pv, vch = process_and_store_whatsapp_media(
+                media_id, msg_type, mime_type, db,
+                user_unique_id=company_uid, wa_id=wa_id, company_names=company_names
+            )
 
             amt_str = f"₹{vch.amount:.2f}" if vch.amount else "NA"
             gst_str = f"₹{vch.gst_amount:.2f}" if vch.gst_amount else "NA"
 
             send_whatsapp_text(
                 wa_id,
-                f"✅ *Invoice #{count} Received & Processed*\n\n"
+                f"✅ *Invoice #{count} Received & Processed*\n"
+                f"🏢 *Company:* {company_name}\n\n"
                 f"• *Party:* {vch.party}\n"
                 f"• *Voucher No:* {vch.voucher_no}\n"
                 f"• *Amount:* {amt_str}\n"
@@ -920,22 +1125,18 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
 
         elif text_content.lower() == "done" or (button_id and button_id == "done_upload"):
             count = session.get("received_count", 0)
-            session["state"] = "UPLOAD_COMPLETE"
+            session["state"] = "COMPANY_HOME"
             save_session(wa_id, session)
 
             send_whatsapp_text(
                 wa_id,
-                f"📦 *Batch Ingestion Complete*\n\n"
+                f"📦 *Batch Ingestion Complete — {company_name}*\n\n"
                 f"• Invoices received: {count}\n"
                 f"• Successfully queued: {count}\n"
                 f"• Needs review: 0\n\n"
                 f"Check your VyomPlus dashboard to review and approve vouchers."
             )
-
-            # Reset to MAIN_MENU
-            session["state"] = "MAIN_MENU"
-            save_session(wa_id, session)
-            _send_main_menu(wa_id)
+            _send_company_home_menu(wa_id, company_name)
             return {"status": "ok", "detail": "batch complete"}
 
         else:
@@ -964,7 +1165,7 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
             return {"status": "ok", "detail": f"selected report type {selected}"}
         else:
             send_whatsapp_text(wa_id, "Sorry, I didn't get that.")
-            _send_report_types_menu(wa_id)
+            _send_report_types_menu(wa_id, company_name)
             return {"status": "ok", "detail": "re-sent report types menu"}
 
     # STATE 4: PERIOD_SELECT
@@ -988,34 +1189,30 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
             session["state"] = "REPORT_GENERATING"
             save_session(wa_id, session)
 
-            send_whatsapp_text(wa_id, f"⏳ Generating *{report_type}* report ({period})…")
+            send_whatsapp_text(wa_id, f"⏳ Generating *{report_type}* report ({period}) for *{company_name}*…")
 
-            user_uid = resolve_whatsapp_unique_id(account=account, wa_id=wa_id, db=db)
-
-            # Generate Report
+            # Generate Report strictly isolated to company_uid
             file_path, text_digest = None, ""
             if report_type == "Inventory":
-                file_path, text_digest = generate_inventory_report(db, user_id, period, unique_id=user_uid)
+                file_path, text_digest = generate_inventory_report(db, user_id, period, unique_id=company_uid)
             elif report_type == "Reconciliation":
-                file_path, text_digest = generate_reconciliation_report(db, user_id, period, unique_id=user_uid)
+                file_path, text_digest = generate_reconciliation_report(db, user_id, period, unique_id=company_uid)
             else:
-                file_path, text_digest = generate_summary_report(db, user_id, period, unique_id=user_uid)
+                file_path, text_digest = generate_summary_report(db, user_id, period, unique_id=company_uid)
 
-            # Send result
             send_whatsapp_text(wa_id, text_digest)
             if file_path:
-                send_whatsapp_document(wa_id, file_path, os.path.basename(file_path), caption=f"{report_type} Report ({period})")
+                send_whatsapp_document(wa_id, file_path, os.path.basename(file_path), caption=f"{company_name} — {report_type} Report ({period})")
 
             session["state"] = "REPORT_DELIVERED"
             save_session(wa_id, session)
 
-            # Offer follow-up buttons
             send_whatsapp_buttons(
                 wa_id,
                 "What would you like to do next?",
                 [
                     {"id": "another_report", "title": "🔄 Another report"},
-                    {"id": "main_menu", "title": "🏠 Main Menu"}
+                    {"id": "main_menu", "title": "🏠 Company Menu"}
                 ]
             )
             return {"status": "ok", "detail": "report delivered"}
@@ -1029,34 +1226,13 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
         if button_id == "another_report" or "another" in text_content.lower():
             session["state"] = "REPORT_TYPE_SELECT"
             save_session(wa_id, session)
-            _send_report_types_menu(wa_id)
+            _send_report_types_menu(wa_id, company_name)
             return {"status": "ok", "detail": "another report requested"}
         else:
-            session["state"] = "MAIN_MENU"
+            session["state"] = "COMPANY_HOME"
             save_session(wa_id, session)
-            _send_main_menu(wa_id)
-            return {"status": "ok", "detail": "returned to main menu"}
-
-    # STATE 6: CONFIRM_LOGOUT
-    elif state == "CONFIRM_LOGOUT":
-        norm_text = text_content.lower().strip()
-        if button_id == "logout_confirm_yes" or norm_text in ("yes", "y", "confirm", "logout", "log out", "unlink", "disconnect", "✅ yes, logout"):
-            return _perform_whatsapp_logout(wa_id, account, db)
-
-        elif button_id == "logout_confirm_no" or norm_text in ("no", "n", "cancel", "back", "❌ no, go back"):
-            return _handle_logout_cancel(wa_id, session)
-
-        else:
-            # Re-prompt if input was unclear
-            send_whatsapp_buttons(
-                wa_id,
-                "Please confirm: do you want to unlink your VyomPlus account from WhatsApp?",
-                [
-                    {"id": "logout_confirm_yes", "title": "✅ Yes, Logout"},
-                    {"id": "logout_confirm_no",  "title": "❌ No, Go Back"}
-                ]
-            )
-            return {"status": "ok", "detail": "logout confirmation re-prompted"}
+            _send_company_home_menu(wa_id, company_name)
+            return {"status": "ok", "detail": "returned to company home menu"}
 
     # STATE 7: BILL_ITEM_COLLECTION (Voice / Image VLM OCR / Text list -> Inventory Check)
     elif state == "BILL_ITEM_COLLECTION":
@@ -1073,21 +1249,17 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
 
         if button_id == "bill_continue" or lower_txt == "continue":
             bill_items = session.get("bill_items") or []
-            user_uid = resolve_whatsapp_unique_id(account=account, wa_id=wa_id, db=db) or ""
             frontend_base = os.getenv("FRONTEND_BASE_URL", "https://vyomplus.onrender.com").rstrip("/")
 
             if bill_items:
-                draft_id = save_bill_draft(user_uid, bill_items)
-                if user_uid:
-                    billing_url = f"{frontend_base}/Mobile%20Billing/index.html?uid={user_uid}&draft={draft_id}"
-                else:
-                    billing_url = f"{frontend_base}/Mobile%20Billing/index.html?draft={draft_id}"
+                draft_id = save_bill_draft(company_uid, bill_items)
+                billing_url = f"{frontend_base}/Mobile%20Billing/index.html?uid={company_uid}&draft={draft_id}"
                 _send_generate_bill_link(wa_id, billing_url, item_count=len(bill_items))
             else:
-                billing_url = f"{frontend_base}/Mobile%20Billing/index.html?uid={user_uid}" if user_uid else f"{frontend_base}/Mobile%20Billing/index.html"
+                billing_url = f"{frontend_base}/Mobile%20Billing/index.html?uid={company_uid}"
                 _send_generate_bill_link(wa_id, billing_url)
 
-            session["state"] = "MAIN_MENU"
+            session["state"] = "COMPANY_HOME"
             session["bill_items"] = []
             save_session(wa_id, session)
             return {"status": "ok", "detail": "sent generate bill link"}
@@ -1097,7 +1269,7 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
             session["state"] = "BILL_ITEM_COLLECTION"
             save_session(wa_id, session)
             send_whatsapp_text(wa_id, "🗑️ *Bill list cleared.*\n\nStarting fresh — let's build a new list:")
-            _send_bill_collection_prompt(wa_id)
+            _send_bill_collection_prompt(wa_id, company_name)
             return {"status": "ok", "detail": "bill list cancelled and restarted"}
 
         extracted_items = []
@@ -1133,13 +1305,12 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
             )
             return {"status": "ok", "detail": f"no items extracted via {pipeline_used} pipeline"}
 
-        user_uid = resolve_whatsapp_unique_id(account=account, wa_id=wa_id, db=db)
         existing_items = session.get("bill_items") or []
         updated_items, batch_avail, batch_unavail = cross_check_and_append_items(
             extracted_items=extracted_items,
             existing_bill_items=existing_items,
             db=db,
-            user_uid=user_uid,
+            user_uid=company_uid,
         )
 
         session["bill_items"] = updated_items
@@ -1157,40 +1328,78 @@ def process_whatsapp_event(body: Dict[str, Any], db: Session):
         return {"status": "ok", "detail": f"processed {pipeline_used} bill list ({len(batch_avail)} available, {len(batch_unavail)} unavailable/deficient)"}
 
     else:
-        clear_session(wa_id)
-        _send_main_menu(wa_id)
-        return {"status": "ok", "detail": "session reset to main menu"}
+        session["state"] = "COMPANY_HOME"
+        save_session(wa_id, session)
+        _send_company_home_menu(wa_id, company_name)
+        return {"status": "ok", "detail": "session reset to company home menu"}
+
 
 # ── Helper Menu Displays ───────────────────────────────────────────────────────
-def _send_main_menu(wa_id: str):
-    """Sends the main menu with only two options: Menu and Logout."""
+def _send_company_gate_menu(wa_id: str):
+    """Sends the post-login gate with two options: Select Company and Logout."""
     send_whatsapp_buttons(
         wa_id,
-        "Welcome to *VyomPlus*!\nSelect an option below to continue:",
+        "Welcome to *VyomPlus*!\nPlease select a company to continue or logout:",
         [
-            {"id": "open_menu",       "title": "📋 Menu"},
-            {"id": "logout_account",  "title": "🔓 Logout"}
+            {"id": "select_company", "title": "🏢 Select Company"},
+            {"id": "logout_account", "title": "🔓 Logout"}
         ]
     )
 
-def _send_actions_drawer_menu(wa_id: str):
-    """Sends the drawer list on WhatsApp with the list of actions: Reports, Upload Invoice, and Generate Bill."""
+
+def _send_company_list_menu(wa_id: str, companies: List[BusinessProfile]):
+    """Sends an interactive list of companies linked to the user."""
+    rows = []
+    for comp in companies[:10]:
+        cname = _company_display_name(comp)
+        desc = comp.gstin if comp.gstin else ("Unregistered" if comp.registration_status == "unregistered" else "Registered")
+        rows.append({
+            "id": f"select_company_uid:{comp.unique_id}",
+            "title": cname[:24],
+            "description": desc[:72],
+        })
     send_whatsapp_list(
         wa_id,
-        body_text="Select an action to proceed:",
+        body_text="Choose a company from your account to work on:",
+        button_text="Choose Company",
+        title="Your Companies",
+        rows=rows
+    )
+
+
+def _send_company_home_menu(wa_id: str, company_name: str):
+    """Sends the company home menu with Select Action and Switch Company."""
+    send_whatsapp_buttons(
+        wa_id,
+        f"🏢 *Active Company:* {company_name}\n\nSelect an action or switch company:",
+        [
+            {"id": "open_menu",      "title": "📋 Select Action"},
+            {"id": "switch_company", "title": "🔄 Switch Company"}
+        ]
+    )
+
+
+def _send_actions_drawer_menu(wa_id: str, company_name: str = ""):
+    """Sends the action menu on WhatsApp: Billing, Upload Invoice, and Reports."""
+    header = f"Actions for *{company_name}*:" if company_name else "Select an action to proceed:"
+    send_whatsapp_list(
+        wa_id,
+        body_text=header,
         button_text="Select Action",
         title="VyomPlus Actions",
         rows=[
-            {"id": "action_reports",        "title": "📊 Reports",         "description": "Inventory, reconciliation & summary"},
-            {"id": "action_upload_invoice", "title": "📩 Upload Invoice",   "description": "Upload invoice photos or PDF files"},
-            {"id": "action_generate_bill",  "title": "🧾 Generate Bill",    "description": "Create and download sales invoice"}
+            {"id": "action_generate_bill",  "title": "🧾 Billing",        "description": "Create and download sales invoice"},
+            {"id": "action_upload_invoice", "title": "📩 Upload Invoice", "description": "Upload invoice photos or PDF files"},
+            {"id": "action_reports",        "title": "📊 Reports",        "description": "Inventory, reconciliation & summary"}
         ]
     )
 
-def _send_bill_collection_prompt(wa_id: str):
+
+def _send_bill_collection_prompt(wa_id: str, company_name: str = ""):
     """Prompts the user to provide an item list via text, voice note, or image, or write continue."""
+    title_suffix = f" ({company_name})" if company_name else ""
     msg = (
-        "🧾 *Generate Bill — Item List*\n\n"
+        f"🧾 *Generate Bill{title_suffix} — Item List*\n\n"
         "You can send your items in any of these ways:\n"
         "1️⃣ *Text List* (e.g. `2 Basmati Rice, 5 Sugar, Cooking Oil`)\n"
         "2️⃣ *Voice Note* 🎤 dictating the items and quantities\n"
@@ -1205,6 +1414,7 @@ def _send_bill_collection_prompt(wa_id: str):
             {"id": "bill_cancel",   "title": "🔄 Start Over"},
         ]
     )
+
 
 def _send_generate_bill_link(wa_id: str, billing_url: str, item_count: int = 0):
     """Sends a link message with a link button (CTA URL) redirecting to the mobile billing module."""
@@ -1232,10 +1442,12 @@ def _send_generate_bill_link(wa_id: str, billing_url: str, item_count: int = 0):
         footer_text="VyomPlus Invoicing"
     )
 
-def _send_report_types_menu(wa_id: str):
+
+def _send_report_types_menu(wa_id: str, company_name: str = ""):
+    body = f"Select the report type for *{company_name}*:" if company_name else "Select the report type you wish to view:"
     send_whatsapp_list(
         wa_id,
-        body_text="Select the report type you wish to view:",
+        body_text=body,
         button_text="Choose Report",
         title="VyomPlus Reports",
         rows=[
@@ -1244,6 +1456,7 @@ def _send_report_types_menu(wa_id: str):
             {"id": "report_summary", "title": "📈 Summary", "description": "Business financial digest"}
         ]
     )
+
 
 def _send_period_select_menu(wa_id: str, report_type: str):
     send_whatsapp_list(

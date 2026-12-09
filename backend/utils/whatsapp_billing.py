@@ -299,12 +299,9 @@ def cross_check_and_append_items(
     Returns:
         (updated_bill_items, batch_available, batch_unavailable_or_deficient)
     """
-    query = db.query(stock)
-    if user_uid:
-        query = query.filter(
-            or_(stock.unique_id == user_uid, stock.unique_id.is_(None), stock.unique_id == "")
-        )
-    stock_rows = query.all()
+    if not user_uid:
+        return list(existing_bill_items or []), [], []
+    stock_rows = db.query(stock).filter(stock.unique_id == user_uid).all()
 
     updated_bill_items = list(existing_bill_items or [])
     batch_available: List[Dict[str, Any]] = []

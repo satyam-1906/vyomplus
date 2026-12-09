@@ -3221,7 +3221,7 @@ def ingest_invoice(payload: WhatsAppIngestInvoiceSchema, background_tasks: Backg
     if file_bytes:
         try:
             from utils.direct_ocr_extractor import ocr_extraction
-            company_names = _get_company_names_for_uid(db, uid)
+            company_names = _get_company_names_for_uid(db, target_uid)
             extracted = ocr_extraction(file_bytes, content_type, schema="voucher", company_names=company_names)
             if isinstance(extracted, dict):
                 reports = extracted.get("reports")

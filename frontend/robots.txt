@@ -4,8 +4,8 @@
 # ─── Default: allow all well-behaved crawlers ───────────────────────────────
 User-agent: *
 Allow: /
-Allow: /terms-of-service.html
-Allow: /privacy-policy.html
+Allow: /TermsOfService/index.html
+Allow: /PrivacyPolicy/index.html
 Allow: /loginNAuth/login.html
 Allow: /loginNAuth/registration.html
 Allow: /loginNAuth/forgot-password.html

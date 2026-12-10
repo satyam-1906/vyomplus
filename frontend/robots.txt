@@ -4,9 +4,12 @@
 # ─── Default: allow all well-behaved crawlers ───────────────────────────────
 User-agent: *
 Allow: /
+Allow: /terms-of-service.html
+Allow: /privacy-policy.html
 Allow: /loginNAuth/login.html
 Allow: /loginNAuth/registration.html
-Allow: /onboarding/onboarding.html
+Allow: /loginNAuth/forgot-password.html
+Allow: /hub/dashboard.html
 Allow: /console/overview/overview.html
 Allow: /console/vouchers/vouchers.html
 Allow: /console/inventory/inventory.html

@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Privacy Policy – VYOM+</title>
+    <link rel="icon" href="favicon.ico" type="image/x-icon">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kumbh+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+    <script>
+        (function() {
+            var t = localStorage.getItem("gst_theme") || "dark";
+            if (t === "light") document.documentElement.classList.add("light-mode");
+        })();
+    </script>
+    <style>
+        :root {
+            --bg-deep: #06140f;
+            --bg-surface: #0a1c17;
+            --bg-card: #0f2620;
+            --border: rgba(213, 240, 246, 0.14);
+            --text-primary: #eae9fc;
+            --text-secondary: #b0c9c4;
+            --text-muted: #7a9a94;
+            --accent: #7cd5b1;
+            --font: 'Kumbh Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+        html.light-mode {
+            --bg-deep: #ebf9f4;
+            --bg-surface: #ffffff;
+            --bg-card: #f0fbf6;
+            --border: rgba(9, 36, 42, 0.14);
+            --text-primary: #040316;
+            --text-secondary: #1a4038;
+            --text-muted: #36665c;
+            --accent: #2a8360;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html { scroll-behavior: smooth; }
+        body {
+            font-family: var(--font);
+            background: var(--bg-deep);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            line-height: 1.7;
+        }
+
+        /* Left Contents Pane */
+        .docs-sidebar {
+            width: 290px;
+            min-width: 290px;
+            background: var(--bg-surface);
+            border-right: 1px solid var(--border);
+            height: 100vh;
+            position: sticky;
+            top: 0;
+            display: flex;
+            flex-direction: column;
+            z-index: 40;
+        }
+        .docs-brand {
+            padding: 16px 18px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .docs-brand-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            text-decoration: none;
+            color: inherit;
+        }
+        .docs-brand-left img {
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            object-fit: cover;
+        }
+        .docs-brand-title {
+            font-size: 14px;
+            font-weight: 700;
+        }
+        .docs-brand-sub {
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+        .docs-toc-label {
+            padding: 14px 18px 8px;
+            font-size: 10.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--text-muted);
+        }
+        .docs-toc {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0 10px 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .toc-link {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            padding: 7px 10px;
+            border-radius: 8px;
+            font-size: 12.5px;
+            color: var(--text-secondary);
+            text-decoration: none;
+            transition: background 0.15s, color 0.15s;
+            line-height: 1.35;
+        }
+        .toc-link:hover {
+            background: var(--bg-card);
+            color: var(--text-primary);
+        }
+        .toc-link.active {
+            background: rgba(124, 213, 177, 0.14);
+            color: var(--accent);
+            font-weight: 600;
+        }
+        .toc-num {
+            flex-shrink: 0;
+            font-weight: 700;
+            opacity: 0.85;
+            min-width: 20px;
+        }
+        .docs-sidebar-footer {
+            padding: 12px 16px;
+            border-top: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .docs-back-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            text-decoration: none;
+        }
+        .docs-back-link:hover { color: var(--accent); }
+        .theme-btn {
+            width: 34px;
+            height: 34px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--bg-card);
+            color: var(--accent);
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Main Documentation Content */
+        .docs-main {
+            flex: 1;
+            min-width: 0;
+            padding: 40px 48px 80px;
+        }
+        .docs-container {
+            max-width: 860px;
+            margin: 0 auto;
+        }
+        .doc-hero {
+            padding-bottom: 24px;
+            margin-bottom: 28px;
+            border-bottom: 1px solid var(--border);
+        }
+        .doc-kicker {
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: var(--accent);
+            margin-bottom: 8px;
+        }
+        .doc-hero h1 {
+            font-size: 2rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            margin-bottom: 8px;
+        }
+        .doc-meta-line {
+            font-size: 13px;
+            color: var(--text-muted);
+        }
+        .meta-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px 0 32px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            overflow: hidden;
+            font-size: 13.5px;
+        }
+        .meta-table th, .meta-table td {
+            padding: 11px 16px;
+            border-bottom: 1px solid var(--border);
+            text-align: left;
+        }
+        .meta-table tr:last-child th, .meta-table tr:last-child td {
+            border-bottom: none;
+        }
+        .meta-table th {
+            width: 180px;
+            color: var(--text-muted);
+            font-weight: 600;
+            background: var(--bg-card);
+        }
+
+        .doc-section {
+            padding-top: 24px;
+            margin-bottom: 32px;
+            scroll-margin-top: 24px;
+        }
+        .doc-section h2 {
+            font-size: 1.3rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            padding-bottom: 10px;
+            margin-bottom: 16px;
+            border-bottom: 1px solid var(--border);
+        }
+        .doc-section h2 .sec-num {
+            color: var(--accent);
+        }
+        .doc-section h3 {
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: var(--accent);
+            margin: 20px 0 10px;
+        }
+        .doc-clause {
+            margin-bottom: 14px;
+            color: var(--text-secondary);
+            font-size: 14.5px;
+        }
+        .clause-num {
+            font-weight: 700;
+            color: var(--text-primary);
+            margin-right: 4px;
+        }
+        .doc-para {
+            margin-bottom: 12px;
+            color: var(--text-secondary);
+            font-size: 14.5px;
+        }
+        .doc-subclause {
+            display: flex;
+            gap: 10px;
+            margin: 8px 0 10px 20px;
+            color: var(--text-secondary);
+            font-size: 14.5px;
+        }
+        .sub-label {
+            font-weight: 600;
+            color: var(--accent);
+            flex-shrink: 0;
+        }
+        .doc-end-marker {
+            margin-top: 32px;
+            padding-top: 16px;
+            border-top: 1px dashed var(--border);
+            text-align: center;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+        .doc-annexure {
+            margin-top: 40px;
+            padding: 24px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+        }
+
+        .mobile-toc-toggle {
+            display: none;
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 60;
+            padding: 10px 14px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            background: var(--bg-card);
+            color: var(--accent);
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+        }
+        @media (max-width: 900px) {
+            .docs-sidebar {
+                position: fixed;
+                left: -300px;
+                transition: left 0.25s ease;
+            }
+            .docs-sidebar.open { left: 0; }
+            .mobile-toc-toggle { display: inline-flex; align-items: center; gap: 6px; }
+            .docs-main { padding: 24px 18px 80px; }
+        }
+    </style>
+</head>
+<body>
+    <aside class="docs-sidebar" id="docs-sidebar">
+        <div class="docs-brand">
+            <a href="index.html" class="docs-brand-left">
+                <img src="web-logo.png" alt="VYOM+">
+                <div>
+                    <div class="docs-brand-title">VYOM+ Docs</div>
+                    <div class="docs-brand-sub">Privacy Policy</div>
+                </div>
+            </a>
+        </div>
+        <div class="docs-toc-label">Table of Contents</div>
+        <nav class="docs-toc" id="docs-toc">
+            <a href="#overview" class="toc-link active" data-target="overview">Document Overview</a><a href="#sec-1" class="toc-link" data-target="sec-1"><span class="toc-num">1.</span><span>Introduction</span></a><a href="#sec-2" class="toc-link" data-target="sec-2"><span class="toc-num">2.</span><span>Definitions and Interpretation</span></a><a href="#sec-3" class="toc-link" data-target="sec-3"><span class="toc-num">3.</span><span>Categories of Personal Information Collected</span></a><a href="#sec-4" class="toc-link" data-target="sec-4"><span class="toc-num">4.</span><span>Sources of Information</span></a><a href="#sec-5" class="toc-link" data-target="sec-5"><span class="toc-num">5.</span><span>Purpose of Data Collection and Processing</span></a><a href="#sec-6" class="toc-link" data-target="sec-6"><span class="toc-num">6.</span><span>Consent and Legal Basis for Processing</span></a><a href="#sec-7" class="toc-link" data-target="sec-7"><span class="toc-num">7.</span><span>Cookies and Tracking Technologies</span></a><a href="#sec-8" class="toc-link" data-target="sec-8"><span class="toc-num">8.</span><span>Sharing and Disclosure of Personal Information</span></a><a href="#sec-9" class="toc-link" data-target="sec-9"><span class="toc-num">9.</span><span>Third-Party Services and External Links</span></a><a href="#sec-10" class="toc-link" data-target="sec-10"><span class="toc-num">10.</span><span>Data Storage and Hosting</span></a><a href="#sec-11" class="toc-link" data-target="sec-11"><span class="toc-num">11.</span><span>Data Retention and Deletion</span></a><a href="#sec-12" class="toc-link" data-target="sec-12"><span class="toc-num">12.</span><span>Data Security Measures</span></a><a href="#sec-13" class="toc-link" data-target="sec-13"><span class="toc-num">13.</span><span>Personal Data Breach Management</span></a><a href="#sec-14" class="toc-link" data-target="sec-14"><span class="toc-num">14.</span><span>User Privacy Rights</span></a><a href="#sec-15" class="toc-link" data-target="sec-15"><span class="toc-num">15.</span><span>Children’s Privacy and Minor Users</span></a><a href="#sec-16" class="toc-link" data-target="sec-16"><span class="toc-num">16.</span><span>Marketing and Promotional Communications</span></a><a href="#sec-17" class="toc-link" data-target="sec-17"><span class="toc-num">17.</span><span>International Data Transfers</span></a><a href="#sec-18" class="toc-link" data-target="sec-18"><span class="toc-num">18.</span><span>Grievance Redressal and Privacy Complaints</span></a><a href="#sec-19" class="toc-link" data-target="sec-19"><span class="toc-num">19.</span><span>Changes to the Privacy Policy</span></a><a href="#sec-20" class="toc-link" data-target="sec-20"><span class="toc-num">20.</span><span>Contact Information</span></a><a href="#annexure" class="toc-link" data-target="annexure"><span class="toc-num">A.</span><span>Annexure (Compliance &amp; Notes)</span></a>
+        </nav>
+        <div class="docs-sidebar-footer">
+            <a href="index.html" class="docs-back-link"><i class="ti ti-arrow-left"></i> Back to Home</a>
+            <button type="button" class="theme-btn theme-toggle-btn" title="Switch Theme"><i class="ti ti-sun"></i></button>
+        </div>
+    </aside>
+
+    <button type="button" class="mobile-toc-toggle" id="mobile-toc-toggle">
+        <i class="ti ti-list"></i> Contents
+    </button>
+
+    <main class="docs-main">
+        <div class="docs-container">
+            <header class="doc-hero" id="overview">
+                <div class="doc-kicker">VYOMPLUS PRIVATE LIMITED &middot; Brand: VYOM+</div>
+                <h1>PRIVACY POLICY</h1>
+                <div class="doc-meta-line">Effective Date: 10-12-2026 &nbsp;|&nbsp; Last Updated: 10-12-2026 &nbsp;|&nbsp; Version 1.0</div>
+            </header>
+
+            <table class="meta-table">
+                <tbody>
+                    <tr><th>Document</th><td>Privacy Policy</td></tr>
+                    <tr><th>Company</th><td>VYOMPLUS PRIVATE LIMITED</td></tr>
+                    <tr><th>CIN</th><td>U58202MH2026PTC477353</td></tr>
+                    <tr><th>Brand</th><td>VYOM+</td></tr>
+                    <tr><th>Website</th><td>https://vyomplus.in</td></tr>
+                    <tr><th>Version</th><td>1.0</td></tr>
+                    <tr><th>Effective date</th><td>10-12-2026</td></tr>
+                    <tr><th>Last updated</th><td>10-12-2026</td></tr>
+                    <tr><th>Governing law</th><td>Laws of the Republic of India</td></tr>
+                </tbody>
+            </table>
+
+            <section class="doc-section" id="sec-1"><h2><span class="sec-num">1.</span> INTRODUCTION</h2><p class="doc-clause"><span class="clause-num">1.1</span> This Privacy Policy (“Policy”) is issued by VYOMPLUS PRIVATE LIMITED (CIN U58202MH2026PTC477353), having its address at Shop No. 3, Trimurti Building, Tatyagharpure Marg, Girgaon, Mumbai, Maharashtra, India (the “Company”, “VyomPlus”, “we”, “us” or “our”), which operates the VYOM+ brand and platform.</p><p class="doc-clause"><span class="clause-num">1.2</span> VyomPlus is an India-based technology company providing AI-powered accounting, billing, invoicing, inventory management, bank reconciliation and GST report preparation software through https://vyomplus.in and [OTHER WEBSITES, WEB OR MOBILE APPLICATIONS, IF ANY] (together, the “Services”).</p><p class="doc-clause"><span class="clause-num">1.3</span> This Policy explains how we collect, receive, use, process, store, share, retain, protect and delete personal information relating to users of the Services and other individuals whose information we handle, and the choices and rights available to you.</p><p class="doc-clause"><span class="clause-num">1.4</span> Scope. This Policy applies to visitors to our Website, individuals who register for or use the Services (including business owners, chartered accountants, accountants and employees granted access to a business account), individuals who contact us, and individuals whose personal information appears in documents that our customers upload to the Services (such as the customer’s own customers, suppliers and employees).</p><p class="doc-clause"><span class="clause-num">1.5</span> Our role. In respect of account, billing, technical, communication and similar information that we collect about our customers and users for our own purposes, we determine the purposes and means of processing. In respect of personal information contained in business records that a customer uploads or enters (“Customer Data”), the customer decides what is uploaded and why, and we process it on the customer’s behalf to provide the Services. Section 14 explains how this affects requests relating to such information.</p><p class="doc-clause"><span class="clause-num">1.6</span> Legal status of this Policy. The Digital Personal Data Protection Act, 2023 (the “DPDP Act”) and the Digital Personal Data Protection Rules, 2025 (the “DPDP Rules”) were notified in 2023 and November 2025 respectively and commence in phases. Section 2.4 sets out which provisions are currently in force. Until the main obligations of the DPDP Act and DPDP Rules commence, we process personal information in accordance with the Information Technology Act, 2000 (the “IT Act”) and the rules made under it. We have prepared this Policy so that it also supports compliance with the DPDP framework when that framework applies in full. Where this Policy describes a right or obligation that arises under the DPDP Act, it applies from the date the relevant provision comes into force and, before that date, as a matter of our voluntary practice.</p><p class="doc-clause"><span class="clause-num">1.7</span> Acknowledgement. By accessing or using the Services you acknowledge that you have read this Policy. Where Applicable Law requires your consent for a particular processing activity, we will seek it separately, as described in Section 6, and it is not obtained merely by your acknowledgement of this Policy.</p><p class="doc-clause"><span class="clause-num">1.8</span> This Policy should be read with our Terms of Service.</p></section><section class="doc-section" id="sec-2"><h2><span class="sec-num">2.</span> DEFINITIONS AND INTERPRETATION</h2><p class="doc-clause"><span class="clause-num">2.1</span> In this Policy:</p><p class="doc-para">“Applicable Law” means all laws, rules, regulations, notifications, directions and orders of any Indian legislature, court or governmental or regulatory authority, as in force from time to time.</p><p class="doc-para">“Board” means the Data Protection Board of India established under the DPDP Act.</p><p class="doc-para">“CERT-In Directions” means the directions issued by the Indian Computer Emergency Response Team under Section 70B(6) of the IT Act on 28 April 2022, as amended or replaced from time to time.</p><p class="doc-para">“Child” means an individual who has not completed the age of eighteen (18) years.</p><p class="doc-para">“Consent” means a free, specific, informed, unconditional and unambiguous indication of a Data Principal’s wishes, given by a clear affirmative action, as required by the DPDP Act once in force.</p><p class="doc-para">“Customer Data” has the meaning given in clause 1.5.</p><p class="doc-para">“Data Fiduciary” means a person who alone or together with others determines the purpose and means of processing of personal data, and “Data Processor” means a person who processes personal data on behalf of a Data Fiduciary.</p><p class="doc-para">“Data Principal” means the individual to whom the personal data relates and, where that individual is a Child, includes the parent or lawful guardian, and, in the case of a person with a disability who has a lawful guardian, includes that lawful guardian.</p><p class="doc-para">“Personal Data” means any data about an individual who is identifiable by or in relation to such data.</p><p class="doc-para">“Processing” means a wholly or partly automated operation or set of operations performed on digital personal data, including collection, recording, organisation, storage, use, sharing, restriction and erasure.</p><p class="doc-para">“Personal Data Breach” means any unauthorised processing of personal data or accidental disclosure, acquisition, sharing, use, alteration, destruction or loss of access to personal data that compromises its confidentiality, integrity or availability.</p><p class="doc-para">“SPDI Rules” means the Information Technology (Reasonable Security Practices and Procedures and Sensitive Personal Data or Information) Rules, 2011.</p><p class="doc-para">“Services” has the meaning given in clause 1.2.</p><p class="doc-para">“Third-Party Processor” means a service provider that processes information on our behalf, as described in Section 8.</p><p class="doc-clause"><span class="clause-num">2.2</span> Interpretation. Headings are for convenience. References to a statute or rule include amendments and replacements. “Including” means “including without limitation”. Terms defined in the DPDP Act and used in this Policy have the meanings given in that Act.</p><p class="doc-clause"><span class="clause-num">2.3</span> Personal information. In this Policy, “personal information” refers to personal data and to any other information about an identifiable individual that is protected under Applicable Law, whether or not digital.</p><p class="doc-clause"><span class="clause-num">2.4</span> Legal framework and commencement status (as at 10 December 2026).</p><p class="doc-para">Instrument Status and effect on this Policy IT Act, 2000 and SPDI Rules, 2011 In force. Sections 43A and 72A of the IT Act and the SPDI Rules currently govern reasonable security practices and handling of sensitive personal data or information, until the corresponding provisions of the DPDP Act take effect. CERT-In Directions, 2022 In force. Require reporting of specified cyber security incidents to CERT-In within six hours of noticing them and the maintenance of specified logs for 180 days within India. DPDP Act, 2023 and DPDP Rules, 2025 – Phase 1 In force. Provisions relating to the short title and definitions and the establishment and functioning of the Data Protection Board (DPDP Rules 1, 2 and 17–21). DPDP Rules – Phase 2 Rule 4 (registration of consent managers) commences twelve months after publication of the DPDP Rules in the Gazette, i.e. in November 2026. DPDP Act and DPDP Rules – Phase 3 The main obligations of Data Fiduciaries and rights of Data Principals (including notice, consent, security safeguards, breach intimation, retention and erasure, children’s data and Data Principal rights) are to commence eighteen months after the date of the enforcement notification, i.e. on or about 13 May 2027. They are not yet enforceable. We describe them in this Policy to explain how we are preparing for them. Consumer Protection Act, 2019; Consumer Protection (E-Commerce) Rules, 2020 In force. Relevant to grievance redressal, transparency and unfair trade practices, to the extent applicable to the Services. IT (Intermediary Guidelines and Digital Media Ethics Code) Rules, 2021 In force. Relevant only to the extent that VyomPlus acts as an “intermediary”.</p><p class="doc-para">The status above reflects the position at the date of this version. We will update this Policy as further provisions commence.</p></section><section class="doc-section" id="sec-3"><h2><span class="sec-num">3.</span> CATEGORIES OF PERSONAL INFORMATION COLLECTED</h2><p class="doc-clause"><span class="clause-num">3.1</span> We collect only the categories of personal information described below. Bracketed items are not currently confirmed as collected and will be completed or removed before publication. Category Collected? Details A. Personal identification Partly Full name of the account holder. [DATE OF BIRTH, AGE OR OTHER IDENTITY DETAILS – CONFIRM WHETHER COLLECTED]. We do not currently describe government identity numbers as collected [CONFIRM]. B. Contact Yes (email, mobile) Email address and mobile number. [RESIDENTIAL OR BUSINESS ADDRESS – CONFIRM WHETHER COLLECTED, e.g. for invoicing]. C. Account Yes Account credentials and authentication information, business or organisation name, GST Identification Number (GSTIN) where provided, user role and permissions, account identifiers and preferences. [USERNAME, IF ANY].</p><p class="doc-para">Category Collected? Details D. Technical Yes IP address, browser and device information, operating system, login timestamps, session and security-related information, error reports and diagnostic information. [DEVICE IDENTIFIERS AND NETWORK INFORMATION – CONFIRM]. E. Usage Yes Application activity and usage logs, feature usage and interaction history, and session information. [BROWSING BEHAVIOUR ON THE WEBSITE – CONFIRM]. F. Financial and transaction Yes (business records); payment data to confirm Customer Data such as sales and purchase invoices, customer and supplier details, billing and transaction records, accounting entries, vouchers, inventory and stock information, bank statements and reconciliation records, GST-related information and supporting documents. For subscriptions: subscription details, billing details, payment status, transaction identifiers and refund information [CONFIRM: WHETHER CARD OR BANK DETAILS ARE HANDLED ONLY BY THE PAYMENT GATEWAY]. We do not store full card numbers or UPI PINs [CONFIRM]. G. Communication Yes Name, contact details, correspondence, support requests, complaints, feedback and other details you voluntarily provide. [SURVEY RESPONSES – CONFIRM]. H. Location Approximate only [CONFIRM] Approximate location derived from IP address. We do not collect precise or GPS location through the Services [CONFIRM]. I. Other As applicable Information in documents uploaded by customers that relates to the customer’s own customers, suppliers, employees or others (for example names, addresses, GSTINs, bank details and tax identifiers appearing on invoices) [CONFIRM ANY ADDITIONAL INTEGRATION-SPECIFIC DATA].</p><p class="doc-clause"><span class="clause-num">3.2</span> Information about third parties in uploaded documents. Customers may upload invoices, receipts, bills, statements and other business documents that contain personal information about other individuals. We process that information only to provide the Services to the customer, as described in this Policy.</p><p class="doc-clause"><span class="clause-num">3.3</span> Sensitive information. Our Services are not designed to collect health, biometric, caste, religious or similar information. Bank account and payment details that may appear in business documents are treated as sensitive personal data or information under the SPDI Rules to the extent those Rules apply, and are handled in accordance with Section 12.</p><p class="doc-clause"><span class="clause-num">3.4</span> We do not knowingly request or require users to provide information beyond what is needed to use the Services.</p></section><section class="doc-section" id="sec-4"><h2><span class="sec-num">4.</span> SOURCES OF INFORMATION</h2><p class="doc-clause"><span class="clause-num">4.1</span> We receive personal information from the following sources:</p><div class="doc-subclause"><span class="sub-label">(a)</span><span>You directly, when you register, complete your profile, enter or upload records, communicate with us or make payments;</span></div><div class="doc-subclause"><span class="sub-label">(b)</span><span>Your business and its authorised users, for example when a business owner invites a chartered accountant, accountant or employee, or when users upload documents containing information about other persons;</span></div><div class="doc-subclause"><span class="sub-label">(c)</span><span>Automatically, through your use of the Services (technical and usage information, and cookies or similar technologies as described in Section 7);</span></div><div class="doc-subclause"><span class="sub-label">(d)</span><span>Third-party service providers, such as payment gateways (payment status and transaction identifiers) and cloud or infrastructure providers (security and diagnostic logs); and</span></div><div class="doc-subclause"><span class="sub-label">(e)</span><span>AI-assisted processing, which generates extracted fields, classifications and suggestions from documents you upload (see Section 5.3).</span></div><p class="doc-clause"><span class="clause-num">4.2</span> We do not purchase personal information about individuals from data brokers [CONFIRM].</p></section><section class="doc-section" id="sec-5"><h2><span class="sec-num">5.</span> PURPOSE OF DATA COLLECTION AND PROCESSING</h2><p class="doc-clause"><span class="clause-num">5.1</span> We process personal information for the specified purposes below. Where a purpose is specific to a category, it is shown in the table in clause 5.2.</p><p class="doc-clause"><span class="clause-num">5.2</span> Purpose and processing disclosures. Category Why we process it How it is processed Who may receive it Retention Account, contact and identification Create and manage accounts; authenticate users; assign roles and permissions; communicate service, security and subscription notices; support Stored in our database; used for log-in and access control Our hosting and infrastructure providers; users the account owner authorises (limited) While the account is active, plus [RETENTION PERIOD AFTER CLOSURE] Business and financial records (Customer Data) Provide accounting, billing, invoicing, inventory, bank reconciliation and GST report preparation; extraction, validation and ITC categorisation Uploaded documents stored in Amazon Web Services (AWS) S3; AI-assisted extraction and classification; reports generated AWS (storage); Google Gemini API (AI processing); users authorised by the account owner While the subscription is active and for [EXPORT AND RETENTION PERIOD] after expiry or termination, subject to Section 11 Technical and usage Maintain security, detect misuse and fraud, diagnose errors, measure performance and improve the Services Logs and diagnostics collected automatically; analysed in aggregate and individually for security Hosting, security and monitoring providers [CONFIRM ANALYTICS PROVIDERS] [LOG RETENTION PERIOD – NOT LESS THAN PERIODS REQUIRED BY CERT-IN DIRECTIONS] Subscription, payment and refund Process payments, issue invoices, handle refunds and disputes, meet tax and accounting obligations Transaction identifiers and status recorded; payment data handled by gateway [PAYMENT GATEWAY]; our accountants and auditors; tax authorities where required [TAX AND ACCOUNTING RECORD RETENTION PERIOD – NOT LESS THAN LEGALLY REQUIRED]</p><p class="doc-para">Category Why we process it How it is processed Who may receive it Retention Communications and support Respond to enquiries, complaints and feedback; improve support Stored in support tools or email [SUPPORT TOOL OR EMAIL PROVIDER] [SUPPORT RECORD RETENTION PERIOD] Location (approximate) Security and fraud prevention; [OTHER PURPOSE – CONFIRM] Derived from IP address As for technical data As for technical data</p><p class="doc-clause"><span class="clause-num">5.3</span> AI-assisted processing. We use artificial intelligence to assist customers with invoice processing, information extraction, classification and ITC categorisation. To provide these functions, information in uploaded documents may be transmitted to Google’s Gemini API. AI outputs may be inaccurate and are suggestions that the customer must review. We do not use AI to make decisions about individuals that produce legal effects on them without human review by the customer [CONFIRM]. We do not use customer financial documents or business records to train or fine-tune our own AI models. [CONFIRM: GEMINI API PLAN, DATA-USE AND RETENTION SETTINGS – NO STATEMENT IS MADE ABOUT PROVIDER-SIDE TRAINING UNTIL VERIFIED.]</p><p class="doc-clause"><span class="clause-num">5.4</span> Other purposes. We also process personal information to: detect suspicious activity, prevent misuse and protect our infrastructure; maintain service and security records; enforce our Terms of Service and protect our legal rights; and comply with Applicable Law and lawful requests from authorities.</p><p class="doc-clause"><span class="clause-num">5.5</span> Purpose limitation. We do not use customer financial documents for unrelated advertising or commercial profiling. If we wish to use personal information for a new purpose that is not compatible with those described here, we will give notice and, where Applicable Law requires, obtain fresh consent first.</p><p class="doc-clause"><span class="clause-num">5.6</span> Anonymised or aggregated data. [CONFIRM WHETHER THE COMPANY USES ANONYMISED OR AGGREGATED DATA FOR ANALYTICS OR PRODUCT IMPROVEMENT. IF NOT, THIS CLAUSE WILL BE DELETED.]</p></section><section class="doc-section" id="sec-6"><h2><span class="sec-num">6.</span> CONSENT AND LEGAL BASIS FOR PROCESSING</h2><p class="doc-clause"><span class="clause-num">6.1</span> Present position. Until the main provisions of the DPDP Act commence, we process personal information on the following bases: (a) where processing is necessary to perform our contract with the customer (for example, providing the Services subscribed to); (b) with your consent where Applicable Law requires it (for example, for non-essential cookies or direct marketing, and, where the SPDI Rules apply, for collection of sensitive personal data or information); and</p><div class="doc-subclause"><span class="sub-label">(c)</span><span>where necessary to comply with Applicable Law or protect against fraud and security threats.</span></div><p class="doc-clause"><span class="clause-num">6.2</span> Position when the DPDP Act applies in full. Once the relevant provisions commence, we will process personal data in India (or personal data of Data Principals in India) only: (a) for a lawful purpose for which the Data Principal has given consent; or (b) for a “certain legitimate use” recognised in Section 7 of the DPDP Act, such as where a person voluntarily provides personal data for a specified purpose and does not indicate that they do not consent to its use, for compliance with law or an order of a court or authority, or for responding to a medical emergency or a threat to life. We will not treat bundled or uninformed acceptance as valid consent.</p><p class="doc-clause"><span class="clause-num">6.3</span> How we obtain consent. When consent is required, we will request it through a clear, plain-language notice, separate from other terms, that states the personal data and purpose, how you can exercise your rights and withdraw consent, and how to complain to the Board. The notice will be available in English [AND OTHER LANGUAGES SPECIFIED IN THE EIGHTH SCHEDULE TO THE CONSTITUTION, IF OFFERED]. Consent will be given by a clear affirmative action, such as ticking an unticked box or clicking an “I agree” button. Pre-ticked boxes and silence are not consent.</p><p class="doc-clause"><span class="clause-num">6.4</span> How consent is recorded. We will record the date and time of consent, the version of the notice shown, the purposes consented to, and the account or identifier involved, and will keep the record for as long as the processing continues and for the period required by Applicable Law.</p><p class="doc-clause"><span class="clause-num">6.5</span> Withdrawal of consent. You may withdraw consent at any time, with a process as easy as giving it, by [CONSENT WITHDRAWAL METHOD, e.g. ACCOUNT SETTINGS OR EMAIL TO PRIVACY CONTACT]. Withdrawal does not affect the lawfulness of processing carried out before withdrawal. After withdrawal, we will within a reasonable time cease, and cause our Third-Party Processors to cease, processing for the purpose concerned, unless processing is required or permitted by law. Withdrawal may mean we can no longer provide features that depend on that processing, and you will bear the consequences of withdrawal as provided in the DPDP Act. Withdrawal of consent is not itself a termination of your subscription or a claim for refund, which are governed by the Terms of Service.</p><p class="doc-clause"><span class="clause-num">6.6</span> Fresh consent. We will seek fresh consent where we propose to process personal data for a new purpose, where the categories of data change materially, or where Applicable Law otherwise requires.</p><p class="doc-clause"><span class="clause-num">6.7</span> Information about other individuals. Where a customer uploads personal information of other individuals, the customer is responsible for having the authority, notice, consent or other lawful basis needed to share it with us, as stated in the Terms of Service. We process that information on the customer’s behalf for the purposes of the Services.</p><p class="doc-clause"><span class="clause-num">6.8</span> Mandatory information. Certain information (such as an email address and business name) is necessary to create an account and provide the Services. If you decline to provide it, we may be unable to provide the Services.</p></section><section class="doc-section" id="sec-7"><h2><span class="sec-num">7.</span> COOKIES AND TRACKING TECHNOLOGIES</h2><p class="doc-clause"><span class="clause-num">7.1</span> Our Website or application may use cookies, session identifiers and similar technologies to maintain user sessions, facilitate authentication, improve functionality, maintain security and understand service performance.</p><p class="doc-clause"><span class="clause-num">7.2</span> Categories. Category Purpose Consent Strictly necessary Log-in and session management, security, load balancing No consent needed Functional [CONFIRM] Remember preferences [CONFIRM] Analytics / performance [CONFIRM PROVIDER] Understand use and performance of the Services Consent where Applicable Law requires</p><p class="doc-para">Category Purpose Consent Advertising / marketing [CONFIRM: NONE USED] None currently claimed Not applicable unless introduced</p><p class="doc-clause"><span class="clause-num">7.3</span> You may manage or disable cookies through your browser settings. Disabling essential cookies may prevent some features from working. Where Applicable Law requires, we will seek consent for non-essential cookies before placing them.</p><p class="doc-clause"><span class="clause-num">7.4</span> We do not use cookies or similar technologies for targeted advertising directed at Children or for tracking or behavioural monitoring of Children.</p><p class="doc-clause"><span class="clause-num">7.5</span> We do not currently respond to “Do Not Track” browser signals [CONFIRM].</p></section><section class="doc-section" id="sec-8"><h2><span class="sec-num">8.</span> SHARING AND DISCLOSURE OF PERSONAL INFORMATION</h2><p class="doc-clause"><span class="clause-num">8.1</span> We do not sell customer financial data or personal information to third parties. We disclose personal information only as described in this Section, and not for the third parties’ own advertising.</p><p class="doc-clause"><span class="clause-num">8.2</span> Technology and infrastructure providers (Third-Party Processors). We share relevant information with service providers that help us operate the Services: Provider type Provider Information and purpose Cloud storage and infrastructure Amazon Web Services (AWS), including S3 storage [AWS REGIONS – CONFIRM] Uploaded invoices and related documents; hosting and infrastructure AI processing Google (Gemini API) Information in uploaded documents, for extraction, analysis and ITC categorisation Database and application hosting [DATA HOSTING PROVIDER] Application data and account information Payment processing [PAYMENT GATEWAY] Payment status, transaction identifiers; payment instrument details processed by the gateway Communications [EMAIL / SMS / SUPPORT TOOL PROVIDERS] Contact details and message content Analytics and monitoring [ANALYTICS / MONITORING PROVIDERS, IF ANY] Technical and usage information Authentication [AUTHENTICATION PROVIDER, IF ANY] Authentication information</p><p class="doc-clause"><span class="clause-num">8.3</span> Our Third-Party Processors process information only on our instructions and as necessary to provide their services to us, and are bound by contractual and legal obligations including confidentiality and security [CONFIRM CONTRACTUAL TERMS IN PLACE]. When the DPDP Act applies in full, we will remain responsible for personal data processed by a Data Processor on our behalf and will use only processors under a valid contract.</p><p class="doc-clause"><span class="clause-num">8.4</span> Customer-authorised users. A business owner may grant access to other individuals, including chartered accountants, accountants and employees, through role-based access. The information such users can see depends on the permissions the business owner grants. The business owner is responsible for granting, reviewing and revoking access.</p><p class="doc-clause"><span class="clause-num">8.5</span> Legal and regulatory disclosure. We may disclose information where reasonably necessary to comply with Applicable Law or legal process, respond to lawful requests of governmental, regulatory or law enforcement authorities, protect the rights, property or security of VyomPlus, its customers or others, and investigate suspected fraud, misuse or security incidents. We will, where lawful, limit disclosure to what is required.</p><p class="doc-clause"><span class="clause-num">8.6</span> Business transfers. If we are involved in a merger, acquisition, restructuring or sale of assets, personal information may be transferred to the successor, which will be bound to honour this Policy as it applies to that information, and we will notify you of any material change in who controls your information.</p><p class="doc-clause"><span class="clause-num">8.7</span> Business partners. We do not share personal information with business partners for their independent marketing [CONFIRM].</p></section><section class="doc-section" id="sec-9"><h2><span class="sec-num">9.</span> THIRD-PARTY SERVICES AND EXTERNAL LINKS</h2><p class="doc-clause"><span class="clause-num">9.1</span> The Services may integrate with, or link to, third-party platforms, applications or websites, such as the GST portal, banks and payment gateways. We do not control the independent privacy practices of those third parties and this Policy does not apply to them.</p><p class="doc-clause"><span class="clause-num">9.2</span> Where a feature of the Services connects to your account with a third party, we will do so only after your express authorisation, and only to the extent necessary for the feature [CONFIRM ANY SUCH INTEGRATIONS].</p><p class="doc-clause"><span class="clause-num">9.3</span> We do not access your GST portal account, and we do not file GST returns on your behalf, unless we expressly introduce such a feature under a separate agreement and in accordance with Applicable Law.</p><p class="doc-clause"><span class="clause-num">9.4</span> We encourage you to review the privacy policies and terms of any third-party service before using it.</p></section><section class="doc-section" id="sec-10"><h2><span class="sec-num">10.</span> DATA STORAGE AND HOSTING</h2><p class="doc-clause"><span class="clause-num">10.1</span> We use third-party cloud infrastructure to store and process information necessary to operate the Services. Uploaded invoices and related documents are stored using Amazon Web Services (AWS) S3 infrastructure. Other application information is stored in our database and supporting infrastructure [DATA HOSTING PROVIDER AND REGION].</p><p class="doc-clause"><span class="clause-num">10.2</span> Data location: [CONFIRM THE AWS REGION AND DATABASE HOSTING LOCATION. WE DO NOT STATE THAT ALL DATA IS STORED IN INDIA UNLESS CONFIRMED.]</p><p class="doc-clause"><span class="clause-num">10.3</span> Information may be processed or stored through third-party service providers whose infrastructure or operations are located in India or other jurisdictions, as described in Section 17.</p><p class="doc-clause"><span class="clause-num">10.4</span> Logs required to be retained under the CERT-In Directions are maintained within India for the period required [CONFIRM].</p></section><section class="doc-section" id="sec-11"><h2><span class="sec-num">11.</span> DATA RETENTION AND DELETION</h2><p class="doc-clause"><span class="clause-num">11.1</span> General rule. We retain personal information only for as long as reasonably necessary to provide the Services, maintain customer accounts, fulfil contractual obligations, resolve disputes, maintain security and operational records, and comply with Applicable Law. When the purpose for which the information was collected is no longer served, and retention is not required by law, we will erase it or anonymise it, and will cause our Third-Party Processors to do the same.</p><p class="doc-clause"><span class="clause-num">11.2</span> Retention periods. Information Retention period Basis Account and contact information [RETENTION PERIOD] after account closure Contract; legal claims; security Customer Data (business records) During subscription; and [EXPORT AND RETENTION PERIOD] after expiry or termination, then deleted unless retention is required by law Contract; customer’s export needs Billing, invoice and refund records [PERIOD – NOT LESS THAN LEGALLY REQUIRED FOR ACCOUNTING AND TAX] Companies Act, 2013; tax laws Security and access logs [PERIOD – AT LEAST 180 DAYS WITHIN INDIA UNDER CERT-IN DIRECTIONS] CERT-In Directions; security. When the DPDP Rules apply in full, certain traffic data and logs must be retained for at least one year for specified purposes [VERIFY AGAINST THE FINAL RULES]. Support and complaint records [PERIOD] Dispute resolution; service improvement Backups [BACKUP RETENTION PERIOD], after which backups are overwritten or deleted Disaster recovery</p><p class="doc-clause"><span class="clause-num">11.3</span> Account closure and deletion requests. When a customer closes an account or its subscription ends, information may be retained for a reasonable period where necessary for legal, security, backup or operational purposes. You may request deletion by contacting us. We will assess the request in accordance with Applicable Law, our contractual obligations and legitimate retention requirements, and will tell you if we cannot comply in full and why.</p><p class="doc-clause"><span class="clause-num">11.4</span> Deletion procedure. Where we delete personal information, we will remove it from active systems [WITHIN DELETION PERIOD] and from backups when they are next overwritten or deleted under our backup-retention procedures. [CONFIRM ACTUAL DELETION AND BACKUP PROCEDURE. NO SPECIFIC DELETION PROMISE IS MADE UNTIL CONFIRMED.]</p><p class="doc-clause"><span class="clause-num">11.5</span> Legal exceptions. We may retain information where necessary to comply with Applicable Law, comply with a court or authority’s order, establish or defend legal claims, prevent fraud, or for the other reasons stated in the DPDP Act.</p><p class="doc-clause"><span class="clause-num">11.6</span> Prior notice of erasure. If and when Applicable Law requires us to give notice before erasing personal data after a period of inactivity, we will give it at least forty-eight (48) hours</p><p class="doc-para">beforehand [APPLICABLE ONLY TO CLASSES OF DATA FIDUCIARY SPECIFIED IN THE DPDP RULES; NOT CURRENTLY ASSESSED AS APPLICABLE TO THE COMPANY – CONFIRM].</p></section><section class="doc-section" id="sec-12"><h2><span class="sec-num">12.</span> DATA SECURITY MEASURES</h2><p class="doc-clause"><span class="clause-num">12.1</span> We endeavour to implement reasonable security safeguards to protect personal information against unauthorised access, alteration, disclosure, destruction or loss. These safeguards are designed to be appropriate to the nature of the information and the risks, and, once the DPDP Rules apply in full, to meet the minimum safeguards they prescribe. Measures include, as confirmed by the Company: Measure Description / status Role-based access control Access to information is limited by user roles and permissions. Staff access is restricted to personnel who need it [CONFIRM]. Authentication and password protection Authentication and access management are used [CONFIRM: PASSWORD HASHING, MULTI-FACTOR AUTHENTICATION]. Encryption [CONFIRM: ENCRYPTION IN TRANSIT AND AT REST. NOT CLAIMED UNTIL VERIFIED.] Secure communication Secure communication protocols are used for the Services [CONFIRM TLS VERSION]. Network and infrastructure security Restricted infrastructure access [CONFIRM FIREWALLS, NETWORK SEGREGATION]. Monitoring and logging System monitoring and security logs are maintained. Vulnerability management [CONFIRM: VULNERABILITY SCANNING, PATCHING AND PENETRATION TESTING] Backup and recovery Appropriate backup and recovery procedures are maintained [CONFIRM FREQUENCY AND TESTING]. Vendor assessment We select third-party providers with reasonable care and contract with them on appropriate terms [CONFIRM VENDOR SECURITY REVIEW PROCESS]. Personnel [CONFIRM: CONFIDENTIALITY AGREEMENTS AND PRIVACY TRAINING FOR STAFF]</p><p class="doc-clause"><span class="clause-num">12.2</span> No electronic storage or transmission system can be guaranteed to be completely secure, and we cannot guarantee the absolute security of information.</p><p class="doc-clause"><span class="clause-num">12.3</span> Your part. You are responsible for keeping your credentials confidential, using strong passwords, assigning access permissions carefully and revoking access when it is no longer needed. We are not responsible for unauthorised disclosure resulting from a customer’s improper allocation or sharing of credentials, except to the extent caused by our own breach of applicable obligations.</p></section><section class="doc-section" id="sec-13"><h2><span class="sec-num">13.</span> PERSONAL DATA BREACH MANAGEMENT</h2><p class="doc-clause"><span class="clause-num">13.1</span> We maintain procedures for identifying, investigating, containing and remediating security incidents and Personal Data Breaches [CONFIRM INCIDENT RESPONSE PLAN].</p><p class="doc-clause"><span class="clause-num">13.2</span> Process. On becoming aware of an incident we will: (a) assess and verify it; (b) contain it and prevent further loss; (c) investigate its cause, nature, extent and affected data; (d) make the notifications required by law; and (e) remediate by fixing the cause, restoring systems and taking steps to reduce recurrence.</p><p class="doc-clause"><span class="clause-num">13.3</span> Regulatory reporting. (a) Under the CERT-In Directions (in force now), we will report specified cyber security incidents to CERT-In within six (6) hours of noticing them or being notified of them. (b) When the relevant provisions of the DPDP Act and DPDP Rules commence, on becoming aware of a Personal Data Breach we will intimate the Board without delay and, within the period prescribed by the DPDP Rules, provide further detailed information to the Board, and we will inform each affected Data Principal without delay, in plain language, of the nature, extent, timing and likely consequences of the breach, the mitigation measures taken, safety steps they may take, and a contact person for queries. (c) We will also make any notification required to a customer on whose behalf we process Customer Data, so that the customer can meet its own obligations.</p><p class="doc-clause"><span class="clause-num">13.4</span> Customers should notify us immediately if they suspect compromise of their credentials or account, using the contact details in Section 20.</p></section><section class="doc-section" id="sec-14"><h2><span class="sec-num">14.</span> USER PRIVACY RIGHTS</h2><p class="doc-clause"><span class="clause-num">14.1</span> Rights now. Under the IT Act and the SPDI Rules, where they apply, a provider of information may review the information they have provided and have inaccurate or deficient information corrected, and may withdraw consent given to collection of sensitive personal data or information. We honour these requests, and the requests described in clause 14.2, through our privacy contact.</p><p class="doc-clause"><span class="clause-num">14.2</span> Rights under the DPDP Act (from commencement of the relevant provisions). Once in force, a Data Principal has the following rights in relation to personal data processed by a Data Fiduciary, subject to the limits in the DPDP Act and DPDP Rules: Right Description Access to information To obtain a summary of the personal data being processed and the processing activities, the identities of all other Data Fiduciaries and Data Processors with whom the data has been shared and a description of the data shared, and any other information related to the data and its processing as prescribed. This right does not extend to disclosures to authorities for prevention, detection or investigation of offences where the law restricts disclosure. Correction and completion To have inaccurate or misleading personal data corrected and incomplete data completed, where consent was the basis for processing or the data was processed for a purpose described in the Act. Erasure To have personal data erased unless retention is necessary for the specified purpose or for compliance with law. Withdrawal of consent To withdraw consent at any time, as easily as it was given. Grievance redressal To have grievances readily addressed by the Data Fiduciary, and, before approaching the Board, to use the grievance mechanism in Section 18. Nomination To nominate another individual who may exercise these rights on the Data Principal’s death or incapacity.</p><p class="doc-clause"><span class="clause-num">14.3</span> Duties of Data Principals. Under the DPDP Act, a Data Principal must comply with applicable law, must not impersonate another person, must not suppress material information when providing data for official documents, must not register a false or frivolous grievance or complaint, and must provide only verifiably authentic information when exercising the right to correction or erasure.</p><p class="doc-clause"><span class="clause-num">14.4</span> How to exercise your rights. Send a request to [PRIVACY EMAIL] (or through [ACCOUNT SETTINGS]) with enough information to verify your identity and describe the request. We may ask for verification and may decline requests that are manifestly unfounded, cannot be verified, would affect others’ rights, or are not permitted by law, with reasons. We will respond within the period required by Applicable Law and, in any event, endeavour to respond within [RESPONSE PERIOD].</p><p class="doc-clause"><span class="clause-num">14.5</span> Customer Data. Where personal information is contained in Customer Data and processed by us on behalf of a business customer, the request should be directed to that customer as the party that determines the purposes of processing. We will give the customer reasonable assistance, and if you send such a request to us we may forward it to the relevant customer.</p><p class="doc-clause"><span class="clause-num">14.6</span> Complaints to the Board. Once the Board’s complaint functions are operational for the relevant provisions, if you are not satisfied with our response, you may complain to the Data Protection Board of India in the manner prescribed, after exhausting our grievance redressal mechanism.</p><p class="doc-clause"><span class="clause-num">14.7</span> Other rights. Nothing in this Policy limits any right you have under Applicable Law, including the Consumer Protection Act, 2019.</p></section><section class="doc-section" id="sec-15"><h2><span class="sec-num">15.</span> CHILDREN’S PRIVACY AND MINOR USERS</h2><p class="doc-clause"><span class="clause-num">15.1</span> Definition. Under the DPDP Act, a “child” is an individual below eighteen (18) years of age.</p><p class="doc-clause"><span class="clause-num">15.2</span> Our Services are for businesses. The Services are designed for businesses, professionals and organisations and are not intended to be used independently by Children. We do not knowingly seek to collect personal information directly from Children, and our registration process requires users to confirm that they are at least eighteen years old [CONFIRM AGE CONFIRMATION MECHANISM].</p><p class="doc-clause"><span class="clause-num">15.3</span> Rules when the DPDP Act applies in full. If we were to process personal data of a Child, we would first obtain verifiable consent of the Child’s parent or lawful guardian using the methods prescribed in the DPDP Rules; we would not undertake any processing that is likely to cause a detrimental effect on the well-being of a Child; and we would not undertake tracking or behavioural monitoring of Children or targeted advertising directed at Children. The statutory exemptions from some of these requirements for specified classes of Data Fiduciaries and purposes, as set out in the DPDP Rules, are not relied on by us at present.</p><p class="doc-clause"><span class="clause-num">15.4</span> Incidental information about Children. Documents uploaded by customers may incidentally contain the personal information of a Child (for example, an invoice naming a minor). The customer is responsible for having a lawful basis to upload such information, and we process it only to provide the Services.</p><p class="doc-clause"><span class="clause-num">15.5</span> If we learn that we have collected personal information of a Child in breach of Applicable Law, we will take appropriate steps, including deleting the information and closing the account where appropriate.</p></section><section class="doc-section" id="sec-16"><h2><span class="sec-num">16.</span> MARKETING AND PROMOTIONAL COMMUNICATIONS</h2><p class="doc-clause"><span class="clause-num">16.1</span> We use your contact details to send service communications, such as updates about the Services, security notices, subscription and billing information, and responses to your requests. These are necessary to provide the Services and are not marketing.</p><p class="doc-clause"><span class="clause-num">16.2</span> [CONFIRM WHETHER THE COMPANY SENDS MARKETING OR PROMOTIONAL COMMUNICATIONS.] If we do, we will send them only with your consent where required, will identify them as promotional, and will offer a simple means to opt out in each message or through [ACCOUNT SETTINGS]. We will honour opt-outs and comply with the Telecom Commercial Communications Customer Preference Regulations, 2018 for commercial messages sent by telephone or SMS, to the extent they apply.</p><p class="doc-clause"><span class="clause-num">16.3</span> We do not use customer financial documents or business records for advertising or marketing, and we do not share personal information with third parties for their marketing purposes.</p></section><section class="doc-section" id="sec-17"><h2><span class="sec-num">17.</span> INTERNATIONAL DATA TRANSFERS</h2><p class="doc-clause"><span class="clause-num">17.1</span> Information may be processed or stored through third-party service providers whose infrastructure or operations are located in India or other jurisdictions. For example, AI processing by Google’s Gemini API and cloud storage on AWS may involve processing outside India depending on the service configuration [CONFIRM LOCATIONS].</p><p class="doc-clause"><span class="clause-num">17.2</span> Applicable restrictions. Section 16 of the DPDP Act permits transfer of personal data outside India except to any country or territory that the Central Government may restrict by notification. As at the date of this Policy, no such restriction has been notified [VERIFY AT PUBLICATION]. The DPDP Rules provide that personal data processed in India or outside India in connection with offering goods or services to Data Principals in India may be transferred only subject to requirements the Central Government may specify. Sector-specific law that imposes stricter data localisation requirements will continue to apply, and the DPDP Act does not diminish such law. The CERT-In Directions require certain logs to be held within India.</p><p class="doc-clause"><span class="clause-num">17.3</span> Safeguards. Where information is transferred or processed outside India, we will take the steps required under Applicable Law and our contractual obligations, including contractual terms with the service provider requiring appropriate protection and use of the information only to provide services to us [CONFIRM].</p><p class="doc-clause"><span class="clause-num">17.4</span> We do not represent that all information is stored exclusively within India.</p></section><section class="doc-section" id="sec-18"><h2><span class="sec-num">18.</span> GRIEVANCE REDRESSAL AND PRIVACY COMPLAINTS</h2><p class="doc-clause"><span class="clause-num">18.1</span> Grievance Officer. For privacy-related questions, requests, complaints or grievances, please contact:</p><p class="doc-para">Name [GRIEVANCE OFFICER NAME]</p><p class="doc-para">Designation [GRIEVANCE OFFICER DESIGNATION]</p><p class="doc-para">Email [PRIVACY / GRIEVANCE EMAIL]</p><p class="doc-para">Telephone [TELEPHONE NUMBER]</p><p class="doc-para">Address VYOMPLUS PRIVATE LIMITED, Shop No. 3, Trimurti Building, Tatyagharpure Marg, Girgaon, Mumbai, Maharashtra, India – [PIN CODE]</p><p class="doc-para">Hours [OFFICE HOURS]</p><p class="doc-clause"><span class="clause-num">18.2</span> Data Protection Officer or contact person. [CONFIRM WHETHER A DATA PROTECTION OFFICER IS REQUIRED OR APPOINTED. IF THE COMPANY IS NOT A SIGNIFICANT DATA FIDUCIARY, A DPO IS NOT MANDATORY; BUT THE PUBLISHED CONTACT DETAILS OF A PERSON WHO CAN ANSWER QUESTIONS ABOUT PROCESSING ARE REQUIRED WHEN THE DPDP RULES COMMENCE.]</p><p class="doc-clause"><span class="clause-num">18.3</span> Process and timelines. We will acknowledge a complaint within forty-eight (48) hours of receipt and will redress it within one (1) month, or within any shorter period prescribed by Applicable Law. When the relevant DPDP Rules commence, we will respond to grievances within the period prescribed by those Rules, which may not exceed ninety (90) days [VERIFY AT COMMENCEMENT].</p><p class="doc-clause"><span class="clause-num">18.4</span> Escalation. If you are not satisfied, you may write to [ESCALATION CONTACT]. You may also approach the Data Protection Board of India once its complaint functions apply, and any court, consumer commission or authority with jurisdiction.</p></section><section class="doc-section" id="sec-19"><h2><span class="sec-num">19.</span> CHANGES TO THE PRIVACY POLICY</h2><p class="doc-clause"><span class="clause-num">19.1</span> We may amend this Policy from time to time to reflect changes in the Services, technology, business practices or Applicable Law, including the phased commencement of the DPDP Act and DPDP Rules. We expect to update this Policy before 13 May 2027.</p><p class="doc-clause"><span class="clause-num">19.2</span> We will publish the updated Policy on the Website with a revised effective date and version number. For material changes, we will give you notice by email or through the Services at least [NOTICE PERIOD] days before they take effect, and where Applicable Law requires your consent for the change (for example, a new purpose), we will obtain it before applying the change to you.</p><p class="doc-clause"><span class="clause-num">19.3</span> Previous versions are available on request [CONFIRM].</p></section><section class="doc-section" id="sec-20"><h2><span class="sec-num">20.</span> CONTACT INFORMATION</h2><p class="doc-para">Legal name VYOMPLUS PRIVATE LIMITED</p><p class="doc-para">Brand VYOM+</p><p class="doc-para">CIN U58202MH2026PTC477353</p><p class="doc-para">Address Shop No. 3, Trimurti Building, Tatyagharpure Marg, Girgaon, Mumbai, Maharashtra, India – [PIN CODE]</p><p class="doc-para">Website https://vyomplus.in Privacy and grievance email [PRIVACY EMAIL] Business email [OFFICIAL BUSINESS EMAIL]</p><p class="doc-para">Telephone [TELEPHONE NUMBER]</p><p class="doc-end-marker">— End of Privacy Policy —</p></section>
+
+            <section class="doc-section doc-annexure" id="annexure"><h2>ANNEXURE Not part of the Privacy Policy. For internal and legal-review use only. Remove before publication. INFORMATION REQUIRED FROM VYOMPLUS PRIVATE LIMITED A. Company and contact details 1. Confirmation whether the supplied address is the registered office or an operating address, and PIN code. 2. Official privacy and grievance email, business email and telephone number; effective date, last- updated date and final version. 3. Grievance Officer name, designation, contact details and hours; escalation contact; whether a Data Protection Officer or privacy contact person is appointed. 4. Other websites, web or mobile applications operated under VYOM+. B. Data categories actually collected 5. Whether date of birth, age, residential or business address, government identification numbers, username or any other identity detail is collected. 6. Whether device identifiers, network information, browsing behaviour on the Website or survey responses are collected. 7. Whether any precise or GPS location is collected; confirmation that location is limited to approximate location from IP address, if so. 8. Which payment data the Company handles (if any) versus the payment gateway; the payment gateway’s name. 9. Any integration-specific data (bank feeds, accounting software, GST portal, e-invoicing, e-way bill or messaging APIs). C. Processing practices 10. Gemini API plan, contractual terms, data-use, logging and retention settings; whether any human review of AI outputs occurs; whether outputs affect individuals without human review. 11. Hosting providers and locations for AWS S3 (region), the database and application servers; all other sub-processors (email, SMS, analytics, monitoring, support, authentication). 12. Whether anonymised or aggregated data is used for analytics or product improvement. 13. Whether marketing communications are sent, by what channels, and the opt-out method. 14. Cookies and similar technologies actually used, categories, providers, and consent mechanism. 15. How consent is collected, recorded and withdrawn in the product (checkbox, timestamp, versioning). 16. Age-confirmation mechanism at registration. D. Retention, security and incidents 17. Retention periods for each category, including account data after closure, Customer Data after expiry, billing records, logs and support records. 18. Backup frequency, backup retention and deletion procedure, and time for deletion from active systems.</h2><p class="doc-para">19. Actual security controls: encryption in transit and at rest, password hashing, multi-factor authentication, access logging, vulnerability scanning, penetration testing, staff training and vendor assessments. 20. Written incident response plan, CERT-In point of contact, and where security logs are stored. 21. Contractual terms in place with each processor and whether data-processing terms with Google and AWS have been accepted. 22. Process and time within which rights requests will be answered, and identity verification steps. INTERNAL PRIVACY COMPLIANCE CHECKLIST Before publication (now) 1. Replace all placeholders; remove any statement that cannot be verified (encryption, deletion, storage location). 2. Align the Terms of Service and this Policy on retention, export period, AI processing and grievance timelines. 3. Put a registration checkbox or equivalent mechanism for acceptance of the Terms and acknowledgement of this Policy, and record it with timestamp and version. 4. Implement a cookie banner with a consent log if non-essential cookies are used. 5. Publish the Grievance Officer’s details on the Website and set up a complaint register with 48- hour acknowledgement and one-month resolution tracking. 6. Maintain CERT-In compliance: a named point of contact, six-hour reporting procedure and log retention for 180 days within India. 7. Maintain reasonable security practices under section 43A and the SPDI Rules, including a written information security policy. Before 13 May 2027 (main DPDP obligations) 8. Complete a data inventory and map data flows, including documents sent to Gemini and stored in AWS S3. 9. Decide the Company’s role per processing activity (Data Fiduciary or Data Processor), and put data-processing agreements in place with business customers and with every sub-processor. 10. Prepare the standalone itemised notice required for consent, with consent capture, withdrawal and audit trail. 11. Build a Data Principal rights workflow: intake, identity verification, access, correction, completion, erasure, nomination, tracking and response times. 12. Implement the technical and organisational security safeguards required by the DPDP Rules (encryption or equivalent, access control, logs, backups, continuity) and the log-retention requirement. 13. Adopt a Personal Data Breach response procedure with Board and Data Principal notification templates. 14. Define data retention and erasure schedules, and automate deletion; include processors. 15. Publish contact details of the person who can answer questions about processing; assess whether the Company could be classed as a Significant Data Fiduciary. 16. Confirm the Company does not process Children’s data; implement age gating and, if needed, verifiable parental consent.</p><p class="doc-para">17. Review cross-border transfer arrangements against any restrictions notified under section 16. 18. Train staff on privacy and incident handling; keep records of training. Ongoing 19. Review this Policy at least annually and on each DPDP commencement notification; record versions. 20. Review vendors annually; re-verify Google Gemini and AWS terms when they change. 21. Test backups and incident response; conduct periodic security assessments. LEGAL REVIEW NOTES 1. Verified status. DPDP Rules were notified on 13/14 November 2025. Rules 1, 2 and 17–21 are in force; Rule 4 commences after twelve months; Rules 3, 5–16, 22 and 23, and the main operative provisions of the Act, after eighteen months (about 13 May 2027). The Policy states this and does not present later obligations as enforceable. 2. Sections to verify. The DPDP Rule numbers, the DPDP breach-reporting and grievance periods, the log-retention period, the “prior notice of erasure” requirement and its applicability, and any notification restricting cross-border transfers should be checked against the gazette text and any amendments before publication and again on 13 May 2027. 3. Consistency with the draft Privacy Policy in the PDF. This Policy retains its factual disclosures (Gemini, AWS S3, role-based access, no sale of data, no training of own AI models) but replaces generic statements with placeholders where facts are unconfirmed, adds legal-basis, consent, breach, children’s and rights sections, and does not claim encryption, deletion periods or Indian data storage. 4. Applicability of IT Rules, 2021 and E-Commerce Rules, 2020 depends on how the Company is classified; counsel should confirm.</p></section>
+        </div>
+    </main>
+
+    <script src="console/shared/theme.js"></script>
+    <script>
+        (function() {
+            const sidebar = document.getElementById('docs-sidebar');
+            const toggleBtn = document.getElementById('mobile-toc-toggle');
+            if (toggleBtn && sidebar) {
+                toggleBtn.addEventListener('click', () => sidebar.classList.toggle('open'));
+            }
+            const links = document.querySelectorAll('.toc-link');
+            links.forEach(link => {
+                link.addEventListener('click', () => {
+                    if (window.innerWidth <= 900 && sidebar) sidebar.classList.remove('open');
+                });
+            });
+            const sections = document.querySelectorAll('.doc-section, #overview');
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) {
+                        const id = entry.target.getAttribute('id');
+                        links.forEach(l => l.classList.toggle('active', l.getAttribute('data-target') === id));
+                    }
+                });
+            }, { rootMargin: '-15% 0px -75% 0px' });
+            sections.forEach(s => observer.observe(s));
+        })();
+    </script>
+</body>
+</html>

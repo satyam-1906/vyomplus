@@ -135,6 +135,7 @@ function persistSessionData(data, fallbackEmail) {
         communication_preferences: data.communication_preferences,
         marketing_consent: data.marketing_consent,
         onboarding_complete: data.onboarding_complete,
+        auth_provider: data.auth_provider || 'local',
         company_uids: data.company_uids || [],
         business: data.business || {}
     };
@@ -367,3 +368,105 @@ async function login() {
 // Background canvas is handled by shared/canvas.js which is loaded after this file.
 // canvas.js reads --color-canvas-bg-1 / --color-canvas-bg-2 from the CSS variables
 // defined in style.css so the particle network background matches the VYOM+ design system.
+
+// ── Google OAuth (Google Identity Services) ───────────────────────────────────
+(function initGoogleOAuthFlow() {
+    const loginContainer = document.getElementById('google-signin-container');
+    const signupContainer = document.getElementById('google-signup-container');
+    if (!loginContainer && !signupContainer) return;
+
+    const mode = signupContainer ? 'register' : 'login';
+    const targetContainer = signupContainer || loginContainer;
+
+    function showOAuthAlert(message, isSuccess) {
+        const alertBanner = document.getElementById('alert-banner');
+        if (!alertBanner) return;
+        alertBanner.style.backgroundColor = isSuccess ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)';
+        alertBanner.style.borderColor = isSuccess ? 'var(--color-success)' : 'var(--color-error)';
+        alertBanner.textContent = message;
+        alertBanner.style.display = 'block';
+    }
+
+    async function handleGoogleCredentialResponse(response) {
+        if (!response || !response.credential) {
+            showOAuthAlert('Google sign-in did not return a credential.', false);
+            return;
+        }
+
+        let consentTos = false;
+        let consentPrivacy = false;
+        if (mode === 'register') {
+            const tosEl = document.getElementById('consentTos');
+            const privEl = document.getElementById('consentPrivacy');
+            consentTos = Boolean(tosEl && tosEl.checked);
+            consentPrivacy = Boolean(privEl && privEl.checked);
+            if (!consentTos || !consentPrivacy) {
+                showOAuthAlert('Please accept both the Terms of Service and Privacy Policy before registering with Google.', false);
+                return;
+            }
+        }
+
+        try {
+            const res = await fetch(API_BASE + '/auth/google', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    credential: response.credential,
+                    mode: mode,
+                    consent_tos: consentTos,
+                    consent_privacy: consentPrivacy
+                })
+            });
+            const data = await res.json();
+            if (res.ok && data.token) {
+                persistSessionData(data, data.email);
+                showOAuthAlert(mode === 'register' ? 'Account created with Google! Redirecting...' : 'Signed in with Google! Redirecting...', true);
+                setTimeout(() => { window.location.href = '../hub/dashboard.html'; }, 900);
+            } else {
+                showOAuthAlert(data.detail || 'Google authentication failed.', false);
+            }
+        } catch (err) {
+            showOAuthAlert('Network error during Google authentication.', false);
+        }
+    }
+
+    async function mountGoogleButton() {
+        try {
+            const cfgRes = await fetch(API_BASE + '/auth/google/config');
+            if (!cfgRes.ok) return;
+            const cfg = await cfgRes.json();
+            if (!cfg.enabled || !cfg.client_id) return;
+
+            const waitForGoogle = (attemptsLeft) => {
+                if (window.google && window.google.accounts && window.google.accounts.id) {
+                    const isLight = document.documentElement.classList.contains('light-mode');
+                    window.google.accounts.id.initialize({
+                        client_id: cfg.client_id,
+                        callback: handleGoogleCredentialResponse,
+                        ux_mode: 'popup'
+                    });
+                    window.google.accounts.id.renderButton(targetContainer, {
+                        type: 'standard',
+                        theme: isLight ? 'outline' : 'filled_black',
+                        size: 'large',
+                        text: mode === 'register' ? 'signup_with' : 'signin_with',
+                        shape: 'rectangular',
+                        width: 340
+                    });
+                } else if (attemptsLeft > 0) {
+                    setTimeout(() => waitForGoogle(attemptsLeft - 1), 150);
+                }
+            };
+            waitForGoogle(40);
+        } catch (err) {
+            console.warn('Google OAuth config unavailable:', err);
+        }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', mountGoogleButton);
+    } else {
+        mountGoogleButton();
+    }
+})();

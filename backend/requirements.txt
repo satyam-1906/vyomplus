@@ -24,3 +24,4 @@ cloudinary
 weasyprint
 jinja2
 python-multipart
+google-auth

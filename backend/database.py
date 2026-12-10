@@ -32,7 +32,9 @@ class Users(Base):
     unique_id: Mapped[Optional[str]] = mapped_column(String, index=True, nullable=True)
     email: Mapped[str] = mapped_column(String, unique=True)
     username: Mapped[str] = mapped_column(String, unique=True)
-    password: Mapped[str] = mapped_column(String)
+    password: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    auth_provider: Mapped[str] = mapped_column(String, default="local")
+    google_sub: Mapped[Optional[str]] = mapped_column(String, unique=True, nullable=True)
     isactive: Mapped[bool] = mapped_column(Boolean, default=False)
     
     # Account & Security Additions

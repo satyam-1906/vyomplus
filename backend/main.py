@@ -15,9 +15,12 @@ from utils.otp_gen import otp_generator
 from utils.send_email import email_send
 from dotenv import load_dotenv
 from schema import (
-    InputSchema, ExtractSchema, CreateSchema, EmailSchema, LoginSchema,
+    InputSchema, ExtractSchema, CreateSchema, EmailSchema, LoginSchema, GoogleOAuthSchema,
     ForgotPasswordRequestSchema, ForgotPasswordVerifySchema, ForgotPasswordResetSchema
 )
+from google.oauth2 import id_token as google_id_token
+from google.auth.transport import requests as google_auth_requests
+import requests as http_requests
 from database import Users, BusinessProfile, sessionLocal, SessionTokens
 from botocore.config import Config
 import jwt
@@ -69,6 +72,19 @@ from utils.purchase_inventory_sync import (
 ph = PasswordHasher()
 s3= boto3.client('s3', region_name=os.getenv("S3_REGION"), aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"), aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"), config=Config(signature_version="s3v4", s3={'addressing_style': 'virtual'}))
 app=FastAPI()
+
+# ── Google OAuth Client Initialization ───────────────────────────────────────
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
+GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "").strip()
+GOOGLE_AUTH_REQUEST = google_auth_requests.Request()
+GOOGLE_OAUTH_CLIENT = {
+    "client_id": GOOGLE_CLIENT_ID,
+    "client_secret": GOOGLE_CLIENT_SECRET,
+    "redirect_uri": GOOGLE_REDIRECT_URI,
+    "auth_uri": "https://accounts.google.com/o/oauth2/v2/auth",
+    "token_uri": "https://oauth2.googleapis.com/token",
+}
 redis_client=Redis(
     host=os.getenv("REDIS_HOST", 'comparison-hyperspeedy-canvas-69712.db.redis.io'),
     port=int(os.getenv("REDIS_PORT", 13818)),
@@ -211,6 +227,11 @@ def startup_db_cleanup():
         # 1. Critical schema migrations first (isolated commits)
         _exec_migration_step(db, 'ALTER TABLE test ADD COLUMN IF NOT EXISTS company_uids JSONB DEFAULT \'[]\'::jsonb;')
         _exec_migration_step(db, 'UPDATE test SET company_uids = \'[]\'::jsonb WHERE company_uids IS NULL;')
+        _exec_migration_step(db, "ALTER TABLE test ADD COLUMN IF NOT EXISTS auth_provider VARCHAR DEFAULT 'local';")
+        _exec_migration_step(db, "ALTER TABLE test ADD COLUMN IF NOT EXISTS google_sub VARCHAR;")
+        _exec_migration_step(db, "ALTER TABLE test ALTER COLUMN password DROP NOT NULL;")
+        _exec_migration_step(db, "UPDATE test SET auth_provider = 'local' WHERE auth_provider IS NULL OR auth_provider = '';")
+        _exec_migration_step(db, "CREATE UNIQUE INDEX IF NOT EXISTS idx_test_google_sub ON test(google_sub) WHERE google_sub IS NOT NULL;")
         _exec_migration_step(db, """
             DO $$
             DECLARE r RECORD;
@@ -580,6 +601,7 @@ def _issue_user_session(user: Users, response: Response, db: Session) -> dict:
         "communication_preferences": user.communication_preferences,
         "marketing_consent": user.marketing_consent,
         "onboarding_complete": user.onboarding_complete,
+        "auth_provider": user.auth_provider or "local",
         "company_uids": list(user.company_uids or []),
         "business": biz_data
     }
@@ -631,6 +653,8 @@ def logi(payload: LoginSchema, response: Response, db: Session = Depends(get_db)
     user = _find_user_by_identifier(db, identifier)
     if not user:
         raise HTTPException(status_code=404, detail="user not found")
+    if (user.auth_provider or "local").lower() == "google" or not user.password:
+        raise HTTPException(status_code=403, detail="This account was registered with Google. Please sign in using Google.")
     try:
         ph.verify(user.password, password)
     except VerifyMismatchError:
@@ -651,11 +675,184 @@ def logi(payload: LoginSchema, response: Response, db: Session = Depends(get_db)
     return _issue_user_session(user, response, db)
 
 
+def _complete_google_oauth(idinfo: dict, mode: str, consent_tos: bool, consent_privacy: bool, response: Response, db: Session) -> dict:
+    """Shared handler for verified Google ID token claims (login or registration)."""
+    sub = str(idinfo.get("sub") or "").strip()
+    email = str(idinfo.get("email") or "").strip().lower()
+    email_verified = bool(idinfo.get("email_verified"))
+    full_name = str(idinfo.get("name") or "").strip() or None
+
+    if not sub or not email or not email_verified:
+        raise HTTPException(status_code=400, detail="Google account email is missing or unverified")
+
+    user = db.query(Users).filter((Users.google_sub == sub) | (Users.email == email)).first()
+
+    if user:
+        if (user.auth_provider or "local").lower() != "google":
+            raise HTTPException(
+                status_code=403,
+                detail="This email is registered with password login. Please sign in with your email and password."
+            )
+        changed = False
+        if user.google_sub != sub:
+            user.google_sub = sub
+            changed = True
+        if not user.isactive:
+            user.isactive = True
+            changed = True
+        if full_name and not user.full_name:
+            user.full_name = full_name
+            changed = True
+        if changed:
+            try:
+                db.commit()
+            except Exception:
+                db.rollback()
+        return _issue_user_session(user, response, db)
+
+    if mode != "register":
+        raise HTTPException(
+            status_code=404,
+            detail="No account found for this Google email. Please sign up with Google first."
+        )
+
+    if not consent_tos or not consent_privacy:
+        raise HTTPException(
+            status_code=400,
+            detail="Please accept the Terms of Service and Privacy Policy to register."
+        )
+
+    base_username = re.sub(r"[^a-zA-Z0-9._-]", "", email.split("@")[0]) or "user"
+    username = base_username
+    if db.query(Users).filter(Users.username == username).first():
+        username = f"{base_username}_{secrets.token_hex(3)}"
+
+    user_uid = str(uuid.uuid4())
+    new_user = Users(
+        email=email,
+        username=username,
+        password=None,
+        auth_provider="google",
+        google_sub=sub,
+        full_name=full_name,
+        unique_id=user_uid,
+        company_uids=[],
+        isactive=True,
+        onboarding_complete=True,
+        account_status="active",
+        consent_tos=True,
+        consent_privacy=True,
+    )
+    db.add(new_user)
+    try:
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"database error: {str(e)}")
+    db.refresh(new_user)
+    return _issue_user_session(new_user, response, db)
+
+
+@app.get("/auth/google/config")
+def get_google_oauth_config():
+    """Returns Google OAuth public client configuration for the frontend."""
+    return {
+        "enabled": bool(GOOGLE_CLIENT_ID),
+        "client_id": GOOGLE_CLIENT_ID,
+    }
+
+
+@app.post("/auth/google")
+def google_oauth_authenticate(payload: GoogleOAuthSchema, response: Response, db: Session = Depends(get_db)):
+    """Verify Google Identity Services ID token and sign in or register OAuth-only user."""
+    if not GOOGLE_CLIENT_ID:
+        raise HTTPException(status_code=503, detail="Google OAuth is not configured on the server")
+    try:
+        idinfo = google_id_token.verify_oauth2_token(
+            payload.credential,
+            GOOGLE_AUTH_REQUEST,
+            GOOGLE_CLIENT_ID,
+        )
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid or expired Google credential")
+
+    mode = (payload.mode or "login").strip().lower()
+    return _complete_google_oauth(
+        idinfo=idinfo,
+        mode=mode,
+        consent_tos=bool(payload.consent_tos),
+        consent_privacy=bool(payload.consent_privacy),
+        response=response,
+        db=db,
+    )
+
+
+@app.get("/auth/google/login")
+def google_oauth_redirect_login(request: Request, mode: str = "login"):
+    """Optional server-side OAuth 2.0 authorization code redirect endpoint."""
+    if not GOOGLE_CLIENT_ID or not GOOGLE_CLIENT_SECRET:
+        raise HTTPException(status_code=503, detail="Google OAuth client is not configured")
+    redirect_uri = GOOGLE_REDIRECT_URI or str(request.url_for("google_oauth_callback"))
+    state = json.dumps({"mode": mode, "nonce": secrets.token_urlsafe(12)})
+    params = urllib.parse.urlencode({
+        "client_id": GOOGLE_CLIENT_ID,
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "scope": "openid email profile",
+        "access_type": "offline",
+        "prompt": "select_account",
+        "state": state,
+    })
+    return RedirectResponse(url=f"{GOOGLE_OAUTH_CLIENT['auth_uri']}?{params}", status_code=302)
+
+
+@app.get("/auth/google/callback", name="google_oauth_callback")
+def google_oauth_callback(request: Request, response: Response, code: str = "", state: str = "", db: Session = Depends(get_db)):
+    """Server-side OAuth 2.0 callback exchanging authorization code for tokens."""
+    if not GOOGLE_CLIENT_ID or not GOOGLE_CLIENT_SECRET:
+        raise HTTPException(status_code=503, detail="Google OAuth client is not configured")
+    if not code:
+        raise HTTPException(status_code=400, detail="Missing authorization code")
+    redirect_uri = GOOGLE_REDIRECT_URI or str(request.url_for("google_oauth_callback"))
+    token_res = http_requests.post(
+        GOOGLE_OAUTH_CLIENT["token_uri"],
+        data={
+            "code": code,
+            "client_id": GOOGLE_CLIENT_ID,
+            "client_secret": GOOGLE_CLIENT_SECRET,
+            "redirect_uri": redirect_uri,
+            "grant_type": "authorization_code",
+        },
+        timeout=15,
+    )
+    if not token_res.ok:
+        raise HTTPException(status_code=401, detail="Failed to exchange Google authorization code")
+    raw_id_token = token_res.json().get("id_token")
+    if not raw_id_token:
+        raise HTTPException(status_code=401, detail="Google response missing id_token")
+    idinfo = google_id_token.verify_oauth2_token(raw_id_token, GOOGLE_AUTH_REQUEST, GOOGLE_CLIENT_ID)
+    parsed_mode = "login"
+    try:
+        parsed_mode = (json.loads(state).get("mode") or "login").lower()
+    except Exception:
+        pass
+    session_data = _complete_google_oauth(idinfo, parsed_mode, True, True, response, db)
+    frontend_base = os.getenv("FRONTEND_BASE_URL", "").rstrip("/")
+    target = f"{frontend_base}/hub/dashboard.html" if frontend_base else "/hub/dashboard.html"
+    resp = RedirectResponse(url=target, status_code=302)
+    resp.set_cookie(key="session_token", value=session_data["token"], max_age=2592000, path="/", samesite="lax", httponly=False)
+    resp.set_cookie(key="unique_id", value=session_data["unique_id"], max_age=2592000, path="/", samesite="lax", httponly=False)
+    resp.set_cookie(key="vyom_user_auth", value="1", max_age=2592000, path="/", samesite="lax", httponly=False)
+    return resp
+
+
 @app.post("/forgot-password/request-otp")
 def forgot_password_request_otp(payload: ForgotPasswordRequestSchema, db: Session = Depends(get_db)):
     user = _find_user_by_identifier(db, payload.identifier)
     if not user:
         raise HTTPException(status_code=404, detail="No account found with that email or mobile number")
+    if (user.auth_provider or "local").lower() == "google" or not user.password:
+        raise HTTPException(status_code=400, detail="This account uses Google Sign-In. Please log in with Google.")
     otp = otp_generator()
     hashed = hashlib.sha256(otp.encode()).hexdigest()
     redis_client.setex(f"otp:forgot:{user.email}", 600, hashed)
@@ -1149,6 +1346,8 @@ def change_password(
     user: Users = Depends(get_current_user_from_token)
 ):
     """Change password after verifying the current password."""
+    if (user.auth_provider or "local").lower() == "google" or not user.password:
+        raise HTTPException(status_code=400, detail="Google OAuth accounts cannot set or change a local password. Please sign in with Google.")
     ph = PasswordHasher()
     try:
         ph.verify(user.password, payload.current_password)

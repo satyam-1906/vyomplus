@@ -24,6 +24,12 @@ class LoginSchema(BaseModel):
     email: str
     password: str
 
+class GoogleOAuthSchema(BaseModel):
+    credential: str
+    mode: str = "login"  # "login" | "register"
+    consent_tos: bool = False
+    consent_privacy: bool = False
+
 class ForgotPasswordRequestSchema(BaseModel):
     identifier: str
 

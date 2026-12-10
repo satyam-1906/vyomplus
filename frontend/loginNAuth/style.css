@@ -303,6 +303,30 @@ h1 {
     width: 100%;
 }
 
+.google-oauth-btn {
+    width: 100%;
+    max-width: 340px;
+    height: 42px;
+    border-radius: var(--border-radius-md);
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-card);
+    color: var(--color-text-primary);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+}
+
+.google-oauth-btn:hover {
+    border-color: var(--color-accent);
+    background: rgba(124, 213, 177, 0.08);
+}
+
 /* Password Strength Indicator */
 .pwd-strength-container {
     height: 6px;

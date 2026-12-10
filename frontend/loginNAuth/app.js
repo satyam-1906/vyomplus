@@ -387,36 +387,13 @@ async function login() {
         alertBanner.style.display = 'block';
     }
 
-    async function handleGoogleCredentialResponse(response) {
-        if (!response || !response.credential) {
-            showOAuthAlert('Google sign-in did not return a credential.', false);
-            return;
-        }
-
-        let consentTos = false;
-        let consentPrivacy = false;
-        if (mode === 'register') {
-            const tosEl = document.getElementById('consentTos');
-            const privEl = document.getElementById('consentPrivacy');
-            consentTos = Boolean(tosEl && tosEl.checked);
-            consentPrivacy = Boolean(privEl && privEl.checked);
-            if (!consentTos || !consentPrivacy) {
-                showOAuthAlert('Please accept both the Terms of Service and Privacy Policy before registering with Google.', false);
-                return;
-            }
-        }
-
+    async function submitGooglePayload(bodyPayload) {
         try {
             const res = await fetch(API_BASE + '/auth/google', {
                 method: 'POST',
                 credentials: 'include',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    credential: response.credential,
-                    mode: mode,
-                    consent_tos: consentTos,
-                    consent_privacy: consentPrivacy
-                })
+                body: JSON.stringify(bodyPayload)
             });
             const data = await res.json();
             if (res.ok && data.token) {
@@ -431,6 +408,19 @@ async function login() {
         }
     }
 
+    async function handleGoogleCredentialResponse(response) {
+        if (!response || !response.credential) {
+            showOAuthAlert('Google sign-in did not return a credential.', false);
+            return;
+        }
+        await submitGooglePayload({
+            credential: response.credential,
+            mode: mode,
+            consent_tos: false,
+            consent_privacy: false
+        });
+    }
+
     async function mountGoogleButton() {
         try {
             const cfgRes = await fetch(API_BASE + '/auth/google/config');
@@ -439,21 +429,56 @@ async function login() {
             if (!cfg.enabled || !cfg.client_id) return;
 
             const waitForGoogle = (attemptsLeft) => {
-                if (window.google && window.google.accounts && window.google.accounts.id) {
-                    const isLight = document.documentElement.classList.contains('light-mode');
-                    window.google.accounts.id.initialize({
-                        client_id: cfg.client_id,
-                        callback: handleGoogleCredentialResponse,
-                        ux_mode: 'popup'
-                    });
-                    window.google.accounts.id.renderButton(targetContainer, {
-                        type: 'standard',
-                        theme: isLight ? 'outline' : 'filled_black',
-                        size: 'large',
-                        text: mode === 'register' ? 'signup_with' : 'signin_with',
-                        shape: 'rectangular',
-                        width: 340
-                    });
+                if (window.google && window.google.accounts) {
+                    if (mode === 'register' && window.google.accounts.oauth2) {
+                        const tokenClient = window.google.accounts.oauth2.initTokenClient({
+                            client_id: cfg.client_id,
+                            scope: 'openid email profile https://www.googleapis.com/auth/user.phonenumbers.read',
+                            callback: async (tokenResponse) => {
+                                if (!tokenResponse || !tokenResponse.access_token) {
+                                    showOAuthAlert('Google sign-up was cancelled or failed.', false);
+                                    return;
+                                }
+                                await submitGooglePayload({
+                                    access_token: tokenResponse.access_token,
+                                    mode: 'register',
+                                    consent_tos: true,
+                                    consent_privacy: true
+                                });
+                            }
+                        });
+
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'google-oauth-btn';
+                        btn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.7z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1C3.3 21.3 7.4 24 12 24z"/><path fill="#FBBC05" d="M5.3 14.2c-.2-.7-.4-1.4-.4-2.2s.1-1.5.4-2.2V6.7H1.3C.5 8.3 0 10.1 0 12s.5 3.7 1.3 5.3l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C17.9 1.2 15.2 0 12 0 7.4 0 3.3 2.7 1.3 6.7l4 3.1c.9-2.9 3.6-5 6.7-5z"/></svg><span>Sign up with Google</span>';
+                        btn.addEventListener('click', () => {
+                            const tosEl = document.getElementById('consentTos');
+                            const privEl = document.getElementById('consentPrivacy');
+                            if (!tosEl || !tosEl.checked || !privEl || !privEl.checked) {
+                                showOAuthAlert('Please accept both the Terms of Service and Privacy Policy before registering with Google.', false);
+                                return;
+                            }
+                            tokenClient.requestAccessToken({ prompt: 'consent' });
+                        });
+                        targetContainer.innerHTML = '';
+                        targetContainer.appendChild(btn);
+                    } else if (window.google.accounts.id) {
+                        const isLight = document.documentElement.classList.contains('light-mode');
+                        window.google.accounts.id.initialize({
+                            client_id: cfg.client_id,
+                            callback: handleGoogleCredentialResponse,
+                            ux_mode: 'popup'
+                        });
+                        window.google.accounts.id.renderButton(targetContainer, {
+                            type: 'standard',
+                            theme: isLight ? 'outline' : 'filled_black',
+                            size: 'large',
+                            text: 'signin_with',
+                            shape: 'rectangular',
+                            width: 340
+                        });
+                    }
                 } else if (attemptsLeft > 0) {
                     setTimeout(() => waitForGoogle(attemptsLeft - 1), 150);
                 }

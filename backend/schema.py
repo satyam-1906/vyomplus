@@ -25,7 +25,8 @@ class LoginSchema(BaseModel):
     password: str
 
 class GoogleOAuthSchema(BaseModel):
-    credential: str
+    credential: Optional[str] = None
+    access_token: Optional[str] = None
     mode: str = "login"  # "login" | "register"
     consent_tos: bool = False
     consent_privacy: bool = False

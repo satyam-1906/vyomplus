@@ -675,7 +675,52 @@ def logi(payload: LoginSchema, response: Response, db: Session = Depends(get_db)
     return _issue_user_session(user, response, db)
 
 
-def _complete_google_oauth(idinfo: dict, mode: str, consent_tos: bool, consent_privacy: bool, response: Response, db: Session) -> dict:
+def _fetch_google_userinfo_and_phone(access_token: str, fetch_phone: bool = False) -> tuple[dict, Optional[str], bool]:
+    """Fetch userinfo (sub, email, name) and optionally phone number via Google People API."""
+    ui_res = http_requests.get(
+        "https://www.googleapis.com/oauth2/v3/userinfo",
+        headers={"Authorization": f"Bearer {access_token}"},
+        timeout=15,
+    )
+    if not ui_res.ok:
+        raise HTTPException(status_code=401, detail="Invalid or expired Google access token")
+    idinfo = ui_res.json()
+
+    mobile = None
+    mobile_verified = False
+    if fetch_phone:
+        try:
+            ppl_res = http_requests.get(
+                "https://people.googleapis.com/v1/people/me",
+                params={"personFields": "phoneNumbers"},
+                headers={"Authorization": f"Bearer {access_token}"},
+                timeout=10,
+            )
+            if ppl_res.ok:
+                phones = ppl_res.json().get("phoneNumbers") or []
+                if phones:
+                    primary = next(
+                        (p for p in phones if (p.get("metadata") or {}).get("primary")),
+                        phones[0],
+                    )
+                    mobile = (primary.get("canonicalForm") or primary.get("value") or "").strip() or None
+                    mobile_verified = bool((primary.get("metadata") or {}).get("verified", False))
+        except Exception as e:
+            print(f"[Google OAuth] Could not fetch phone number from People API: {e}")
+
+    return idinfo, mobile, mobile_verified
+
+
+def _complete_google_oauth(
+    idinfo: dict,
+    mode: str,
+    consent_tos: bool,
+    consent_privacy: bool,
+    response: Response,
+    db: Session,
+    mobile: Optional[str] = None,
+    mobile_verified: bool = False,
+) -> dict:
     """Shared handler for verified Google ID token claims (login or registration)."""
     sub = str(idinfo.get("sub") or "").strip()
     email = str(idinfo.get("email") or "").strip().lower()
@@ -735,6 +780,8 @@ def _complete_google_oauth(idinfo: dict, mode: str, consent_tos: bool, consent_p
         auth_provider="google",
         google_sub=sub,
         full_name=full_name,
+        mobile=mobile,
+        mobile_verified=mobile_verified,
         unique_id=user_uid,
         company_uids=[],
         isactive=True,
@@ -764,19 +811,31 @@ def get_google_oauth_config():
 
 @app.post("/auth/google")
 def google_oauth_authenticate(payload: GoogleOAuthSchema, response: Response, db: Session = Depends(get_db)):
-    """Verify Google Identity Services ID token and sign in or register OAuth-only user."""
+    """Verify Google ID token or OAuth access token and sign in or register OAuth-only user."""
     if not GOOGLE_CLIENT_ID:
         raise HTTPException(status_code=503, detail="Google OAuth is not configured on the server")
-    try:
-        idinfo = google_id_token.verify_oauth2_token(
-            payload.credential,
-            GOOGLE_AUTH_REQUEST,
-            GOOGLE_CLIENT_ID,
-        )
-    except Exception:
-        raise HTTPException(status_code=401, detail="Invalid or expired Google credential")
 
     mode = (payload.mode or "login").strip().lower()
+    mobile = None
+    mobile_verified = False
+
+    if payload.access_token:
+        idinfo, mobile, mobile_verified = _fetch_google_userinfo_and_phone(
+            payload.access_token,
+            fetch_phone=(mode == "register"),
+        )
+    elif payload.credential:
+        try:
+            idinfo = google_id_token.verify_oauth2_token(
+                payload.credential,
+                GOOGLE_AUTH_REQUEST,
+                GOOGLE_CLIENT_ID,
+            )
+        except Exception:
+            raise HTTPException(status_code=401, detail="Invalid or expired Google credential")
+    else:
+        raise HTTPException(status_code=400, detail="Missing Google credential or access token")
+
     return _complete_google_oauth(
         idinfo=idinfo,
         mode=mode,
@@ -784,6 +843,8 @@ def google_oauth_authenticate(payload: GoogleOAuthSchema, response: Response, db
         consent_privacy=bool(payload.consent_privacy),
         response=response,
         db=db,
+        mobile=mobile,
+        mobile_verified=mobile_verified,
     )
 
 
@@ -793,12 +854,15 @@ def google_oauth_redirect_login(request: Request, mode: str = "login"):
     if not GOOGLE_CLIENT_ID or not GOOGLE_CLIENT_SECRET:
         raise HTTPException(status_code=503, detail="Google OAuth client is not configured")
     redirect_uri = GOOGLE_REDIRECT_URI or str(request.url_for("google_oauth_callback"))
+    scope = "openid email profile"
+    if mode.strip().lower() == "register":
+        scope = "openid email profile https://www.googleapis.com/auth/user.phonenumbers.read"
     state = json.dumps({"mode": mode, "nonce": secrets.token_urlsafe(12)})
     params = urllib.parse.urlencode({
         "client_id": GOOGLE_CLIENT_ID,
         "redirect_uri": redirect_uri,
         "response_type": "code",
-        "scope": "openid email profile",
+        "scope": scope,
         "access_type": "offline",
         "prompt": "select_account",
         "state": state,
@@ -827,7 +891,9 @@ def google_oauth_callback(request: Request, response: Response, code: str = "", 
     )
     if not token_res.ok:
         raise HTTPException(status_code=401, detail="Failed to exchange Google authorization code")
-    raw_id_token = token_res.json().get("id_token")
+    token_json = token_res.json()
+    raw_id_token = token_json.get("id_token")
+    access_token = token_json.get("access_token")
     if not raw_id_token:
         raise HTTPException(status_code=401, detail="Google response missing id_token")
     idinfo = google_id_token.verify_oauth2_token(raw_id_token, GOOGLE_AUTH_REQUEST, GOOGLE_CLIENT_ID)
@@ -836,7 +902,11 @@ def google_oauth_callback(request: Request, response: Response, code: str = "", 
         parsed_mode = (json.loads(state).get("mode") or "login").lower()
     except Exception:
         pass
-    session_data = _complete_google_oauth(idinfo, parsed_mode, True, True, response, db)
+    mobile = None
+    mobile_verified = False
+    if parsed_mode == "register" and access_token:
+        _, mobile, mobile_verified = _fetch_google_userinfo_and_phone(access_token, fetch_phone=True)
+    session_data = _complete_google_oauth(idinfo, parsed_mode, True, True, response, db, mobile=mobile, mobile_verified=mobile_verified)
     frontend_base = os.getenv("FRONTEND_BASE_URL", "").rstrip("/")
     target = f"{frontend_base}/hub/dashboard.html" if frontend_base else "/hub/dashboard.html"
     resp = RedirectResponse(url=target, status_code=302)

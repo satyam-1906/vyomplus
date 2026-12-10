@@ -24,6 +24,19 @@ class LoginSchema(BaseModel):
     email: str
     password: str
 
+class ForgotPasswordRequestSchema(BaseModel):
+    identifier: str
+
+class ForgotPasswordVerifySchema(BaseModel):
+    identifier: str
+    otp: str
+
+class ForgotPasswordResetSchema(BaseModel):
+    identifier: str
+    otp: str
+    new_password: str
+    confirm_password: str
+
 class CompanyCreateSchema(BaseModel):
     registration_type: str = "registered"  # "registered" | "unregistered"
     entity_type: Optional[str] = None

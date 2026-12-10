@@ -276,6 +276,30 @@
         renderCompanies();
     });
 
+    function syncRegisteredGstFieldState() {
+        const statusEl = document.getElementById('reg-gst-status');
+        const gstinEl = document.getElementById('reg-gstin');
+        const labelEl = document.getElementById('reg-gstin-label');
+        if (!statusEl || !gstinEl) return;
+
+        const status = statusEl.value;
+        if (status === 'Pending') {
+            gstinEl.disabled = true;
+            gstinEl.value = '';
+            gstinEl.placeholder = 'Not required while Pending';
+            if (labelEl) labelEl.textContent = 'GSTIN';
+        } else {
+            gstinEl.disabled = false;
+            gstinEl.placeholder = '15-character GSTIN';
+            if (labelEl) labelEl.textContent = status === 'Active' ? 'GSTIN *' : 'GSTIN';
+        }
+    }
+
+    const regGstStatusSelect = document.getElementById('reg-gst-status');
+    if (regGstStatusSelect) {
+        regGstStatusSelect.addEventListener('change', syncRegisteredGstFieldState);
+    }
+
     // ── Multi-Phase Create Company Modal ───────────────────────────────────
     function openCreateModal() {
         currentPhase = 1;
@@ -284,6 +308,7 @@
         document.querySelectorAll('.reg-type-card').forEach(c => {
             c.classList.toggle('selected', c.getAttribute('data-reg-type') === 'registered');
         });
+        syncRegisteredGstFieldState();
         updateModalPhaseUI();
         modal.classList.add('show');
     }
@@ -356,13 +381,24 @@
         }
     });
 
+    function validateRegisteredPhase2() {
+        const legal = document.getElementById('reg-legal-name').value.trim();
+        const email = document.getElementById('reg-email').value.trim();
+        const phone = document.getElementById('reg-phone').value.trim();
+        const city = document.getElementById('reg-city').value.trim();
+        const state = document.getElementById('reg-state').value.trim();
+
+        if (!legal) { showToast('Please enter Legal Business Name.'); return false; }
+        if (!email) { showToast('Please enter Company Email.'); return false; }
+        if (!phone) { showToast('Please enter Company Phone.'); return false; }
+        if (!city) { showToast('Please enter City.'); return false; }
+        if (!state) { showToast('Please enter State.'); return false; }
+        return true;
+    }
+
     document.getElementById('modal-next-btn').addEventListener('click', () => {
         if (currentPhase === 2 && selectedRegType === 'registered') {
-            const legal = document.getElementById('reg-legal-name').value.trim();
-            if (!legal) {
-                showToast('Please enter Legal Business Name.');
-                return;
-            }
+            if (!validateRegisteredPhase2()) return;
         }
         currentPhase += 1;
         updateModalPhaseUI();
@@ -389,26 +425,45 @@
                 state: document.getElementById('unreg-state').value.trim() || null,
             };
         } else {
+            if (!validateRegisteredPhase2()) return;
             const legal = document.getElementById('reg-legal-name').value.trim();
-            if (!legal) {
-                showToast('Please enter Legal Business Name.');
+            const trade = document.getElementById('reg-trade-name').value.trim();
+            const email = document.getElementById('reg-email').value.trim();
+            const phone = document.getElementById('reg-phone').value.trim();
+            const city = document.getElementById('reg-city').value.trim();
+            const state = document.getElementById('reg-state').value.trim();
+            const gstStatus = document.getElementById('reg-gst-status').value;
+            const gstin = gstStatus === 'Pending' ? null : (document.getElementById('reg-gstin').value.trim().toUpperCase() || null);
+            const pan = document.getElementById('reg-pan').value.trim().toUpperCase();
+            const panHolder = document.getElementById('reg-pan-holder').value.trim();
+
+            if (gstStatus === 'Active' && !gstin) {
+                showToast('Please enter GSTIN when GST Status is Active.');
                 return;
             }
-            const trade = document.getElementById('reg-trade-name').value.trim();
+            if (!pan) {
+                showToast('Please enter PAN Number.');
+                return;
+            }
+            if (!panHolder) {
+                showToast('Please enter PAN Holder Name.');
+                return;
+            }
+
             payload = {
                 registration_type: 'registered',
                 entity_type: document.getElementById('reg-entity-type').value,
                 legal_name: legal,
                 trade_name: trade || legal,
                 display_name: trade || legal,
-                email: document.getElementById('reg-email').value.trim() || null,
-                phone: document.getElementById('reg-phone').value.trim() || null,
-                city: document.getElementById('reg-city').value.trim() || null,
-                state: document.getElementById('reg-state').value.trim() || null,
-                gstin: document.getElementById('reg-gstin').value.trim().toUpperCase() || null,
-                gst_status: document.getElementById('reg-gst-status').value,
-                pan: document.getElementById('reg-pan').value.trim().toUpperCase() || null,
-                pan_holder_name: document.getElementById('reg-pan-holder').value.trim() || null,
+                email: email,
+                phone: phone,
+                city: city,
+                state: state,
+                gstin: gstin,
+                gst_status: gstStatus,
+                pan: pan,
+                pan_holder_name: panHolder,
                 financial_year: document.getElementById('reg-fy').value,
             };
         }

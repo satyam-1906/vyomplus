@@ -14,7 +14,10 @@ from sympy import det
 from utils.otp_gen import otp_generator
 from utils.send_email import email_send
 from dotenv import load_dotenv
-from schema import InputSchema, ExtractSchema, CreateSchema, EmailSchema, LoginSchema
+from schema import (
+    InputSchema, ExtractSchema, CreateSchema, EmailSchema, LoginSchema,
+    ForgotPasswordRequestSchema, ForgotPasswordVerifySchema, ForgotPasswordResetSchema
+)
 from database import Users, BusinessProfile, sessionLocal, SessionTokens
 from botocore.config import Config
 import jwt
@@ -487,8 +490,103 @@ def crea(payload: CreateSchema, db: Session=Depends(get_db)):
     email_send(email, otp)
     return {"message": "OTP sent to your email", "unique_id": user_uid}
 
+def _find_user_by_identifier(db: Session, identifier: str) -> Optional[Users]:
+    """Find a user by email or mobile number (flexible formatting)."""
+    ident = (identifier or "").strip()
+    if not ident:
+        return None
+    if "@" in ident:
+        return db.query(Users).filter(Users.email == ident).first()
+    digits = re.sub(r"[\s\-()]+", "", ident).lstrip("+")
+    last_10 = digits[-10:] if len(digits) >= 10 else digits
+    cond = (
+        (Users.mobile == ident) |
+        (Users.mobile == digits) |
+        (Users.mobile == f"+{digits}") |
+        (Users.email == ident)
+    )
+    if len(last_10) >= 10:
+        cond = cond | Users.mobile.endswith(last_10)
+    return db.query(Users).filter(cond).first()
+
+
+def _issue_user_session(user: Users, response: Response, db: Session) -> dict:
+    """Create JWT, set session cookies, persist SessionTokens, and return login payload."""
+    secret = os.getenv("SECRET")
+    if not secret:
+        raise HTTPException(status_code=500, detail="JWT secret not configured")
+
+    if not user.unique_id:
+        user.unique_id = str(uuid.uuid4())
+
+    user.last_login = datetime.utcnow()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+
+    COOKIE_MAX_AGE_30_DAYS = 2592000
+    pay = {
+        "iss": "auth-service",
+        "sub": user.username,
+        "email": user.email,
+        "unique_id": user.unique_id,
+        "user_id": user.id,
+        "owner_unique_id": user.unique_id,
+        "exp": datetime.utcnow() + timedelta(days=30)
+    }
+    token = jwt.encode(pay, secret, algorithm="HS256")
+    response.set_cookie(key="session_token", value=token, max_age=COOKIE_MAX_AGE_30_DAYS, path="/", samesite="lax", httponly=False)
+    response.set_cookie(key="unique_id", value=user.unique_id, max_age=COOKIE_MAX_AGE_30_DAYS, path="/", samesite="lax", httponly=False)
+    response.set_cookie(key="vyom_user_auth", value="1", max_age=COOKIE_MAX_AGE_30_DAYS, path="/", samesite="lax", httponly=False)
+    db_no = SessionTokens(
+        username=user.username,
+        unique_id=user.unique_id,
+        token_hash=hashlib.sha256(token.encode()).hexdigest(),
+        expires_at=datetime.utcnow() + timedelta(days=30),
+        revoked=False
+    )
+    db.add(db_no)
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="database error")
+    db.refresh(db_no)
+
+    biz_profile = db.query(BusinessProfile).filter(BusinessProfile.user_id == user.id).first()
+    biz_data = {}
+    if biz_profile:
+        biz_data = {c.name: getattr(biz_profile, c.name) for c in biz_profile.__table__.columns}
+        for k, v in biz_data.items():
+            if hasattr(v, 'isoformat'):
+                biz_data[k] = v.isoformat()
+
+    return {
+        "message": "login success",
+        "token": token,
+        "unique_id": user.unique_id,
+        "username": user.username,
+        "email": user.email,
+        "full_name": user.full_name,
+        "mobile": user.mobile,
+        "mobile_verified": user.mobile_verified,
+        "two_fa_enabled": user.two_fa_enabled,
+        "two_fa_method": user.two_fa_method,
+        "recovery_email": user.recovery_email,
+        "recovery_phone": user.recovery_phone,
+        "account_status": user.account_status,
+        "last_login": user.last_login.isoformat() if user.last_login else None,
+        "communication_preferences": user.communication_preferences,
+        "marketing_consent": user.marketing_consent,
+        "onboarding_complete": user.onboarding_complete,
+        "company_uids": list(user.company_uids or []),
+        "business": biz_data
+    }
+
+
 @app.post("/verify")
-def veri(payload: EmailSchema, db:Session=Depends(get_db)):
+def veri(payload: EmailSchema, response: Response, db: Session = Depends(get_db)):
     ot, email = payload.otp, payload.email
     key = f"otp:{email}"
     stored = redis_client.get(key)
@@ -504,100 +602,107 @@ def veri(payload: EmailSchema, db:Session=Depends(get_db)):
     user.account_status = "active"
     try:
         db.commit()
-    except Exception as e:
+    except Exception:
         db.rollback()
         raise HTTPException(status_code=500, detail="database error")
     db.refresh(user)
     redis_client.delete(key)
-    return {"message": "email verified. Proceed to login"}
+    session_payload = _issue_user_session(user, response, db)
+    session_payload["message"] = "email verified"
+    return session_payload
 
-@app.post("/login")
-def logi(payload: LoginSchema, response: Response, db:Session=Depends(get_db)):
-    email, password = payload.email, payload.password
-    user = db.query(Users).filter(Users.email == email).first()
+
+@app.post("/resend-otp")
+def resend_otp(payload: dict, db: Session = Depends(get_db)):
+    identifier = (payload.get("email") or payload.get("identifier") or "").strip()
+    user = _find_user_by_identifier(db, identifier)
     if not user:
         raise HTTPException(status_code=404, detail="user not found")
-    if user.isactive:
-        passw = user.password
-        try:
-            ph.verify(passw, password)
-            secret = os.getenv("SECRET")
-            if not secret:
-                raise HTTPException(status_code=500, detail="JWT secret not configured")
-            
-            # Ensure unique_id exists
-            if not user.unique_id:
-                user.unique_id = str(uuid.uuid4())
+    otp = otp_generator()
+    hashed = hashlib.sha256(otp.encode()).hexdigest()
+    redis_client.setex(f"otp:{user.email}", 600, hashed)
+    email_send(user.email, otp)
+    return {"message": "OTP sent to your email", "email": user.email}
 
-            user.last_login = datetime.utcnow()
-            try:
-                db.commit()
-            except Exception:
-                db.rollback()
 
-            # 30-day session expiration (30 * 24 * 3600 = 2,592,000 seconds)
-            COOKIE_MAX_AGE_30_DAYS = 2592000
-            pay = {
-                "iss": "auth-service",
-                "sub": user.username,
-                "email": user.email,
-                "unique_id": user.unique_id,
-                "user_id": user.id,
-                "owner_unique_id": user.unique_id,
-                "exp": datetime.utcnow() + timedelta(days=30)
-            }
-            token = jwt.encode(pay, secret, algorithm="HS256")
-            response.set_cookie(key="session_token", value=token, max_age=COOKIE_MAX_AGE_30_DAYS, path="/", samesite="lax", httponly=False)
-            response.set_cookie(key="unique_id", value=user.unique_id, max_age=COOKIE_MAX_AGE_30_DAYS, path="/", samesite="lax", httponly=False)
-            response.set_cookie(key="vyom_user_auth", value="1", max_age=COOKIE_MAX_AGE_30_DAYS, path="/", samesite="lax", httponly=False)
-            db_no = SessionTokens(
-                username=user.username,
-                unique_id=user.unique_id,
-                token_hash=hashlib.sha256(token.encode()).hexdigest(),
-                expires_at=datetime.utcnow() + timedelta(days=30),
-                revoked=False
-            )
-            db.add(db_no)
-            try:
-                db.commit()
-            except Exception as e:
-                db.rollback()
-                raise HTTPException(status_code=500, detail="database error")
-            db.refresh(db_no)
-            # Fetch business profile for caching at login
-            biz_profile = db.query(BusinessProfile).filter(BusinessProfile.user_id == user.id).first()
-            biz_data = {}
-            if biz_profile:
-                biz_data = {c.name: getattr(biz_profile, c.name) for c in biz_profile.__table__.columns}
-                # Serialize datetimes
-                for k, v in biz_data.items():
-                    if hasattr(v, 'isoformat'):
-                        biz_data[k] = v.isoformat()
-            return {
-                "message": "login success",
-                "token": token,
-                "unique_id": user.unique_id,
-                "username": user.username,
-                "email": user.email,
-                "full_name": user.full_name,
-                "mobile": user.mobile,
-                "mobile_verified": user.mobile_verified,
-                "two_fa_enabled": user.two_fa_enabled,
-                "two_fa_method": user.two_fa_method,
-                "recovery_email": user.recovery_email,
-                "recovery_phone": user.recovery_phone,
-                "account_status": user.account_status,
-                "last_login": user.last_login.isoformat() if user.last_login else None,
-                "communication_preferences": user.communication_preferences,
-                "marketing_consent": user.marketing_consent,
-                "onboarding_complete": user.onboarding_complete,
-                "company_uids": list(user.company_uids or []),
-                "business": biz_data
-            }
-        except VerifyMismatchError:
-            raise HTTPException(status_code=401, detail="passwords do not match")
-    else:
-        raise HTTPException(status_code=401, detail="verify your email")
+@app.post("/login")
+def logi(payload: LoginSchema, response: Response, db: Session = Depends(get_db)):
+    identifier, password = payload.email, payload.password
+    user = _find_user_by_identifier(db, identifier)
+    if not user:
+        raise HTTPException(status_code=404, detail="user not found")
+    try:
+        ph.verify(user.password, password)
+    except VerifyMismatchError:
+        raise HTTPException(status_code=401, detail="passwords do not match")
+
+    if not user.isactive:
+        otp = otp_generator()
+        hashed = hashlib.sha256(otp.encode()).hexdigest()
+        redis_client.setex(f"otp:{user.email}", 600, hashed)
+        email_send(user.email, otp)
+        return {
+            "requires_verification": True,
+            "email": user.email,
+            "unique_id": user.unique_id,
+            "message": "Account not verified. A new OTP has been sent to your email."
+        }
+
+    return _issue_user_session(user, response, db)
+
+
+@app.post("/forgot-password/request-otp")
+def forgot_password_request_otp(payload: ForgotPasswordRequestSchema, db: Session = Depends(get_db)):
+    user = _find_user_by_identifier(db, payload.identifier)
+    if not user:
+        raise HTTPException(status_code=404, detail="No account found with that email or mobile number")
+    otp = otp_generator()
+    hashed = hashlib.sha256(otp.encode()).hexdigest()
+    redis_client.setex(f"otp:forgot:{user.email}", 600, hashed)
+    email_send(user.email, otp)
+    return {"message": "OTP sent to your registered email.", "email": user.email}
+
+
+@app.post("/forgot-password/verify-otp")
+def forgot_password_verify_otp(payload: ForgotPasswordVerifySchema, db: Session = Depends(get_db)):
+    user = _find_user_by_identifier(db, payload.identifier)
+    if not user:
+        raise HTTPException(status_code=404, detail="Account not found")
+    key = f"otp:forgot:{user.email}"
+    stored = redis_client.get(key)
+    if not stored:
+        raise HTTPException(status_code=404, detail="Invalid or expired OTP")
+    input_hash = hashlib.sha256(payload.otp.strip().encode()).hexdigest()
+    if input_hash != stored:
+        raise HTTPException(status_code=401, detail="OTP does not match")
+    return {"message": "OTP verified. Please set your new password.", "verified": True, "email": user.email}
+
+
+@app.post("/forgot-password/reset")
+def forgot_password_reset(payload: ForgotPasswordResetSchema, db: Session = Depends(get_db)):
+    if payload.new_password != payload.confirm_password:
+        raise HTTPException(status_code=400, detail="Passwords do not match")
+    if len(payload.new_password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
+    user = _find_user_by_identifier(db, payload.identifier)
+    if not user:
+        raise HTTPException(status_code=404, detail="Account not found")
+    key = f"otp:forgot:{user.email}"
+    stored = redis_client.get(key)
+    if not stored:
+        raise HTTPException(status_code=404, detail="Invalid or expired OTP")
+    input_hash = hashlib.sha256(payload.otp.strip().encode()).hexdigest()
+    if input_hash != stored:
+        raise HTTPException(status_code=401, detail="OTP does not match")
+
+    user.password = ph.hash(payload.new_password)
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="database error")
+    redis_client.delete(key)
+    return {"message": "Password updated successfully. Please sign in."}
 
 
 # ── Auto-Login & Session Management ──────────────────────────────────────────
@@ -947,6 +1052,23 @@ def create_company(payload: CompanyCreateSchema, db: Session = Depends(get_db), 
     if not legal_name:
         raise HTTPException(status_code=400, detail="Company name is required")
 
+    if not is_unregistered:
+        if not (payload.email or "").strip():
+            raise HTTPException(status_code=400, detail="Company email is required for a registered company")
+        if not (payload.phone or "").strip():
+            raise HTTPException(status_code=400, detail="Company phone is required for a registered company")
+        if not (payload.city or "").strip():
+            raise HTTPException(status_code=400, detail="City is required for a registered company")
+        if not (payload.state or "").strip():
+            raise HTTPException(status_code=400, detail="State is required for a registered company")
+        gst_stat = (payload.gst_status or "Active").strip()
+        if gst_stat.lower() == "active" and not (payload.gstin or "").strip():
+            raise HTTPException(status_code=400, detail="GSTIN is required when GST status is Active")
+        if not (payload.pan or "").strip():
+            raise HTTPException(status_code=400, detail="PAN number is required for a registered company")
+        if not (payload.pan_holder_name or "").strip():
+            raise HTTPException(status_code=400, detail="PAN holder name is required for a registered company")
+
     profile = BusinessProfile(
         user_id=user.id,
         unique_id=company_uid,
@@ -959,7 +1081,7 @@ def create_company(payload: CompanyCreateSchema, db: Session = Depends(get_db), 
         business_constitution=None if is_unregistered else payload.business_constitution,
         nature_business=payload.nature_business,
         industry_sector=payload.industry_sector,
-        gstin=None if is_unregistered else ((payload.gstin or "").strip().upper() or None),
+        gstin=None if (is_unregistered or (payload.gst_status or "").strip().lower() == "pending") else ((payload.gstin or "").strip().upper() or None),
         gst_status="Unregistered" if is_unregistered else (payload.gst_status or "Active"),
         gst_reg_date=None if is_unregistered else payload.gst_reg_date,
         pan=None if is_unregistered else ((payload.pan or "").strip().upper() or None),

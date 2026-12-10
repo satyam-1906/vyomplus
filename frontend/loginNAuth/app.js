@@ -103,6 +103,44 @@ async function register() {
     }
 }
 
+function persistSessionData(data, fallbackEmail) {
+    const COOKIE_MAX_AGE_30_DAYS = 2592000;
+    if (data.token) {
+        document.cookie = `session_token=${data.token}; path=/; max-age=${COOKIE_MAX_AGE_30_DAYS}; SameSite=Lax`;
+        localStorage.setItem('session_token', data.token);
+    }
+    if (data.unique_id) {
+        document.cookie = `unique_id=${data.unique_id}; path=/; max-age=${COOKIE_MAX_AGE_30_DAYS}; SameSite=Lax`;
+        localStorage.setItem('unique_id', data.unique_id);
+    }
+    document.cookie = `vyom_user_auth=1; path=/; max-age=${COOKIE_MAX_AGE_30_DAYS}; SameSite=Lax`;
+
+    localStorage.setItem('email', data.email || fallbackEmail || '');
+    localStorage.setItem('onboarding_complete', data.onboarding_complete);
+
+    const profile = {
+        unique_id: data.unique_id,
+        session_token: data.token,
+        email: data.email || fallbackEmail || '',
+        username: data.username,
+        full_name: data.full_name,
+        mobile: data.mobile,
+        mobile_verified: data.mobile_verified,
+        two_fa_enabled: data.two_fa_enabled,
+        two_fa_method: data.two_fa_method,
+        recovery_email: data.recovery_email,
+        recovery_phone: data.recovery_phone,
+        account_status: data.account_status,
+        last_login: data.last_login,
+        communication_preferences: data.communication_preferences,
+        marketing_consent: data.marketing_consent,
+        onboarding_complete: data.onboarding_complete,
+        company_uids: data.company_uids || [],
+        business: data.business || {}
+    };
+    localStorage.setItem('vyom_user_profile', JSON.stringify(profile));
+}
+
 // Verification OTP Form logic
 const authForm = document.getElementById('authForm');
 if (authForm) {
@@ -135,16 +173,57 @@ if (authForm) {
     const resendBtn = document.getElementById('resendBtn');
     let timeLeft = 60;
     
-    const interval = setInterval(() => {
-        timeLeft--;
-        if (timeLeft <= 0) {
-            clearInterval(interval);
-            resendTimer.style.display = 'none';
-            resendBtn.style.display = 'inline';
-        } else {
-            resendTimer.textContent = `Resend in ${timeLeft}s`;
-        }
-    }, 1000);
+    function startResendCountdown() {
+        timeLeft = 60;
+        resendTimer.style.display = 'inline';
+        resendBtn.style.display = 'none';
+        resendTimer.textContent = `Resend in ${timeLeft}s`;
+        const interval = setInterval(() => {
+            timeLeft--;
+            if (timeLeft <= 0) {
+                clearInterval(interval);
+                resendTimer.style.display = 'none';
+                resendBtn.style.display = 'inline';
+            } else {
+                resendTimer.textContent = `Resend in ${timeLeft}s`;
+            }
+        }, 1000);
+    }
+    startResendCountdown();
+
+    if (resendBtn) {
+        resendBtn.addEventListener('click', async (e) => {
+            e.preventDefault();
+            const email = localStorage.getItem('email');
+            const alertBanner = document.getElementById('alert-banner');
+            if (!email) return;
+            try {
+                const res = await fetch(API_BASE + '/resend-otp', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email })
+                });
+                const d = await res.json();
+                if (res.ok) {
+                    alertBanner.style.backgroundColor = 'rgba(16, 185, 129, 0.15)';
+                    alertBanner.style.borderColor = 'var(--color-success)';
+                    alertBanner.textContent = 'A new OTP has been sent to ' + (d.email || email);
+                    alertBanner.style.display = 'block';
+                    startResendCountdown();
+                } else {
+                    alertBanner.style.backgroundColor = 'rgba(239, 68, 68, 0.15)';
+                    alertBanner.style.borderColor = 'var(--color-error)';
+                    alertBanner.textContent = d.detail || 'Could not resend OTP.';
+                    alertBanner.style.display = 'block';
+                }
+            } catch (err) {
+                alertBanner.style.backgroundColor = 'rgba(239, 68, 68, 0.15)';
+                alertBanner.style.borderColor = 'var(--color-error)';
+                alertBanner.textContent = 'Network error resending OTP.';
+                alertBanner.style.display = 'block';
+            }
+        });
+    }
 
     authForm.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -166,6 +245,7 @@ async function verify() {
     try {
         const response = await fetch(API_BASE + '/verify', {
             method: 'POST',
+            credentials: 'include',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(verificationData)
         });
@@ -177,9 +257,17 @@ async function verify() {
             if (vb) vb.setSuccess(verifyBtn, 'Verified!', 1200);
             alertBanner.style.backgroundColor = 'rgba(16, 185, 129, 0.15)';
             alertBanner.style.borderColor = 'var(--color-success)';
-            alertBanner.textContent = 'OTP verified! Redirecting to login page...';
-            alertBanner.style.display = 'block';
-            setTimeout(() => { window.location.href = 'login.html'; }, 1500);
+
+            if (data.token) {
+                persistSessionData(data, email);
+                alertBanner.textContent = 'OTP verified! Signing you in...';
+                alertBanner.style.display = 'block';
+                setTimeout(() => { window.location.href = '../hub/dashboard.html'; }, 1200);
+            } else {
+                alertBanner.textContent = 'OTP verified! Redirecting to login page...';
+                alertBanner.style.display = 'block';
+                setTimeout(() => { window.location.href = 'login.html'; }, 1500);
+            }
         } else {
             if (vb) vb.setError(verifyBtn, 'Invalid OTP', 2200);
             else { verifyBtn.disabled = false; verifyBtn.innerHTML = 'Verify OTP'; }
@@ -209,7 +297,7 @@ if (loginForm) {
 }
 
 async function login() {
-    const email = document.getElementById('email').value;
+    const email = document.getElementById('email').value.trim();
     const password = document.getElementById('password').value;
     const loginBtn = document.getElementById('loginBtn');
 
@@ -222,6 +310,7 @@ async function login() {
     try {
         const response = await fetch(API_BASE + '/login', {
             method: 'POST',
+            credentials: 'include',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(loginData)
         });
@@ -229,51 +318,25 @@ async function login() {
         const data = await response.json();
         const alertBanner = document.getElementById('alert-banner');
 
+        if (response.ok && data.requires_verification) {
+            if (vb) vb.setSuccess(loginBtn, 'OTP Sent!', 1200);
+            localStorage.setItem('email', data.email || email);
+            alertBanner.style.backgroundColor = 'rgba(16, 185, 129, 0.15)';
+            alertBanner.style.borderColor = 'var(--color-success)';
+            alertBanner.textContent = data.message || 'Account not verified. Redirecting to OTP verification...';
+            alertBanner.style.display = 'block';
+            setTimeout(() => { window.location.href = 'auth.html'; }, 1200);
+            return;
+        }
+
         if (response.ok) {
             if (vb) vb.setSuccess(loginBtn, 'Welcome!', 1400);
             alertBanner.style.backgroundColor = 'rgba(16, 185, 129, 0.15)';
             alertBanner.style.borderColor = 'var(--color-success)';
             alertBanner.textContent = 'Login successful! Redirecting...';
             alertBanner.style.display = 'block';
-            
-            // 30-day cookie expiration (30 * 24 * 3600 = 2,592,000s)
-            const COOKIE_MAX_AGE_30_DAYS = 2592000;
-            if (data.token) {
-                document.cookie = `session_token=${data.token}; path=/; max-age=${COOKIE_MAX_AGE_30_DAYS}; SameSite=Lax`;
-                localStorage.setItem('session_token', data.token);
-            }
-            if (data.unique_id) {
-                document.cookie = `unique_id=${data.unique_id}; path=/; max-age=${COOKIE_MAX_AGE_30_DAYS}; SameSite=Lax`;
-                localStorage.setItem('unique_id', data.unique_id);
-            }
-            document.cookie = `vyom_user_auth=1; path=/; max-age=${COOKIE_MAX_AGE_30_DAYS}; SameSite=Lax`;
-            
-            localStorage.setItem('email', email);
-            localStorage.setItem('onboarding_complete', data.onboarding_complete);
 
-            // Cache full profile for sidebar/profile pages
-            // IMPORTANT: unique_id and session_token MUST be in the profile so VyomUser.getUniqueId()
-            // and VyomUser.getToken() can always resolve them from the canonical cache.
-            const profile = {
-                unique_id: data.unique_id,
-                session_token: data.token,
-                email: data.email,
-                username: data.username,
-                full_name: data.full_name,
-                mobile: data.mobile,
-                mobile_verified: data.mobile_verified,
-                two_fa_enabled: data.two_fa_enabled,
-                two_fa_method: data.two_fa_method,
-                recovery_email: data.recovery_email,
-                recovery_phone: data.recovery_phone,
-                account_status: data.account_status,
-                last_login: data.last_login,
-                communication_preferences: data.communication_preferences,
-                marketing_consent: data.marketing_consent,
-                onboarding_complete: data.onboarding_complete,
-                business: data.business || {}
-            };
-            localStorage.setItem('vyom_user_profile', JSON.stringify(profile));
+            persistSessionData(data, email);
 
             loginForm.reset();
             setTimeout(() => {

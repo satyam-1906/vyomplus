@@ -696,6 +696,7 @@ def _fetch_google_userinfo_and_phone(access_token: str, fetch_phone: bool = Fals
                 headers={"Authorization": f"Bearer {access_token}"},
                 timeout=10,
             )
+            print(f"[Google People API] status={ppl_res.status_code} body={ppl_res.text[:400]}")
             if ppl_res.ok:
                 phones = ppl_res.json().get("phoneNumbers") or []
                 if phones:
@@ -747,6 +748,10 @@ def _complete_google_oauth(
             changed = True
         if full_name and not user.full_name:
             user.full_name = full_name
+            changed = True
+        if mode == "register" and mobile and not user.mobile:
+            user.mobile = mobile
+            user.mobile_verified = mobile_verified
             changed = True
         if changed:
             try:

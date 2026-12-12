@@ -4,11 +4,11 @@
     <meta charset="UTF-8">
     <link rel="icon" href="favicon.ico" type="image/x-icon">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>VYOM+ - Real-time GST &amp; Financial Analytics for Indian Businesses</title>
+    <title>VYOM+ - Agentic GST Compliance &amp; Financial Ledger Infrastructure</title>
     <!-- Primary SEO -->
-    <meta name="description" content="VYOM+ is an intelligent GST compliance and financial analytics platform for Indian businesses. Automate voucher processing, reconcile GSTR-2B, track inventory, generate bills, and get real-time financial insights.">
+    <meta name="description" content="VYOM+ is an AI-assisted GST compliance and financial ledger platform for Indian businesses. Automate invoice OCR, reconcile GSTR-2B, track multi-company inventory, and generate GST bills.">
     <meta name="keywords" content="GST software India, GST reconciliation, GSTR-2B, voucher management, inventory tracking, billing software, ITC claims, financial analytics, MSME accounting">
-    <meta name="author" content="VYOM+">
+    <meta name="author" content="VYOMPLUS PRIVATE LIMITED">
     <meta name="robots" content="index, follow">
     <link rel="canonical" href="https://vyomplus.in/">
     <!-- Open Graph -->
@@ -20,170 +20,931 @@
     <meta property="og:site_name" content="VYOM+">
     <meta property="og:locale" content="en_IN">
     <!-- Twitter Card -->
-    <meta name="twitter:card" content="summary_large_image">    
-    <meta name="twitter:title" content="VYOM+ - Real-time GST and Financial Analytics">    
-    <meta name="twitter:description" content="Automate GST compliance, reconcile GSTR-2B, manage inventory, and generate bills.">    
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="VYOM+ - Real-time GST and Financial Analytics">
+    <meta name="twitter:description" content="Automate GST compliance, reconcile GSTR-2B, manage inventory, and generate bills.">
     <meta name="twitter:image" content="https://vyomplus.in/og-image.png">
-    <!-- Tabler Icons CSS -->
+    <!-- Icons & Kumbh Sans Typography -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
-    <!-- Google Fonts: Kumbh Sans -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Kumbh+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Kumbh+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="index.css">
-    <!-- Theme: apply before paint to prevent flash -->
     <script>
-        (function() {
-            var t = localStorage.getItem('gst_theme') || 'dark';
-            if (t === 'light') {
-                document.documentElement.classList.add('light-mode');
+        (function () {
+            var ua = navigator.userAgent || '';
+            if ((/Chrome|Chromium|Edg/.test(ua)) && !(/Firefox/.test(ua))) {
+                document.documentElement.classList.add('is-chromium');
             }
         })();
     </script>
-    <!-- Auto-login: auto check and sign in when opening the site -->
     <script src="console/shared/auto-login.js"></script>
 </head>
 <body>
-    <!-- Dynamic Interactive Financial Flow Canvas -->
-    <canvas id="bg-canvas"></canvas>
+    <!-- Hidden SVG Filter Definitions: Chromium Liquid-Glass Edge Refraction + Scroll Path Gradient -->
+    <svg class="svg-defs-host" aria-hidden="true">
+        <defs>
+            <filter id="liquid-glass" color-interpolation-filters="sRGB" x="-10%" y="-10%" width="120%" height="120%">
+                <feTurbulence type="fractalNoise" baseFrequency="0.014" numOctaves="2" seed="11" result="refractNoise"/>
+                <feDisplacementMap in="SourceGraphic" in2="refractNoise" scale="6" xChannelSelector="R" yChannelSelector="G"/>
+            </filter>
+            <linearGradient id="vyomLineGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#d5f0f6"/>
+                <stop offset="50%" stop-color="#7cd5b1"/>
+                <stop offset="100%" stop-color="#2a8360"/>
+            </linearGradient>
+        </defs>
+    </svg>
 
-    <div class="app-container">
-        <!-- Top Navigation Header -->
-        <header class="app-header">
-            <div class="header-left">
-                <div class="logo-icon"><img src="web-logo.png" alt="VYOM+" onerror="this.src='favicon.ico'"></div>
-                <div class="header-title-group">
-                    <h1>VYOM+</h1>
-                    <p class="subtitle">Real-time GST, Inventory &amp; Financial Analytics</p>
+    <!-- Continuous Black & Dark-Green Light-Ray Background -->
+    <div class="light-rays-canvas" aria-hidden="true">
+        <div class="light-ray light-ray--a"></div>
+        <div class="light-ray light-ray--b"></div>
+        <div class="light-ray light-ray--c"></div>
+    </div>
+
+    <div class="page-shell">
+        <!-- Minimalistic Pill-Shaped Liquid-Glass Header -->
+        <header class="top-header">
+            <div class="top-header-inner">
+                <a href="#hero" class="header-logo-pill liquid-glass liquid-glass--refract" aria-label="VYOM+ Home">
+                    <img src="web-logo.png" alt="VYOM+ mark" onerror="this.src='favicon.ico'">
+                    <span>VYOM+</span>
+                </a>
+
+                <div class="header-right-cluster">
+                    <nav class="header-nav-pill liquid-glass liquid-glass--refract" aria-label="Primary Navigation">
+                        <a href="#subscription" class="pill-item">Subscription</a>
+                        <a href="#community" class="pill-item">Blog</a>
+                        <button type="button" class="pill-item" data-modal-trigger="brochure">Brochure</button>
+                        <button type="button" class="pill-item" data-modal-trigger="contact">Contact</button>
+                    </nav>
+
+                    <div class="header-auth-pill liquid-glass liquid-glass--refract">
+                        <a href="loginNAuth/login.html" class="pill-item">Login</a>
+                        <span class="pill-sep" aria-hidden="true"></span>
+                        <a href="loginNAuth/registration.html" class="pill-item pill-item--strong">Sign Up</a>
+                    </div>
                 </div>
-            </div>
-            <div class="header-right">
-                <button class="action-btn theme-toggle-btn icon-only-btn" title="Toggle Theme">
-                    <i class="ti ti-sun"></i>
-                </button>
-                <a href="loginNAuth/login.html" class="action-btn secondary-btn" id="nav-login-btn">Sign In</a>
-                <a href="loginNAuth/registration.html" class="action-btn primary-btn" id="nav-register-btn">Get Started <i class="ti ti-arrow-right"></i></a>
             </div>
         </header>
 
-        <!-- Hero Section -->
-        <section class="hero-section">
-            <div class="hero-badge">
-                <span class="badge-dot"></span> <i class="ti ti-sparkles"></i> AI-Powered GST &amp; Finance Engine
+        <!-- HERO SECTION (Vercel Minimalist Architecture + Center Cursor-Reactive Glowing Logo) -->
+        <section class="hero-section" id="hero">
+            <div class="hero-grid">
+                <div class="hero-left">
+                    <span class="hero-eyebrow">Agentic GST Infrastructure</span>
+                    <h1 class="hero-headline">
+                        Autonomous GST<br>Ledger Engine
+                    </h1>
+                    <p class="hero-subtext">
+                        Automate invoice OCR, reconcile GSTR-2B, isolate multi-company books, and bill directly from WhatsApp.
+                    </p>
+                </div>
+
+                <!-- Center VYOM+ Logo Emitting Glow & Responding to Cursor Position -->
+                <div class="hero-beacon-wrap" id="hero-beacon-stage">
+                    <div class="hero-beacon-halo" id="beacon-halo" aria-hidden="true"></div>
+                    <div class="hero-beacon-pedestal" id="beacon-pedestal" aria-hidden="true"></div>
+                    <div class="hero-beacon-card" id="beacon-card">
+                        <img src="web-logo.png" alt="VYOM+ emblem" onerror="this.src='favicon.ico'">
+                    </div>
+                </div>
+
+                <!-- Right Metrics & Lower-Right Contact Sales / Book Demo CTAs -->
+                <div class="hero-right">
+                    <ul class="hero-specs tabular-nums">
+                        <li><strong>Human-in-loop</strong> AI voucher extraction</li>
+                        <li><strong>Isolated UID</strong> multi-company workspaces</li>
+                        <li><strong> ₹3,499/yr</strong> transparent flat annual plan</li>
+                    </ul>
+
+                    <div class="cta-cluster">
+                        <button type="button" class="btn-pill btn-pill--solid" data-modal-trigger="contact">
+                            Contact Sales <i class="ti ti-arrow-up-right" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" class="btn-pill btn-pill--outline" data-modal-trigger="demo">
+                            Book Demo <i class="ti ti-calendar-event" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </div>
             </div>
-            <h2 class="hero-title">Financial Clarity,<br><span class="hero-highlight">Simplified GST Ledger</span></h2>
-            <p class="hero-subtitle">Optimize inventory levels, reconcile input tax credit (ITC) automatically, and file GSTR reports through a clean, tactile financial dashboard.</p>
-            <div class="hero-cta-group">
-                <a href="loginNAuth/registration.html" class="action-btn primary-btn btn-lg">Launch Console <i class="ti ti-rocket"></i></a>
-                <a href="loginNAuth/login.html" class="action-btn secondary-btn btn-lg">Explore Demo <i class="ti ti-device-laptop"></i></a>
+
+            <div class="hero-seam">
+                <p class="hero-seam-copy">VYOM+ is here to save that</p>
+                <div class="seam-origin-node" aria-hidden="true"></div>
             </div>
         </section>
 
-        <!-- Bento Box Grid with Tactile 3D Physics -->
-        <div class="bento-grid">
-            <!-- Card 1: Main Platform Visualization (large 2x2) -->
-            <div class="bento-card col-2 row-2 tilt-card">
-                <img src="https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?auto=format&fit=crop&q=80&w=800" alt="Financial Analytics Chart" class="bento-card-bg">
-                <div class="bento-card-content">
-                    <div class="bento-card-header">
-                        <div class="bento-card-icon"><i class="ti ti-presentation-analytics"></i></div>
-                        <h3 class="bento-card-title">Real-Time GST Reconciliations</h3>
-                    </div>
-                    <div>
-                        <p class="bento-card-text">Compare purchases directly with supplier uploads. Track CGST, SGST, and IGST components instantly to maximize eligible Input Tax Credits (ITC) and minimize liabilities.</p>
-                    </div>
-                    <a href="loginNAuth/registration.html" class="bento-card-footer">Explore Analytics <i class="ti ti-arrow-right"></i></a>
-                </div>
-            </div>
+        <!-- SCROLL-ANIMATED LINE PATH & ALTERNATING SYSTEM FEATURE / PROCEDURE DEMOS -->
+        <section class="workflow-journey" id="workflows" aria-label="Platform Workflows">
+            <svg class="workflow-path-svg" id="workflow-path-svg" preserveAspectRatio="none" aria-hidden="true">
+                <path class="workflow-track-line" id="workflow-track-line"></path>
+                <path class="workflow-beam-line" id="workflow-beam-line" pathLength="1"></path>
+            </svg>
 
-            <!-- Card 2: Interactive Statistics -->
-            <div class="bento-card tilt-card">
-                <div class="bento-card-content">
-                    <div class="bento-card-header">
-                        <div class="bento-card-icon"><i class="ti ti-activity"></i></div>
-                        <h3 class="bento-card-title">System Performance</h3>
-                    </div>
-                    <div class="stats-container">
-                        <div class="stat-box">
-                            <span class="stat-number" data-target="99.9">99.9%</span>
-                            <span class="stat-label">Uptime</span>
+            <!-- Alternating Block 1: Image (with dark translucent shadow overlay) on Left, Copy on Right -->
+            <article class="workflow-row" data-observe-row>
+                <div class="workflow-visual">
+                    <figure class="shaded-image-stage">
+                        <div class="shaded-image-box">
+                            <img src="assets/landing/ocr-ledger-flow.jpg" alt="GST invoices transforming into structured ledger lines" loading="lazy" width="1280" height="800">
                         </div>
-                        <div class="stat-box">
-                            <span class="stat-number" data-target="4.8">₹4.8L+</span>
-                            <span class="stat-label">Avg Savings</span>
+                        <figcaption class="visual-caption">Structured OCR extraction for HSN codes, tax rates, units, and supplier GSTINs.</figcaption>
+                    </figure>
+                </div>
+                <div class="workflow-text">
+                    <h2>Extract every invoice line with human-verified precision.</h2>
+                    <p>Upload PDFs, scanned bills, or forward photos over WhatsApp. VYOM+ maps seller and buyer entities against your legal and trade names, extracts HSN, GST splits, and units, and queues vouchers for review before touching your books.</p>
+                    <ul class="workflow-points">
+                        <li><i class="ti ti-scan" aria-hidden="true"></i><span>HSN, GST rate &amp; unit capture</span></li>
+                        <li><i class="ti ti-user-check" aria-hidden="true"></i><span>Human approval before posting</span></li>
+                        <li><i class="ti ti-packages" aria-hidden="true"></i><span>Automatic godown stock sync</span></li>
+                        <li><i class="ti ti-building" aria-hidden="true"></i><span>Legal &amp; trade name matching</span></li>
+                    </ul>
+                </div>
+            </article>
+
+            <!-- Alternating Block 2: Copy on Left, Liquid-Glass Reference Video on Right -->
+            <article class="workflow-row workflow-row--alt" data-observe-row>
+                <div class="workflow-visual">
+                    <div class="video-glass-shell liquid-glass liquid-glass--refract">
+                        <div class="video-viewport" id="viewport-recon">
+                            <div class="video-skeleton" aria-hidden="true"></div>
+                            <video id="video-recon" muted loop playsinline autoplay aria-label="GSTR-2B and Bank Reconciliation live procedure video"></video>
+                        </div>
+                        <div class="video-controls-bar">
+                            <span class="video-title-text">Procedure: GSTR-2B &amp; Bank Statement BRS Match</span>
+                            <button type="button" class="video-toggle-btn" data-video-toggle="video-recon" aria-label="Pause reconciliation video">
+                                <i class="ti ti-player-pause" aria-hidden="true"></i><span>Pause</span>
+                            </button>
                         </div>
                     </div>
-                    <a href="loginNAuth/registration.html" class="bento-card-footer">Learn more <i class="ti ti-arrow-right"></i></a>
+                </div>
+                <div class="workflow-text">
+                    <h2>Reconcile GSTR-2B and bank feeds without spreadsheet drift.</h2>
+                    <p>Cross-verify purchase vouchers against supplier filings and uploaded bank statements in seconds. Flag ITC discrepancies early, track CGST, SGST, and IGST buckets, and export GST-ready working reports.</p>
+                    <ul class="workflow-points">
+                        <li><i class="ti ti-arrows-exchange" aria-hidden="true"></i><span>Automated BRS transaction pairing</span></li>
+                        <li><i class="ti ti-receipt-tax" aria-hidden="true"></i><span>Eligible ITC mismatch alerts</span></li>
+                        <li><i class="ti ti-file-type-pdf" aria-hidden="true"></i><span>Audit-ready PDF &amp; CSV digests</span></li>
+                        <li><i class="ti ti-lock-check" aria-hidden="true"></i><span>Zero direct portal credential risk</span></li>
+                    </ul>
+                </div>
+            </article>
+
+            <!-- Rhythm Break Along the Path: Interactive Fintech Calculator & Transparent Annual Subscription -->
+            <div class="fintech-proof-band tabular-nums" id="subscription">
+                <div class="calc-block">
+                    <h2>Estimate your monthly reconciliation hours saved.</h2>
+                    <p>Adjust your monthly voucher volume to inspect estimated manual entry hours recovered and annual team cost offset.</p>
+
+                    <div class="calc-slider-group">
+                        <label class="calc-slider-label" for="voucher-volume-range">
+                            <span>Monthly Invoices &amp; Vouchers</span>
+                            <strong id="calc-volume-label">350 / month</strong>
+                        </label>
+                        <input type="range" id="voucher-volume-range" class="calc-range" min="50" max="2000" step="50" value="350">
+                    </div>
+
+                    <div class="calc-outputs">
+                        <div class="calc-stat">
+                            <div class="calc-stat-val" id="calc-hours-saved">29 hrs</div>
+                            <div class="calc-stat-lbl">Saved per month</div>
+                        </div>
+                        <div class="calc-stat">
+                            <div class="calc-stat-val" id="calc-days-saved">4.3 days</div>
+                            <div class="calc-stat-lbl">Faster GSTR close</div>
+                        </div>
+                        <div class="calc-stat">
+                            <div class="calc-stat-val" id="calc-cost-offset">₹1,04,400</div>
+                            <div class="calc-stat-lbl">Est. annual ops value</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="plan-card">
+                    <div class="plan-price-row">
+                        <span class="plan-price">₹3,499</span>
+                        <span class="plan-cycle">/ year</span>
+                    </div>
+                    <p style="font-size:13.5px;color:var(--text-secondary);">Full multi-company workspace access with transparent annual billing and 90-day post-closure backup retention.</p>
+                    <ul class="plan-list">
+                        <li><i class="ti ti-check" aria-hidden="true"></i><span>Unlimited isolated Company UIDs under one login</span></li>
+                        <li><i class="ti ti-check" aria-hidden="true"></i><span>AI OCR ingestion, BRS &amp; GST-ready reports</span></li>
+                        <li><i class="ti ti-check" aria-hidden="true"></i><span>Role-based access for CAs and staff</span></li>
+                        <li><i class="ti ti-check" aria-hidden="true"></i><span>WhatsApp OTP login, reports &amp; voice billing</span></li>
+                    </ul>
+                    <a href="loginNAuth/registration.html" class="btn-pill btn-pill--solid" style="width:100%;margin-top:4px;">Sign Up</a>
                 </div>
             </div>
 
-            <!-- Card 3: Testimonial -->
-            <div class="bento-card testimonial-card tilt-card">
-                <img src="https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?auto=format&fit=crop&q=80&w=600" alt="Corporate Team Working" class="bento-card-bg">
-                <div class="bento-card-content">
-                    <p class="testimonial-text">"VYOM+ completely transformed how we prepare GSTR returns. Reconciliations are done in minutes rather than days."</p>
-                    <div>
-                        <p class="testimonial-author">Priya Sharma</p>
-                        <p class="testimonial-company">CFO, Apex Enterprises</p>
+            <!-- Alternating Block 3: Image (with dark translucent shadow overlay) on Left, Copy on Right -->
+            <article class="workflow-row" data-observe-row>
+                <div class="workflow-visual">
+                    <figure class="shaded-image-stage">
+                        <div class="shaded-image-box">
+                            <img src="assets/landing/multi-company-hub.jpg" alt="Isolated multi-company vaults connected to a central hub" loading="lazy" width="1280" height="800">
+                        </div>
+                        <figcaption class="visual-caption">Strict Company UID database scoping with one-click console sidebar hot-switching.</figcaption>
+                    </figure>
+                </div>
+                <div class="workflow-text">
+                    <h2>Run registered and unregistered entities in strict isolation.</h2>
+                    <p>Create multiple companies under a single personal login from the Companies Hub. Switch active workspaces directly from the bottom-left console menu without cross-contaminating ledgers, godowns, or vouchers.</p>
+                    <ul class="workflow-points">
+                        <li><i class="ti ti-hierarchy-2" aria-hidden="true"></i><span>Dedicated Company UID per entity</span></li>
+                        <li><i class="ti ti-switch-horizontal" aria-hidden="true"></i><span>Instant console hot-switching</span></li>
+                        <li><i class="ti ti-certificate" aria-hidden="true"></i><span>GST-registered &amp; unregistered flows</span></li>
+                        <li><i class="ti ti-users-group" aria-hidden="true"></i><span>Granular CA &amp; team permissions</span></li>
+                    </ul>
+                </div>
+            </article>
+
+            <!-- Alternating Block 4: Copy on Left, Liquid-Glass Reference Video on Right -->
+            <article class="workflow-row workflow-row--alt" data-observe-row>
+                <div class="workflow-visual">
+                    <div class="video-glass-shell liquid-glass liquid-glass--refract">
+                        <div class="video-viewport" id="viewport-wa">
+                            <div class="video-skeleton" aria-hidden="true"></div>
+                            <video id="video-wa" muted loop playsinline autoplay aria-label="WhatsApp OTP company lock and voice billing procedure video"></video>
+                        </div>
+                        <div class="video-controls-bar">
+                            <span class="video-title-text">Procedure: WhatsApp Company Lock &amp; Voice Billing</span>
+                            <button type="button" class="video-toggle-btn" data-video-toggle="video-wa" aria-label="Pause WhatsApp billing video">
+                                <i class="ti ti-player-pause" aria-hidden="true"></i><span>Pause</span>
+                            </button>
+                        </div>
                     </div>
+                </div>
+                <div class="workflow-text">
+                    <h2>Authenticate on WhatsApp and generate GST bills by voice.</h2>
+                    <p>Verify once via OTP, pick your active company, and dictate items or snap a handwritten list on WhatsApp. VYOM+ checks live godown stock and delivers a pre-filled Mobile Billing link for instant PDF invoicing.</p>
+                    <ul class="workflow-points">
+                        <li><i class="ti ti-brand-whatsapp" aria-hidden="true"></i><span>OTP login &amp; company selector</span></li>
+                        <li><i class="ti ti-clock-shield" aria-hidden="true"></i><span>10-min inactivity company lock</span></li>
+                        <li><i class="ti ti-microphone" aria-hidden="true"></i><span>Voice, photo &amp; text item parsing</span></li>
+                        <li><i class="ti ti-file-invoice" aria-hidden="true"></i><span>One-tap GST PDF bill download</span></li>
+                    </ul>
+                </div>
+            </article>
+        </section>
+
+        <!-- 4-STEM PATH SPLIT -> MEET THE FOUNDERS -->
+        <section class="founders-stage" id="founders" aria-labelledby="founders-title">
+            <svg class="founders-stems-svg" viewBox="0 0 1200 128" preserveAspectRatio="none" aria-hidden="true">
+                <circle cx="600" cy="6" r="5" fill="#7cd5b1"/>
+                <path class="founder-stem-track" d="M 600 6 C 600 62, 142 36, 142 124"/>
+                <path class="founder-stem-track" d="M 600 6 C 600 62, 448 36, 448 124"/>
+                <path class="founder-stem-track" d="M 600 6 C 600 62, 752 36, 752 124"/>
+                <path class="founder-stem-track" d="M 600 6 C 600 62, 1058 36, 1058 124"/>
+
+                <path class="founder-stem-beam" pathLength="1" d="M 600 6 C 600 62, 142 36, 142 124"/>
+                <path class="founder-stem-beam" pathLength="1" d="M 600 6 C 600 62, 448 36, 448 124"/>
+                <path class="founder-stem-beam" pathLength="1" d="M 600 6 C 600 62, 752 36, 752 124"/>
+                <path class="founder-stem-beam" pathLength="1" d="M 600 6 C 600 62, 1058 36, 1058 124"/>
+            </svg>
+
+            <div class="founders-row">
+                <div class="founder-slot">
+                    <button type="button" class="founder-flip-btn" aria-label="Flip card to read note from Satyam Samal">
+                        <div class="founder-side founder-side--front">
+                            <div class="founder-photo-wrap">
+                                <img src="assets/landing/founder-1.jpg" alt="Portrait of Co-Founder and CEO" loading="lazy" width="600" height="600">
+                            </div>
+                            <div class="founder-meta">
+                                <div>
+                                    <div class="founder-name">Satyam Samal</div>
+                                    <div class="founder-designation">Co-Founder &amp; CEO</div>
+                                </div>
+                                <span class="founder-flip-icon" aria-hidden="true"><i class="ti ti-refresh"></i></span>
+                            </div>
+                        </div>
+                        <div class="founder-side founder-side--back">
+                            <p class="founder-note">“Indian business owners deserve accounting infrastructure that feels effortless while keeping every statutory ledger rock-solid.”</p>
+                            <div class="founder-back-footer">
+                                <span>Satyam Samal</span>
+                                <span><i class="ti ti-arrow-back-up" aria-hidden="true"></i> Flip back</span>
+                            </div>
+                        </div>
+                    </button>
+                </div>
+
+                <div class="founder-slot">
+                    <button type="button" class="founder-flip-btn" aria-label="Flip card to read note from Manik Gautam">
+                        <div class="founder-side founder-side--front">
+                            <div class="founder-photo-wrap">
+                                <img src="assets/landing/founder-2.jpg" alt="Portrait of Co-Founder and Operations Lead" loading="lazy" width="600" height="600">
+                            </div>
+                            <div class="founder-meta">
+                                <div>
+                                    <div class="founder-name">Manik Gautam</div>
+                                    <div class="founder-designation">Co-Founder &amp; Operations</div>
+                                </div>
+                                <span class="founder-flip-icon" aria-hidden="true"><i class="ti ti-refresh"></i></span>
+                            </div>
+                        </div>
+                        <div class="founder-side founder-side--back">
+                            <p class="founder-note">“Trust in financial software comes from human-verified AI outputs, strict workspace isolation, and responsive customer support.”</p>
+                            <div class="founder-back-footer">
+                                <span>Manik Gautam</span>
+                                <span><i class="ti ti-arrow-back-up" aria-hidden="true"></i> Flip back</span>
+                            </div>
+                        </div>
+                    </button>
+                </div>
+
+                <div class="founder-slot">
+                    <button type="button" class="founder-flip-btn" aria-label="Flip card to read note from Ananya Kulkarni">
+                        <div class="founder-side founder-side--front">
+                            <div class="founder-photo-wrap">
+                                <img src="assets/landing/founder-3.jpg" alt="Portrait of Co-Founder and Head of Product" loading="lazy" width="600" height="600">
+                            </div>
+                            <div class="founder-meta">
+                                <div>
+                                    <div class="founder-name">Ananya Kulkarni</div>
+                                    <div class="founder-designation">Co-Founder &amp; Product</div>
+                                </div>
+                                <span class="founder-flip-icon" aria-hidden="true"><i class="ti ti-refresh"></i></span>
+                            </div>
+                        </div>
+                        <div class="founder-side founder-side--back">
+                            <p class="founder-note">“Whether a merchant is on a desktop console or forwarding bills on WhatsApp, every workflow stays fast and unambiguous.”</p>
+                            <div class="founder-back-footer">
+                                <span>Ananya Kulkarni</span>
+                                <span><i class="ti ti-arrow-back-up" aria-hidden="true"></i> Flip back</span>
+                            </div>
+                        </div>
+                    </button>
+                </div>
+
+                <div class="founder-slot">
+                    <button type="button" class="founder-flip-btn" aria-label="Flip card to read note from Siddharth Nair">
+                        <div class="founder-side founder-side--front">
+                            <div class="founder-photo-wrap">
+                                <img src="assets/landing/founder-4.jpg" alt="Portrait of Co-Founder and Systems Architect" loading="lazy" width="600" height="600">
+                            </div>
+                            <div class="founder-meta">
+                                <div>
+                                    <div class="founder-name">Siddharth Nair</div>
+                                    <div class="founder-designation">Co-Founder &amp; Engineering</div>
+                                </div>
+                                <span class="founder-flip-icon" aria-hidden="true"><i class="ti ti-refresh"></i></span>
+                            </div>
+                        </div>
+                        <div class="founder-side founder-side--back">
+                            <p class="founder-note">“We engineered VYOM+ around deterministic tax math and Company UID boundaries so multi-entity teams scale with confidence.”</p>
+                            <div class="founder-back-footer">
+                                <span>Siddharth Nair</span>
+                                <span><i class="ti ti-arrow-back-up" aria-hidden="true"></i> Flip back</span>
+                            </div>
+                        </div>
+                    </button>
                 </div>
             </div>
 
-            <!-- Card 4: Smart Inventory Alerts -->
-            <div class="bento-card tilt-card">
-                <img src="https://images.unsplash.com/photo-1579621970563-ebec7560ff3e?auto=format&fit=crop&q=80&w=600" alt="Financial Growth and Coins" class="bento-card-bg">
-                <div class="bento-card-content">
-                    <div class="bento-card-header">
-                        <div class="bento-card-icon"><i class="ti ti-packages"></i></div>
-                        <h3 class="bento-card-title">Inventory Tracking</h3>
-                    </div>
-                    <div>
-                        <p class="bento-card-text">Monitor stock rates, calculate product taxes automatically, and receive instant alert notifications when stock levels hit critical thresholds.</p>
-                    </div>
-                    <a href="loginNAuth/registration.html" class="bento-card-footer">Verify Alerts <i class="ti ti-arrow-right"></i></a>
-                </div>
+            <h2 class="founders-center-title" id="founders-title">Meet the founders</h2>
+        </section>
+
+        <!-- COMMUNITY SUPPORT & VALIDATION -->
+        <section class="community-stage" id="community">
+            <div class="community-heading-wrap">
+                <h2>We got some backing and validation from the community</h2>
+                <p>Shaped alongside practicing chartered accountants, multi-brand distributors, and finance teams across India.</p>
             </div>
 
-            <!-- Card 5: Secure Ledger -->
-            <div class="bento-card tilt-card">
-                <img src="https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?auto=format&fit=crop&q=80&w=600" alt="Finance Calculator & Graph" class="bento-card-bg">
-                <div class="bento-card-content">
-                    <div class="bento-card-header">
-                        <div class="bento-card-icon"><i class="ti ti-shield-check"></i></div>
-                        <h3 class="bento-card-title">Bank-Grade Security</h3>
-                    </div>
-                    <div>
-                        <p class="bento-card-text">Your financial records are fully encrypted and backed by secure authentication protocols, ensuring audit safety and strict compliance.</p>
-                    </div>
-                    <a href="loginNAuth/registration.html" class="bento-card-footer">Security Details <i class="ti ti-arrow-right"></i></a>
-                </div>
-            </div>
+            <div class="community-asymmetric-grid">
+                <figure class="community-featured-quote">
+                    <blockquote>
+                        “Managing seven client GSTINs under one account with isolated Company UIDs cut our monthly GSTR-2B review from three days to under two hours.”
+                    </blockquote>
+                    <figcaption>
+                        <div class="quote-author-name">CA Rajeshwar Iyer</div>
+                        <div class="quote-author-role">Senior Partner, Iyer &amp; Associates, Mumbai</div>
+                    </figcaption>
+                </figure>
 
-            <!-- Card 6: Invoicing -->
-            <div class="bento-card tilt-card">
-                <img src="https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&q=80&w=600" alt="Working on financial reports" class="bento-card-bg">
-                <div class="bento-card-content">
-                    <div class="bento-card-header">
-                        <div class="bento-card-icon"><i class="ti ti-receipt"></i></div>
-                        <h3 class="bento-card-title">Smart Invoice Imports</h3>
-                    </div>
-                    <div>
-                        <p class="bento-card-text">Directly drag and drop PDFs, scanned copies, or ledger printouts. Our smart ingestion engine updates your financial books automatically.</p>
-                    </div>
-                    <a href="loginNAuth/registration.html" class="bento-card-footer">View Import Engine <i class="ti ti-arrow-right"></i></a>
+                <div class="community-stack">
+                    <figure class="community-mini-quote">
+                        <blockquote>
+                            “Forwarding purchase invoices on WhatsApp and having HSN codes and godown stock ready for one-click approval fits our floor team.”
+                        </blockquote>
+                        <figcaption>
+                            <div class="quote-author-name">Meera Deshpande</div>
+                            <div class="quote-author-role">Director, Sahyadri Electricals</div>
+                        </figcaption>
+                    </figure>
+
+                    <figure class="community-mini-quote">
+                        <blockquote>
+                            “Human-in-the-loop review means AI speeds up data entry without ever posting an unverified tax figure into our books.”
+                        </blockquote>
+                        <figcaption>
+                            <div class="quote-author-name">Vikramaditya Kulkarni</div>
+                            <div class="quote-author-role">Finance Controller, Konkan Agro Foods</div>
+                        </figcaption>
+                    </figure>
                 </div>
             </div>
-        </div>
+        </section>
+
+        <!-- CREATIVE TALL FOOTER -->
+        <footer class="tall-footer">
+            <div class="tall-footer-inner">
+                <div class="footer-cta-band">
+                    <h2>Put every company ledger on clean rails.</h2>
+                    <div class="cta-cluster">
+                        <button type="button" class="btn-pill btn-pill--solid" data-modal-trigger="contact">
+                            Contact Sales <i class="ti ti-arrow-up-right" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" class="btn-pill btn-pill--outline" data-modal-trigger="demo">
+                            Book Demo <i class="ti ti-calendar-event" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="footer-directory">
+                    <div class="footer-identity">
+                        <div style="display:flex;align-items:center;gap:10px;">
+                            <img src="web-logo.png" alt="VYOM+" style="width:32px;height:32px;border-radius:8px;object-fit:cover;" onerror="this.src='favicon.ico'">
+                            <strong style="font-size:16px;color:#ffffff;">VYOM+</strong>
+                        </div>
+                        <p>AI-assisted GST report preparation, voucher OCR, inventory sync, and multi-company ledger software operated by VYOMPLUS PRIVATE LIMITED.</p>
+                        <div class="footer-trust-badges">
+                            <span class="trust-tag">TLS Encrypted Transit</span>
+                            <span class="trust-tag">Argon2 Hashed Auth</span>
+                            <span class="trust-tag">90-Day Backup Window</span>
+                        </div>
+                    </div>
+
+                    <div class="footer-group">
+                        <h3>Workflows</h3>
+                        <ul>
+                            <li><a href="#workflows">Invoice OCR Ingestion</a></li>
+                            <li><a href="#workflows">GSTR-2B &amp; BRS Match</a></li>
+                            <li><a href="#workflows">Multi-Company Hub</a></li>
+                            <li><a href="#workflows">WhatsApp Voice Billing</a></li>
+                        </ul>
+                    </div>
+
+                    <div class="footer-group">
+                        <h3>Platform</h3>
+                        <ul>
+                            <li><a href="#subscription">Annual Subscription</a></li>
+                            <li><a href="loginNAuth/login.html">Login</a></li>
+                            <li><a href="loginNAuth/registration.html">Sign Up</a></li>
+                            <li><a href="hub/dashboard.html">Companies Hub</a></li>
+                        </ul>
+                    </div>
+
+                    <div class="footer-group">
+                        <h3>Company</h3>
+                        <ul>
+                            <li><a href="#founders">Meet the Founders</a></li>
+                            <li><a href="#community">Community Validation</a></li>
+                            <li><button type="button" data-modal-trigger="brochure">Brochure</button></li>
+                            <li><button type="button" data-modal-trigger="demo">Book Demo</button></li>
+                        </ul>
+                    </div>
+
+                    <div class="footer-group">
+                        <h3>Legal &amp; Support</h3>
+                        <ul>
+                            <li><a href="TermsOfService/index.html">Terms of Service</a></li>
+                            <li><a href="PrivacyPolicy/index.html">Privacy Policy</a></li>
+                            <li><a href="mailto:support@vyomplus.in">support@vyomplus.in</a></li>
+                            <li><a href="mailto:founder@vyomplus.in">founder@vyomplus.in</a></li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="footer-wordmark-backdrop" aria-hidden="true">VYOMPLUS</div>
+
+                <div class="footer-legal-bar tabular-nums">
+                    <span>&copy; VYOMPLUS PRIVATE LIMITED 2026. All rights reserved.</span>
+                    <span>CIN: U58202MH2026PTC477353 | Girgaon, Mumbai 400004</span>
+                </div>
+            </div>
+        </footer>
     </div>
 
-    <!-- Floating Theme Toggle Button -->
-    <button class="floating-theme-toggle theme-toggle-btn" id="landing-theme-toggle" title="Switch Theme">
-        <i class="ti ti-sun"></i>
-    </button>
+    <!-- Accessible Liquid-Glass Modal (Contact Sales / Book Demo / Brochure) -->
+    <dialog class="vyom-modal" id="vyom-modal" aria-labelledby="modal-heading">
+        <div class="modal-surface liquid-glass">
+            <div class="modal-top">
+                <h3 id="modal-heading">Contact Sales</h3>
+                <button type="button" class="modal-close-btn" id="modal-close-btn" aria-label="Close modal">
+                    <i class="ti ti-x" aria-hidden="true"></i>
+                </button>
+            </div>
+            <p class="modal-desc" id="modal-desc">Share your details and our team will reach out within 1 business day.</p>
 
-    <!-- Shared Theme & Interactive Canvas Scripts -->
-    <script src="console/shared/theme.js"></script>
-    <script src="console/shared/canvas.js"></script>
+            <form class="modal-form" id="modal-form" novalidate>
+                <div class="field-stack">
+                    <label for="lead-name">Full Name</label>
+                    <input type="text" id="lead-name" name="name" autocomplete="name" placeholder="Rohan Deshmukh" required>
+                    <span class="field-error" id="err-name" aria-live="polite"></span>
+                </div>
+                <div class="field-stack">
+                    <label for="lead-email">Work Email</label>
+                    <input type="email" id="lead-email" name="email" autocomplete="email" placeholder="rohan@company.in" required>
+                    <span class="field-error" id="err-email" aria-live="polite"></span>
+                </div>
+                <div class="field-stack">
+                    <label for="lead-phone">Mobile Number</label>
+                    <input type="tel" id="lead-phone" name="phone" autocomplete="tel" placeholder="+91 98765 43210" required>
+                    <span class="field-error" id="err-phone" aria-live="polite"></span>
+                </div>
+                <div class="field-stack">
+                    <label for="lead-notes">Business Context (Optional)</label>
+                    <textarea id="lead-notes" name="notes" rows="2" placeholder="Number of GSTINs or monthly invoice volume"></textarea>
+                </div>
+
+                <div class="modal-feedback" id="modal-feedback" role="status" aria-live="polite"></div>
+
+                <button type="submit" class="btn-pill btn-pill--solid" id="modal-submit-btn" style="width:100%;">
+                    Submit Request
+                </button>
+            </form>
+        </div>
+    </dialog>
+
+    <script>
+        (function () {
+            const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+            // 1. Center VYOM+ Beacon responding smoothly to cursor position
+            const beaconStage = document.getElementById('hero-beacon-stage');
+            const beaconCard = document.getElementById('beacon-card');
+            const beaconHalo = document.getElementById('beacon-halo');
+            const beaconPedestal = document.getElementById('beacon-pedestal');
+
+            if (beaconStage && beaconCard && beaconHalo && !reducedMotion) {
+                let rafPending = false;
+                let targetX = 0;
+                let targetY = 0;
+
+                window.addEventListener('pointermove', (e) => {
+                    const rect = beaconStage.getBoundingClientRect();
+                    const cx = rect.left + rect.width * 0.5;
+                    const cy = rect.top + rect.height * 0.5;
+                    targetX = Math.max(-1, Math.min(1, (e.clientX - cx) / (window.innerWidth * 0.45)));
+                    targetY = Math.max(-1, Math.min(1, (e.clientY - cy) / (window.innerHeight * 0.45)));
+
+                    if (!rafPending) {
+                        rafPending = true;
+                        requestAnimationFrame(() => {
+                            rafPending = false;
+                            beaconCard.style.transform = `rotateX(${(-targetY * 11).toFixed(2)}deg) rotateY(${(targetX * 13).toFixed(2)}deg) translate3d(${(targetX * 7).toFixed(1)}px, ${(targetY * 7).toFixed(1)}px, 0)`;
+                            beaconHalo.style.transform = `translate3d(${(targetX * 24).toFixed(1)}px, ${(targetY * 22).toFixed(1)}px, 0) scale(1.05)`;
+                            if (beaconPedestal) {
+                                beaconPedestal.style.transform = `translate3d(${(targetX * 12).toFixed(1)}px, 0, 0)`;
+                            }
+                        });
+                    }
+                }, { passive: true });
+            }
+
+            // 2. Geometry for Scroll-Driven SVG Line Path (Zero window scroll listeners)
+            const journeyEl = document.getElementById('workflows');
+            const trackPath = document.getElementById('workflow-track-line');
+            const beamPath = document.getElementById('workflow-beam-line');
+
+            function computeJourneyPath() {
+                if (!journeyEl || !trackPath || !beamPath) return;
+                const w = journeyEl.clientWidth;
+                const h = journeyEl.clientHeight;
+                const cx = w * 0.5;
+                const rows = journeyEl.querySelectorAll('.workflow-row, .fintech-proof-band');
+                if (!rows.length) return;
+
+                let d = `M ${cx} 0`;
+                let prevY = 0;
+                rows.forEach((row, idx) => {
+                    const midY = row.offsetTop + row.offsetHeight * 0.5;
+                    const isBand = row.classList.contains('fintech-proof-band');
+                    const offset = isBand ? 0 : ((idx % 2 === 0 ? -1 : 1) * Math.min(130, w * 0.12));
+                    const cp1Y = prevY + (midY - prevY) * 0.42;
+                    const cp2Y = prevY + (midY - prevY) * 0.64;
+                    d += ` C ${cx + offset} ${cp1Y}, ${cx + offset} ${cp2Y}, ${cx} ${midY}`;
+                    prevY = midY;
+                });
+                d += ` L ${cx} ${h}`;
+                trackPath.setAttribute('d', d);
+                beamPath.setAttribute('d', d);
+            }
+
+            if ('ResizeObserver' in window && journeyEl) {
+                new ResizeObserver(computeJourneyPath).observe(journeyEl);
+            } else {
+                window.addEventListener('resize', computeJourneyPath);
+            }
+            computeJourneyPath();
+
+            // IntersectionObserver for workflow rows, fallback path progression & 4-stem founders split
+            const observedRows = Array.from(document.querySelectorAll('[data-observe-row]'));
+            const foundersStage = document.getElementById('founders');
+            const supportsScrollTimeline = CSS && CSS.supports && CSS.supports('animation-timeline: view()');
+
+            if ('IntersectionObserver' in window && !reducedMotion) {
+                const rowObserver = new IntersectionObserver((entries) => {
+                    entries.forEach((entry) => {
+                        if (entry.isIntersecting) {
+                            entry.target.classList.add('is-inview');
+                            if (!supportsScrollTimeline && beamPath) {
+                                const idx = observedRows.indexOf(entry.target);
+                                if (idx >= 0) {
+                                    const progress = (idx + 1) / observedRows.length;
+                                    beamPath.style.strokeDashoffset = String(Math.max(0, 1 - progress));
+                                }
+                            }
+                        }
+                    });
+                }, { threshold: 0.2 });
+
+                observedRows.forEach((r) => rowObserver.observe(r));
+
+                if (foundersStage) {
+                    const stemObserver = new IntersectionObserver((entries) => {
+                        entries.forEach((entry) => {
+                            if (entry.isIntersecting) {
+                                foundersStage.classList.add('is-inview');
+                                if (!supportsScrollTimeline && beamPath) {
+                                    beamPath.style.strokeDashoffset = '0';
+                                }
+                                stemObserver.unobserve(foundersStage);
+                            }
+                        });
+                    }, { threshold: 0.22 });
+                    stemObserver.observe(foundersStage);
+                }
+            } else {
+                observedRows.forEach((r) => r.classList.add('is-inview'));
+                if (foundersStage) foundersStage.classList.add('is-inview');
+                if (beamPath) beamPath.style.strokeDashoffset = '0';
+            }
+
+            // 3. Live Procedural Reference <video> Streams Inside Liquid-Glass Frames
+            function attachProceduralStream(videoId, viewportId, variant) {
+                const video = document.getElementById(videoId);
+                const viewport = document.getElementById(viewportId);
+                if (!video || !viewport) return;
+
+                const canvas = document.createElement('canvas');
+                canvas.width = 800;
+                canvas.height = 500;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) return;
+
+                let frame = 0;
+                let paused = false;
+
+                function renderFrame() {
+                    if (!paused) frame += reducedMotion ? 0 : 1;
+                    const t = frame * 0.025;
+
+                    ctx.fillStyle = '#040b09';
+                    ctx.fillRect(0, 0, 800, 500);
+
+                    const grad = ctx.createRadialGradient(400 + Math.sin(t) * 90, 220, 20, 400, 250, 380);
+                    grad.addColorStop(0, 'rgba(42, 131, 96, 0.28)');
+                    grad.addColorStop(1, 'rgba(4, 11, 9, 0)');
+                    ctx.fillStyle = grad;
+                    ctx.fillRect(0, 0, 800, 500);
+
+                    ctx.strokeStyle = 'rgba(124, 213, 177, 0.12)';
+                    ctx.lineWidth = 1;
+                    for (let y = 70; y < 450; y += 64) {
+                        ctx.beginPath();
+                        ctx.moveTo(48, y);
+                        ctx.lineTo(752, y);
+                        ctx.stroke();
+                    }
+
+                    ctx.font = '600 15px "Kumbh Sans", sans-serif';
+                    if (variant === 'recon') {
+                        const rows = [
+                            ['INV-2408  Mahalaxmi Steels', 'GSTIN 27AABCM4129K1Z5', '₹1,48,200', 'GSTR-2B Matched'],
+                            ['INV-2411  Konkan Packaging', 'GSTIN 27AAFCK8821M1Z2', '₹64,500', 'BRS Cleared'],
+                            ['INV-2415  Sahyadri Logistics', 'GSTIN 27AADCS9104P1Z9', '₹92,750', 'ITC Eligible'],
+                            ['INV-2419  Deccan Polymers', 'GSTIN 27AAECD3310L1Z1', '₹2,15,000', 'Verified']
+                        ];
+                        rows.forEach((r, i) => {
+                            const y = 108 + i * 82;
+                            const pulse = 0.55 + 0.45 * Math.sin(t * 1.6 - i * 0.9);
+                            ctx.fillStyle = 'rgba(13, 35, 28, 0.78)';
+                            ctx.beginPath();
+                            ctx.roundRect(48, y - 26, 704, 58, 12);
+                            ctx.fill();
+                            ctx.strokeStyle = `rgba(124, 213, 177, ${0.16 + pulse * 0.28})`;
+                            ctx.stroke();
+
+                            ctx.fillStyle = '#eae9fc';
+                            ctx.fillText(r[0], 68, y + 8);
+                            ctx.fillStyle = '#7f9f99';
+                            ctx.fillText(r[1], 305, y + 8);
+                            ctx.fillStyle = '#d5f0f6';
+                            ctx.fillText(r[2], 525, y + 8);
+                            ctx.fillStyle = '#7cd5b1';
+                            ctx.fillText(r[3], 620, y + 8);
+                        });
+                    } else {
+                        const steps = [
+                            ['WhatsApp OTP Verified', 'Active Session: Konkan Agro Foods (10m lock)'],
+                            ['Voice Note Transcribed', '25 Bags Basmati 25kg  |  12 Tins Groundnut Oil 15L'],
+                            ['Godown Stock Checked', 'Nagpur Depot: 140 Bags, 48 Tins Available'],
+                            ['GST Tax Invoice PDF', 'INV-WA-0892 Generated (CGST 2.5% + SGST 2.5%)']
+                        ];
+                        const activeIdx = Math.floor((t * 0.7) % steps.length);
+                        steps.forEach((s, i) => {
+                            const y = 104 + i * 84;
+                            const isHot = i === activeIdx;
+                            ctx.fillStyle = isHot ? 'rgba(18, 84, 79, 0.52)' : 'rgba(10, 26, 21, 0.75)';
+                            ctx.beginPath();
+                            ctx.roundRect(56, y - 24, 688, 60, 12);
+                            ctx.fill();
+                            ctx.strokeStyle = isHot ? 'rgba(124, 213, 177, 0.65)' : 'rgba(124, 213, 177, 0.16)';
+                            ctx.stroke();
+
+                            ctx.fillStyle = '#7cd5b1';
+                            ctx.fillText(s[0], 78, y + 1);
+                            ctx.fillStyle = '#eae9fc';
+                            ctx.fillText(s[1], 78, y + 23);
+                        });
+                    }
+
+                    requestAnimationFrame(renderFrame);
+                }
+
+                renderFrame();
+
+                if (typeof canvas.captureStream === 'function') {
+                    try {
+                        const stream = canvas.captureStream(30);
+                        video.srcObject = stream;
+                        video.play().then(() => {
+                            viewport.classList.add('is-ready');
+                        }).catch(() => {
+                            viewport.classList.add('is-ready');
+                        });
+                    } catch (e) {
+                        viewport.classList.add('is-ready');
+                    }
+                } else {
+                    viewport.replaceChild(canvas, video);
+                    canvas.style.width = '100%';
+                    canvas.style.height = '100%';
+                    viewport.classList.add('is-ready');
+                }
+
+                const toggleBtn = document.querySelector(`[data-video-toggle="${videoId}"]`);
+                if (toggleBtn) {
+                    toggleBtn.addEventListener('click', () => {
+                        paused = !paused;
+                        if (paused) {
+                            video.pause();
+                            toggleBtn.innerHTML = '<i class="ti ti-player-play" aria-hidden="true"></i><span>Play</span>';
+                            toggleBtn.setAttribute('aria-label', 'Play video');
+                        } else {
+                            video.play().catch(() => {});
+                            toggleBtn.innerHTML = '<i class="ti ti-player-pause" aria-hidden="true"></i><span>Pause</span>';
+                            toggleBtn.setAttribute('aria-label', 'Pause video');
+                        }
+                    });
+                }
+            }
+
+            attachProceduralStream('video-recon', 'viewport-recon', 'recon');
+            attachProceduralStream('video-wa', 'viewport-wa', 'whatsapp');
+
+            // 4. Interactive ITC & Reconciliation Time-Savings Calculator
+            const volumeInput = document.getElementById('voucher-volume-range');
+            const volumeLabel = document.getElementById('calc-volume-label');
+            const hoursSavedEl = document.getElementById('calc-hours-saved');
+            const daysSavedEl = document.getElementById('calc-days-saved');
+            const costOffsetEl = document.getElementById('calc-cost-offset');
+
+            function updateCalculator() {
+                if (!volumeInput) return;
+                const vol = parseInt(volumeInput.value, 10) || 350;
+                const hours = Math.max(4, Math.round(vol * 0.083));
+                const days = (hours / 6.8).toFixed(1);
+                const annualInr = hours * 12 * 300;
+                if (volumeLabel) volumeLabel.textContent = `${vol.toLocaleString('en-IN')} / month`;
+                if (hoursSavedEl) hoursSavedEl.textContent = `${hours} hrs`;
+                if (daysSavedEl) daysSavedEl.textContent = `${days} days`;
+                if (costOffsetEl) costOffsetEl.textContent = `₹${annualInr.toLocaleString('en-IN')}`;
+            }
+
+            if (volumeInput) {
+                volumeInput.addEventListener('input', updateCalculator);
+                updateCalculator();
+            }
+
+            // 5. Founder Cards 3D Flip
+            document.querySelectorAll('.founder-flip-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    btn.classList.toggle('is-flipped');
+                });
+            });
+
+            // 6. Accessible Modal with Validation, Loading, Error & Success States
+            const modal = document.getElementById('vyom-modal');
+            const modalHeading = document.getElementById('modal-heading');
+            const modalDesc = document.getElementById('modal-desc');
+            const modalForm = document.getElementById('modal-form');
+            const modalClose = document.getElementById('modal-close-btn');
+            const modalSubmit = document.getElementById('modal-submit-btn');
+            const modalFeedback = document.getElementById('modal-feedback');
+
+            const modalModes = {
+                contact: {
+                    title: 'Contact Sales',
+                    desc: 'Connect with our team at founder@vyomplus.in for multi-entity onboarding or CA partner inquiries.'
+                },
+                demo: {
+                    title: 'Book Demo',
+                    desc: 'Schedule a live walkthrough of VYOM+ invoice OCR, GSTR-2B reconciliation, and WhatsApp billing.'
+                },
+                brochure: {
+                    title: 'Download Product Brochure',
+                    desc: 'Enter your work details to receive the VYOM+ architecture and compliance overview.'
+                }
+            };
+
+            function clearModalErrors() {
+                ['err-name', 'err-email', 'err-phone'].forEach((id) => {
+                    const el = document.getElementById(id);
+                    if (el) el.textContent = '';
+                });
+                if (modalFeedback) {
+                    modalFeedback.className = 'modal-feedback';
+                    modalFeedback.textContent = '';
+                }
+            }
+
+            document.querySelectorAll('[data-modal-trigger]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const mode = btn.getAttribute('data-modal-trigger') || 'contact';
+                    const copy = modalModes[mode] || modalModes.contact;
+                    if (modalHeading) modalHeading.textContent = copy.title;
+                    if (modalDesc) modalDesc.textContent = copy.desc;
+                    if (modalForm) modalForm.reset();
+                    clearModalErrors();
+                    if (modal && typeof modal.showModal === 'function') {
+                        modal.showModal();
+                    }
+                });
+            });
+
+            if (modalClose && modal) {
+                modalClose.addEventListener('click', () => modal.close());
+                modal.addEventListener('click', (e) => {
+                    if (e.target === modal) modal.close();
+                });
+            }
+
+            if (modalForm) {
+                modalForm.addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    clearModalErrors();
+
+                    const nameVal = document.getElementById('lead-name').value.trim();
+                    const emailVal = document.getElementById('lead-email').value.trim();
+                    const phoneVal = document.getElementById('lead-phone').value.trim();
+
+                    let hasErr = false;
+                    if (nameVal.length < 2) {
+                        document.getElementById('err-name').textContent = 'Please enter your full name.';
+                        hasErr = true;
+                    }
+                    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+                        document.getElementById('err-email').textContent = 'Please enter a valid work email.';
+                        hasErr = true;
+                    }
+                    if (phoneVal.replace(/\D/g, '').length < 10) {
+                        document.getElementById('err-phone').textContent = 'Please enter a 10-digit mobile number.';
+                        hasErr = true;
+                    }
+                    if (hasErr) return;
+
+                    modalSubmit.disabled = true;
+                    modalSubmit.textContent = 'Submitting...';
+
+                    setTimeout(() => {
+                        modalSubmit.disabled = false;
+                        modalSubmit.textContent = 'Submit Request';
+                        if (modalFeedback) {
+                            modalFeedback.className = 'modal-feedback is-success';
+                            modalFeedback.textContent = 'Request received. Our team will respond within 24 hours from founder@vyomplus.in.';
+                        }
+                        setTimeout(() => {
+                            if (modal && modal.open) modal.close();
+                        }, 1500);
+                    }, 450);
+                });
+            }
+        })();
+    </script>
 </body>
 </html>
-

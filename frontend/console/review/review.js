@@ -241,18 +241,18 @@ function toInputDate(str) {
 
 function addItemRow(item = { item_name: '', qty: 1, unit: '', rate: 0, hsn_code: '', gst_rate: '' }) {
     const hsnVal = (item.hsn_code ?? item.hsn ?? item.hsn_sac_code ?? '');
-    const cleanHsn = String(hsnVal).toUpperCase() === 'NA' ? '' : String(hsnVal);
+    const cleanHsn = String(hsnVal).toUpperCase() === 'NA' ? '' : String(hsnVal).trim();
     const unitVal = (item.unit ?? item.uom ?? '');
-    const cleanUnit = String(unitVal).toUpperCase() === 'NA' ? '' : String(unitVal);
+    const cleanUnit = String(unitVal).toUpperCase() === 'NA' ? '' : String(unitVal).trim();
     const gstVal = (item.gst_rate ?? item.tax_rate ?? '');
     const cleanGst = (gstVal === '' || gstVal === null || gstVal === undefined || String(gstVal).toUpperCase() === 'NA') ? '' : gstVal;
     const tr = document.createElement('tr');
+    if (cleanUnit) tr.dataset.unit = cleanUnit;
+    if (cleanHsn) tr.dataset.hsnCode = cleanHsn;
     tr.innerHTML = `
         <td><input type="text"   class="item-name" value="${escHtml(item.item_name || item.name || '')}" placeholder="Item description"></td>
         <td><input type="number" class="item-qty"  value="${item.qty  ?? 1}" style="text-align:right;" step="any" min="0.01"></td>
-        <td><input type="text"   class="item-unit" value="${escHtml(cleanUnit)}" placeholder="PCS"></td>
         <td><input type="number" class="item-rate" value="${item.rate ?? 0}" style="text-align:right;" step="0.01" min="0"></td>
-        <td><input type="text"   class="item-hsn"  value="${escHtml(cleanHsn)}" placeholder="HSN"></td>
         <td><input type="number" class="item-gst"  value="${escHtml(cleanGst)}" style="text-align:right;" step="0.01" min="0" placeholder="0"></td>
         <td style="text-align:center;">
             <button type="button" class="remove-item-btn" title="Remove"><i class="ti ti-trash"></i></button>
@@ -276,9 +276,9 @@ function getItemsFromTable() {
                 qty       : parseFloat(tr.querySelector('.item-qty').value) || 1,
                 rate      : parseFloat(tr.querySelector('.item-rate').value) || 0,
             };
-            const unitVal = tr.querySelector('.item-unit')?.value?.trim();
+            const unitVal = (tr.dataset.unit || '').trim();
             if (unitVal) itemObj.unit = unitVal;
-            const hsnVal = tr.querySelector('.item-hsn')?.value?.trim();
+            const hsnVal = (tr.dataset.hsnCode || '').trim();
             if (hsnVal) itemObj.hsn_code = hsnVal;
             const gstRaw = tr.querySelector('.item-gst')?.value?.trim();
             if (gstRaw !== undefined && gstRaw !== '' && !isNaN(parseFloat(gstRaw))) {

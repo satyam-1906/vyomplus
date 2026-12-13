@@ -35,12 +35,13 @@
         return headers;
     }
 
-    // ── Navigation between Hub Panels ──────────────────────────────────────
+    // ── Navigation between Hub Panels (Sidebar + Mobile Pills) ───────────────
     document.querySelectorAll('.hub-nav-item[data-panel]').forEach(btn => {
         btn.addEventListener('click', () => {
             const target = btn.getAttribute('data-panel');
-            document.querySelectorAll('.hub-nav-item').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
+            document.querySelectorAll('.hub-nav-item[data-panel]').forEach(b => {
+                b.classList.toggle('active', b.getAttribute('data-panel') === target);
+            });
             document.querySelectorAll('.hub-panel').forEach(p => p.classList.remove('active'));
             const panel = document.getElementById('panel-' + target);
             if (panel) panel.classList.add('active');
@@ -63,10 +64,10 @@
 
         if (!companiesGrid) return;
         const cardSkel = `
-            <div class="hub-skeleton-card">
+            <div class="hub-skeleton-card liquid-glass">
                 <div class="hub-skeleton-row">
                     <div class="hub-skeleton-identity">
-                        <span class="skeleton" style="width:40px;height:40px;border-radius:10px;flex-shrink:0;"></span>
+                        <span class="skeleton" style="width:42px;height:42px;border-radius:12px;flex-shrink:0;"></span>
                         <div class="hub-skeleton-lines">
                             <span class="skeleton skeleton-text" style="width:70%;height:14px;"></span>
                             <span class="skeleton skeleton-text-sm" style="width:50%;"></span>
@@ -77,7 +78,7 @@
                 <div class="hub-skeleton-lines"><span class="skeleton skeleton-text-sm" style="width:44%;"></span></div>
                 <div class="hub-skeleton-footer">
                     <span class="skeleton skeleton-text" style="width:92px;height:12px;"></span>
-                    <span class="skeleton" style="width:26px;height:26px;border-radius:6px;"></span>
+                    <span class="skeleton" style="width:28px;height:28px;border-radius:999px;"></span>
                 </div>
             </div>
         `;
@@ -95,8 +96,24 @@
         });
     }
 
+    function showErrorBanner(msg) {
+        const banner = document.getElementById('hub-error-banner');
+        const textEl = document.getElementById('hub-error-text');
+        if (textEl && msg) textEl.textContent = msg;
+        if (banner) banner.style.display = 'flex';
+    }
+
+    function hideErrorBanner() {
+        const banner = document.getElementById('hub-error-banner');
+        if (banner) banner.style.display = 'none';
+    }
+
+    const retryBtn = document.getElementById('hub-retry-btn');
+    if (retryBtn) retryBtn.addEventListener('click', loadHubData);
+
     // ── Load User & Companies ──────────────────────────────────────────────
     async function loadHubData() {
+        hideErrorBanner();
         setUserSkeleton(true);
         renderCompaniesSkeleton();
         try {
@@ -125,11 +142,13 @@
                 companies = Array.isArray(compData.companies) ? compData.companies : [];
                 renderCompanies();
             } else {
+                showErrorBanner('Unable to load your companies (server returned ' + compRes.status + ').');
                 renderCompanies();
             }
         } catch (err) {
             console.error('Failed to load hub data:', err);
             setUserSkeleton(false);
+            showErrorBanner('Network error while loading your companies. Check your connection and retry.');
             renderCompanies();
         }
     }
@@ -185,7 +204,7 @@
             const subLine = isUnreg ? (c.email || c.phone || 'Unregistered Business') : (c.gstin || c.entity_type || 'Registered Business');
 
             return `
-                <div class="company-card" data-company-uid="${escHtml(c.unique_id)}">
+                <div class="company-card liquid-glass" data-company-uid="${escHtml(c.unique_id)}" tabindex="0" role="button" aria-label="Open ${escHtml(name)} console">
                     <div class="company-card-top">
                         <div class="company-card-identity">
                             <div class="company-icon-box">${escHtml(initials)}</div>
@@ -198,11 +217,11 @@
                     </div>
                     <div class="company-card-meta">
                         ${c.legal_name && c.legal_name !== name ? `<div>Legal: ${escHtml(c.legal_name)}</div>` : ''}
-                        <div>UID: <span style="font-family:monospace;">${escHtml(uidShort)}</span></div>
+                        <div>UID: <span class="tabular-nums" style="font-family:monospace;">${escHtml(uidShort)}</span></div>
                     </div>
                     <div class="company-card-footer">
-                        <span style="color:var(--color-accent); font-weight:600;">Open Console <i class="ti ti-arrow-right"></i></span>
-                        <button type="button" class="company-delete-btn" data-delete-uid="${escHtml(c.unique_id)}" title="Delete Company">
+                        <span class="company-open-pill">Open Console <i class="ti ti-arrow-right" aria-hidden="true"></i></span>
+                        <button type="button" class="company-delete-btn" data-delete-uid="${escHtml(c.unique_id)}" title="Delete Company" aria-label="Delete ${escHtml(name)}">
                             <i class="ti ti-trash"></i>
                         </button>
                     </div>
@@ -210,9 +229,17 @@
             `;
         }).join('');
 
+        const emptySearchHtml = (q && filtered.length === 0) ? `
+            <div class="hub-stat-card liquid-glass" style="grid-column: 1 / -1; text-align:center; padding:26px;">
+                <div style="font-weight:700; font-size:14.5px; margin-bottom:6px;">No companies match "${escHtml(q)}"</div>
+                <div style="font-size:12.5px; color:var(--color-text-muted); margin-bottom:14px;">Try another name, GSTIN, or UID.</div>
+                <button type="button" class="btn-secondary" id="clear-company-search-btn"><i class="ti ti-x" aria-hidden="true"></i> Clear Search</button>
+            </div>
+        ` : '';
+
         const createCardHtml = `
-            <div class="create-company-card" id="inline-create-company-card">
-                <div class="create-company-plus"><i class="ti ti-building-plus"></i></div>
+            <div class="create-company-card" id="inline-create-company-card" tabindex="0" role="button" aria-label="Create New Company">
+                <div class="create-company-plus"><i class="ti ti-building-plus" aria-hidden="true"></i></div>
                 <div style="font-weight:700; font-size:14.5px; color:var(--color-text-primary);">Create New Company</div>
                 <div style="font-size:12px; color:var(--color-text-muted); max-width:210px;">
                     ${companies.length === 0 ? 'Get started by creating your first isolated company workspace.' : 'Add another registered or unregistered company.'}
@@ -220,10 +247,37 @@
             </div>
         `;
 
-        companiesGrid.innerHTML = cardsHtml + createCardHtml;
+        companiesGrid.innerHTML = emptySearchHtml + cardsHtml + createCardHtml;
     }
 
+    if (companiesGrid && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        companiesGrid.addEventListener('pointermove', (e) => {
+            const card = e.target.closest('.company-card');
+            if (!card) return;
+            const rect = card.getBoundingClientRect();
+            card.style.setProperty('--mx', (e.clientX - rect.left) + 'px');
+            card.style.setProperty('--my', (e.clientY - rect.top) + 'px');
+        });
+    }
+
+    companiesGrid.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const card = e.target.closest('.company-card[data-company-uid], #inline-create-company-card');
+        if (card && !e.target.closest('.company-delete-btn')) {
+            e.preventDefault();
+            card.click();
+        }
+    });
+
     companiesGrid.addEventListener('click', async (e) => {
+        const clearBtn = e.target.closest('#clear-company-search-btn');
+        if (clearBtn) {
+            if (searchInput) searchInput.value = '';
+            if (sidebarSearch) sidebarSearch.value = '';
+            renderCompanies();
+            return;
+        }
+
         const delBtn = e.target.closest('.company-delete-btn');
         if (delBtn) {
             e.stopPropagation();
@@ -363,16 +417,28 @@
     }
 
     document.querySelectorAll('.reg-type-card').forEach(card => {
-        card.addEventListener('click', () => {
+        const selectType = () => {
             selectedRegType = card.getAttribute('data-reg-type') || 'registered';
             document.querySelectorAll('.reg-type-card').forEach(c => c.classList.remove('selected'));
             card.classList.add('selected');
             updateModalPhaseUI();
+        };
+        card.addEventListener('click', selectType);
+        card.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                selectType();
+            }
         });
     });
 
     document.getElementById('open-create-company-btn').addEventListener('click', openCreateModal);
     document.getElementById('close-company-modal').addEventListener('click', closeCreateModal);
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && modal && modal.classList.contains('show')) {
+            closeCreateModal();
+        }
+    });
 
     document.getElementById('modal-back-btn').addEventListener('click', () => {
         if (currentPhase > 1) {

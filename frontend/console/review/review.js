@@ -239,12 +239,21 @@ function toInputDate(str) {
     return str;
 }
 
-function addItemRow(item = { item_name: '', qty: 1, rate: 0 }) {
+function addItemRow(item = { item_name: '', qty: 1, unit: '', rate: 0, hsn_code: '', gst_rate: '' }) {
+    const hsnVal = (item.hsn_code ?? item.hsn ?? item.hsn_sac_code ?? '');
+    const cleanHsn = String(hsnVal).toUpperCase() === 'NA' ? '' : String(hsnVal);
+    const unitVal = (item.unit ?? item.uom ?? '');
+    const cleanUnit = String(unitVal).toUpperCase() === 'NA' ? '' : String(unitVal);
+    const gstVal = (item.gst_rate ?? item.tax_rate ?? '');
+    const cleanGst = (gstVal === '' || gstVal === null || gstVal === undefined || String(gstVal).toUpperCase() === 'NA') ? '' : gstVal;
     const tr = document.createElement('tr');
     tr.innerHTML = `
         <td><input type="text"   class="item-name" value="${escHtml(item.item_name || item.name || '')}" placeholder="Item description"></td>
-        <td><input type="number" class="item-qty"  value="${item.qty  ?? 1}" style="text-align:right;" min="1"></td>
+        <td><input type="number" class="item-qty"  value="${item.qty  ?? 1}" style="text-align:right;" step="any" min="0.01"></td>
+        <td><input type="text"   class="item-unit" value="${escHtml(cleanUnit)}" placeholder="PCS"></td>
         <td><input type="number" class="item-rate" value="${item.rate ?? 0}" style="text-align:right;" step="0.01" min="0"></td>
+        <td><input type="text"   class="item-hsn"  value="${escHtml(cleanHsn)}" placeholder="HSN"></td>
+        <td><input type="number" class="item-gst"  value="${escHtml(cleanGst)}" style="text-align:right;" step="0.01" min="0" placeholder="0"></td>
         <td style="text-align:center;">
             <button type="button" class="remove-item-btn" title="Remove"><i class="ti ti-trash"></i></button>
         </td>`;
@@ -261,11 +270,22 @@ function escHtml(str) {
 
 function getItemsFromTable() {
     return Array.from(itemsTbody.querySelectorAll('tr'))
-        .map(tr => ({
-            item_name : tr.querySelector('.item-name').value.trim(),
-            qty       : parseInt(tr.querySelector('.item-qty').value, 10)  || 1,
-            rate      : parseFloat(tr.querySelector('.item-rate').value)    || 0,
-        }))
+        .map(tr => {
+            const itemObj = {
+                item_name : tr.querySelector('.item-name').value.trim(),
+                qty       : parseFloat(tr.querySelector('.item-qty').value) || 1,
+                rate      : parseFloat(tr.querySelector('.item-rate').value) || 0,
+            };
+            const unitVal = tr.querySelector('.item-unit')?.value?.trim();
+            if (unitVal) itemObj.unit = unitVal;
+            const hsnVal = tr.querySelector('.item-hsn')?.value?.trim();
+            if (hsnVal) itemObj.hsn_code = hsnVal;
+            const gstRaw = tr.querySelector('.item-gst')?.value?.trim();
+            if (gstRaw !== undefined && gstRaw !== '' && !isNaN(parseFloat(gstRaw))) {
+                itemObj.gst_rate = parseFloat(gstRaw);
+            }
+            return itemObj;
+        })
         .filter(i => i.item_name);
 }
 
@@ -465,11 +485,26 @@ async function handleUpload(file) {
         if (!upRes.ok) throw new Error('Upload to S3 failed (' + upRes.status + ')');
 
         /* 3. Save pending voucher — backend reads file_key from Redis */
-        const items = (report.items || []).map(i => ({
-            item_name : i.item_name || i.name || 'Item',
-            qty       : Number(i.qty) || 1,
-            rate      : Number(i.rate) || 0,
-        }));
+        const items = (report.items || []).map(i => {
+            const mapped = {
+                item_name : i.item_name || i.name || 'Item',
+                qty       : Number(i.qty) || 1,
+                rate      : Number(i.rate) || 0,
+            };
+            const unitVal = i.unit ?? i.uom;
+            if (unitVal && String(unitVal).trim() && String(unitVal).trim().toUpperCase() !== 'NA') {
+                mapped.unit = String(unitVal).trim();
+            }
+            const hsnVal = i.hsn_code ?? i.hsn ?? i.hsn_sac_code;
+            if (hsnVal !== undefined && hsnVal !== null && String(hsnVal).trim() && String(hsnVal).trim().toUpperCase() !== 'NA') {
+                mapped.hsn_code = String(hsnVal).trim();
+            }
+            const gstVal = i.gst_rate ?? i.tax_rate;
+            if (gstVal !== undefined && gstVal !== null && gstVal !== '' && !isNaN(Number(gstVal))) {
+                mapped.gst_rate = Number(gstVal);
+            }
+            return mapped;
+        });
 
         const saveHeaders = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
         saveHeaders['Accept'] = 'application/json';

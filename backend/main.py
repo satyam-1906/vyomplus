@@ -1671,6 +1671,15 @@ def add_voucher(payload: List[VoucherSchema], background_tasks: BackgroundTasks,
     vouchers_added = []
     for item in payload:
         v_file_key = item.file_key or file_key
+        item_meta = item.meta
+        if (item.status or "").strip().lower() not in {"rejected", "cancelled"}:
+            item_meta = _sync_purchase_voucher_if_needed(
+                voucher_type=item.voucher_type,
+                items=item.items,
+                meta=item_meta,
+                db=db,
+                uid=current_uid,
+            )
         voucher = Vouchers(
             unique_id=current_uid,
             voucher_type=item.voucher_type,
@@ -1684,7 +1693,7 @@ def add_voucher(payload: List[VoucherSchema], background_tasks: BackgroundTasks,
             status=item.status,
             file_key=v_file_key,
             meta_type=item.meta_type,
-            meta=item.meta,
+            meta=item_meta,
         )
         db.add(voucher)
         vouchers_added.append(voucher)
@@ -1834,8 +1843,17 @@ def update_voucher(voucher_id: int, payload: VoucherSchema, db: Session = Depend
     voucher.status = payload.status
     if payload.meta_type is not None:
         voucher.meta_type = payload.meta_type
-    if payload.meta is not None:
-        voucher.meta = payload.meta
+    existing_meta = payload.meta if payload.meta is not None else voucher.meta
+    if (payload.status or "").strip().lower() not in {"rejected", "cancelled"}:
+        existing_meta = _sync_purchase_voucher_if_needed(
+            voucher_type=payload.voucher_type,
+            items=payload.items,
+            meta=existing_meta,
+            db=db,
+            uid=current_uid,
+        )
+    if existing_meta is not None:
+        voucher.meta = existing_meta
     try:
         db.commit()
     except Exception as e:
@@ -1973,6 +1991,14 @@ def bulk_update_voucher_status(
     updated_ids = []
     for voucher in rows:
         voucher.status = new_status
+        if new_status in {"accepted", "approved", "cleared"}:
+            voucher.meta = _sync_purchase_voucher_if_needed(
+                voucher_type=voucher.voucher_type,
+                items=voucher.items,
+                meta=voucher.meta,
+                db=db,
+                uid=current_uid,
+            )
         updated_ids.append(voucher.id)
 
     try:

@@ -851,16 +851,25 @@ if (bulkDeleteConfirmBtn) {
 /* ------------------------------------------------------------------ */
 /*  Item row helpers for VoucherSchema alignment                      */
 /* ------------------------------------------------------------------ */
-function addItemRow(item = { item_name: '', qty: 1, rate: 0 }) {
+function addItemRow(item = { item_name: '', qty: 1, unit: '', rate: 0, hsn_code: '', gst_rate: '' }) {
     const container = document.getElementById('items-container');
     if (!container) return;
+    const rawUnit = item.unit ?? item.uom ?? '';
+    const cleanUnit = String(rawUnit).toUpperCase() === 'NA' ? '' : String(rawUnit);
+    const rawHsn = item.hsn_code ?? item.hsn ?? item.hsn_sac_code ?? '';
+    const cleanHsn = String(rawHsn).toUpperCase() === 'NA' ? '' : String(rawHsn);
+    const rawGst = item.gst_rate ?? item.tax_rate ?? '';
+    const cleanGst = (rawGst === '' || rawGst === null || rawGst === undefined || String(rawGst).toUpperCase() === 'NA') ? '' : rawGst;
     const row = document.createElement('div');
     row.className = 'item-row';
-    row.style.cssText = 'display: flex; gap: 8px; align-items: center;';
+    row.style.cssText = 'display: flex; gap: 6px; align-items: center; flex-wrap: nowrap;';
     row.innerHTML = `
-        <input type="text" class="v-item-name" placeholder="Item Name" value="${item.item_name || ''}" style="flex: 2; background: var(--color-bg-input); border: 1px solid var(--color-border); border-radius: 8px; padding: 6px 10px; font-size: 12px; color: var(--color-text-primary); outline: none;">
-        <input type="number" class="v-item-qty" placeholder="Qty" min="1" value="${item.qty !== undefined ? item.qty : 1}" style="flex: 1; min-width: 60px; background: var(--color-bg-input); border: 1px solid var(--color-border); border-radius: 8px; padding: 6px 10px; font-size: 12px; color: var(--color-text-primary); outline: none;">
-        <input type="number" class="v-item-rate" placeholder="Rate" min="0" step="0.01" value="${item.rate !== undefined ? item.rate : 0}" style="flex: 1; min-width: 70px; background: var(--color-bg-input); border: 1px solid var(--color-border); border-radius: 8px; padding: 6px 10px; font-size: 12px; color: var(--color-text-primary); outline: none;">
+        <input type="text" class="v-item-name" placeholder="Item Name" value="${String(item.item_name || '').replace(/"/g, '&quot;')}" style="flex: 2.2; min-width: 110px; background: var(--color-bg-input); border: 1px solid var(--color-border); border-radius: 8px; padding: 6px 8px; font-size: 12px; color: var(--color-text-primary); outline: none;">
+        <input type="number" class="v-item-qty" placeholder="Qty" min="0.01" step="any" value="${item.qty !== undefined ? item.qty : 1}" style="flex: 0.7; min-width: 52px; background: var(--color-bg-input); border: 1px solid var(--color-border); border-radius: 8px; padding: 6px 8px; font-size: 12px; color: var(--color-text-primary); outline: none;">
+        <input type="text" class="v-item-unit" placeholder="Unit" value="${cleanUnit.replace(/"/g, '&quot;')}" style="flex: 0.7; min-width: 52px; background: var(--color-bg-input); border: 1px solid var(--color-border); border-radius: 8px; padding: 6px 8px; font-size: 12px; color: var(--color-text-primary); outline: none;">
+        <input type="number" class="v-item-rate" placeholder="Rate" min="0" step="0.01" value="${item.rate !== undefined ? item.rate : 0}" style="flex: 0.9; min-width: 64px; background: var(--color-bg-input); border: 1px solid var(--color-border); border-radius: 8px; padding: 6px 8px; font-size: 12px; color: var(--color-text-primary); outline: none;">
+        <input type="text" class="v-item-hsn" placeholder="HSN" value="${cleanHsn.replace(/"/g, '&quot;')}" style="flex: 0.9; min-width: 64px; background: var(--color-bg-input); border: 1px solid var(--color-border); border-radius: 8px; padding: 6px 8px; font-size: 12px; color: var(--color-text-primary); outline: none;">
+        <input type="number" class="v-item-gst" placeholder="GST%" min="0" step="0.01" value="${cleanGst}" style="flex: 0.7; min-width: 52px; background: var(--color-bg-input); border: 1px solid var(--color-border); border-radius: 8px; padding: 6px 8px; font-size: 12px; color: var(--color-text-primary); outline: none;">
         <button type="button" class="remove-item-btn" style="background: rgba(248, 113, 113, 0.15); color: #f87171; border: 1px solid rgba(248, 113, 113, 0.3); border-radius: 6px; padding: 6px 8px; cursor: pointer; display: flex; align-items: center; justify-content: center;"><i class="ti ti-trash"></i></button>
     `;
     row.querySelector('.remove-item-btn').addEventListener('click', () => {
@@ -876,9 +885,18 @@ function getItemsFromForm() {
     const items = [];
     rows.forEach(row => {
         const name = row.querySelector('.v-item-name')?.value?.trim() || 'Item';
-        const qty = parseInt(row.querySelector('.v-item-qty')?.value, 10) || 1;
+        const qty = parseFloat(row.querySelector('.v-item-qty')?.value) || 1;
         const rate = parseFloat(row.querySelector('.v-item-rate')?.value) || 0;
-        items.push({ item_name: name, qty: qty, rate: rate });
+        const itemObj = { item_name: name, qty: qty, rate: rate };
+        const unitVal = row.querySelector('.v-item-unit')?.value?.trim();
+        if (unitVal) itemObj.unit = unitVal;
+        const hsnVal = row.querySelector('.v-item-hsn')?.value?.trim();
+        if (hsnVal) itemObj.hsn_code = hsnVal;
+        const gstRaw = row.querySelector('.v-item-gst')?.value?.trim();
+        if (gstRaw !== undefined && gstRaw !== '' && !isNaN(parseFloat(gstRaw))) {
+            itemObj.gst_rate = parseFloat(gstRaw);
+        }
+        items.push(itemObj);
     });
     return items;
 }
@@ -891,7 +909,10 @@ function setItemsInForm(items) {
         items.forEach(i => addItemRow({
             item_name: i.item_name || i.name || i.itemName || '',
             qty: i.qty !== undefined ? i.qty : (i.quantity || 1),
-            rate: i.rate !== undefined ? i.rate : (i.price || 0)
+            unit: i.unit ?? i.uom ?? '',
+            rate: i.rate !== undefined ? i.rate : (i.price || 0),
+            hsn_code: i.hsn_code ?? i.hsn ?? i.hsn_sac_code ?? '',
+            gst_rate: i.gst_rate ?? i.tax_rate ?? ''
         }));
     } else {
         addItemRow();

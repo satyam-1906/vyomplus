@@ -123,12 +123,12 @@ class BusinessProfileSchema(BaseModel):
 
 
 class ItemSchema(BaseModel):
-    item_name: str = Field(description='Name of the item bought or sold.')
-    qty: int = Field(description='Qyantity of the item.')
-    rate: float = Field(description='Price per unit.')
-    hsn_code: Optional[str] = Field(default="NA", description='HSN or SAC code of the item if mentioned on the invoice/voucher, code could be 4 or 6 digits long, else "NA".')
-    gst_rate: Optional[float] = Field(default=0.0, description='GST rate percentage for the item (e.g. 18, 12, 5, 0) if mentioned, else 0.')
-    unit: Optional[str] = Field(default="NA", description='Unit of measurement for the item (e.g. PCS, KG, NOS, BOX, LTR) if mentioned, else "NA".')
+    item_name: str = Field(..., description='Name or description of the item bought or sold.')
+    qty: float = Field(..., description='Quantity of the item.')
+    rate: float = Field(..., description='Price per unit excluding GST.')
+    hsn_code: str = Field(..., description='HSN or SAC code of the item as printed on the invoice/voucher (typically 4, 6, or 8 digits long, e.g., "8471", "998314", "85171290"). Check the HSN/SAC column or item description; return "NA" only if not mentioned.')
+    gst_rate: float = Field(..., description='Total GST rate percentage for the item (e.g., 18, 12, 5, 0). Look in the GST %, Tax %, or IGST % column; if CGST % and SGST % are shown separately for the item, sum them (e.g., 9 + 9 = 18). Return 0 only if not mentioned.')
+    unit: str = Field(..., description='Unit of measurement (UOM / Unit / Per) for the item as printed on the invoice/voucher (e.g., "PCS", "NOS", "KG", "BOX", "LTR", "MTR", "SET", "UNT"). Check the Unit/UOM/Per column or unit suffix next to quantity; return "NA" only if not mentioned.')
 
 class InvoiceExtractionSchema(BaseModel):
     invoice_number: str = Field(default="NA", description='Invoice or voucher number as printed on the document (e.g., "INV-2026-001"), or "NA" if not present.')
@@ -156,8 +156,8 @@ class VoucherExtractionSchema(BaseModel):
     date: str = Field(description='The date the mentioned in the invoice.')
     voucher_no: str = Field(description='Create a new voucher number according to the format \"VCH-yyyymmdd-hhnnss\" where \"y\" is for year, \"m\" is for month and \"d\" is for day, \"hhnnss\" is the time stamp in 24hr format.')
     party: str = Field(description='The name of the party (person or entity) recieving the payment.')
-    seller_name: Optional[str] = Field(default="NA", description='The name of the seller / supplier / vendor (e.g. "Sold By", "From", "Supplier") on the invoice or voucher, or "NA" if not found.')
-    buyer_name: Optional[str] = Field(default="NA", description='The name of the buyer / customer / recipient (e.g. "Bill To", "Billed To", "Buyer") on the invoice or voucher, or "NA" if not found.')
+    seller_name: str = Field(..., description='The name of the seller / supplier / vendor (e.g. "Sold By", "From", "Supplier") on the invoice or voucher, or "NA" if not found.')
+    buyer_name: str = Field(..., description='The name of the buyer / customer / recipient (e.g. "Bill To", "Billed To", "Buyer") on the invoice or voucher, or "NA" if not found.')
     items: List[ItemSchema] = Field(..., description='List of line items extracted from the invoice or voucher, each following ItemSchema.')
     amount: float = Field(description='The net amount shown on the bill exclusive of GST.')
     gst_amount: float = Field(description='The net GST amount shown on the bill inclusive of all types of GST.')

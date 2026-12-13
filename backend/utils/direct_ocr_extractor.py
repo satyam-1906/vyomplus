@@ -253,7 +253,15 @@ def ocr_extraction(file_bytes, content_type, schema, company_names: Optional[lis
         schema_prompt = 'Analyse the uploaded invoice/document and extract the required invoice fields according to the output schema. If a field is not found, return "NA".'
     elif schema == 'voucher':
         output_schema = VoucherReportList.model_json_schema()
-        schema_prompt = 'Analyse the file and extract the text required according to the output schema and for any field where you are confused or can\'t find the correct data write NA or 0'
+        schema_prompt = (
+            'Analyse the uploaded invoice/voucher file and extract all voucher and line-item fields '
+            'according to the output schema. For every line item in `items`, you MUST extract `item_name`, '
+            '`qty`, `rate`, `hsn_code` (4, 6, or 8-digit HSN/SAC code from the HSN/SAC column or item details), '
+            '`gst_rate` (total GST percentage for the item — if CGST % and SGST % are shown separately, sum them; '
+            'otherwise use IGST % or GST/Tax %), and `unit` (UOM / Unit / Per such as PCS, NOS, KG, BOX, LTR, '
+            'checking both dedicated Unit/UOM/Per columns and unit labels next to quantity). '
+            'Only write "NA" or 0 if a field is genuinely not present in the document.'
+        )
     elif schema == 'bankStatement':
         output_schema = BankStatementReportList.model_json_schema()
         schema_prompt = 'Analyse the file and extract the text required according to the output schema and for any field where you are confused or can\'t find the correct data write NA or 0'

@@ -892,18 +892,19 @@ function populateItemDropdown(menu, itemInput, godownInput, godownDropdown) {
         return;
     }
     inventoryItems.forEach(item => {
+        const defaultSp = Number((item.sp !== undefined && item.sp !== null) ? item.sp : (item.rate || 0));
         const opt = document.createElement('div');
         opt.className = 'dropdown-item-option';
-        opt.innerHTML = `<span>${item.item}</span><span class="price">₹${Number(item.rate).toLocaleString('en-IN')}</span>`;
+        opt.innerHTML = `<span>${item.item}</span><span class="price">₹${defaultSp.toLocaleString('en-IN')}</span>`;
         opt.addEventListener('click', e => {
             e.preventDefault(); e.stopPropagation();
             itemInput.value = item.item;
-            itemInput.dataset.rate = item.rate;
+            itemInput.dataset.rate = defaultSp;
             menu.classList.remove('show');
             
-            // Set rate input automatically
+            // Set rate input automatically to SP by default
             const rateInput = itemInput.closest('.item-row').querySelector('.rate-input');
-            if (rateInput) rateInput.value = item.rate;
+            if (rateInput) rateInput.value = defaultSp;
 
             activateGodownDropdown(item.item, godownInput, godownDropdown);
         });

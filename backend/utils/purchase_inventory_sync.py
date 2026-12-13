@@ -413,13 +413,13 @@ def sync_purchase_voucher_items(
             if not matched_row.unique_id and current_uid:
                 matched_row.unique_id = current_uid
 
-            matched_row.quantity = float(matched_row.quantity or 0) + add_qty
+            existing_qty = max(0.0, float(matched_row.quantity or 0.0))
+            existing_rate = float(matched_row.rate or 0.0)
+            new_rate = float(item["rate"]) if item.get("rate") is not None else 0.0
 
             # Enrich missing master fields if the purchase bill supplied them
             if not (matched_row.unit or "").strip() and item["unit"]:
                 matched_row.unit = item["unit"]
-            if (matched_row.rate is None or float(matched_row.rate) <= 0) and item["rate"] and item["rate"] > 0:
-                matched_row.rate = float(item["rate"])
             if (matched_row.hsn_code is None or int(matched_row.hsn_code) <= 0) and item["hsn_code"]:
                 matched_row.hsn_code = int(item["hsn_code"])
             if item["gst_rate"] is not None:
@@ -427,6 +427,24 @@ def sync_purchase_voucher_items(
                     (matched_row.gst_rate is None or float(matched_row.gst_rate) == 0.0) and float(item["gst_rate"]) > 0
                 ):
                     matched_row.gst_rate = float(item["gst_rate"])
+
+            # Rolling weighted-average rate + recalculated CP & SP
+            gst_val = float(matched_row.gst_rate or 0.0)
+            if new_rate > 0:
+                if existing_qty > 0 and existing_rate > 0 and add_qty > 0:
+                    avg_rate = round((existing_rate * existing_qty + new_rate * add_qty) / (existing_qty + add_qty), 2)
+                else:
+                    avg_rate = round(new_rate, 2)
+                matched_row.rate = avg_rate
+                calc_cp = round(avg_rate + (avg_rate * gst_val / 100.0), 2)
+                matched_row.cp = calc_cp
+                matched_row.sp = round(1.15 * calc_cp, 2)
+            elif existing_rate > 0 and (getattr(matched_row, "cp", None) is None or getattr(matched_row, "sp", None) is None):
+                calc_cp = round(existing_rate + (existing_rate * gst_val / 100.0), 2)
+                matched_row.cp = calc_cp
+                matched_row.sp = round(1.15 * calc_cp, 2)
+
+            matched_row.quantity = existing_qty + add_qty
 
             current_godowns = dict(matched_row.godowns or {})
             target_gd = None
@@ -499,15 +517,22 @@ def sync_purchase_voucher_items(
                 qty_provided=item["qty_provided"],
             )
 
+            init_rate = float(item["rate"]) if item["rate"] is not None else 0.0
+            init_gst = float(item["gst_rate"]) if item["gst_rate"] is not None else 0.0
+            init_cp = round(init_rate + (init_rate * init_gst / 100.0), 2)
+            init_sp = round(1.15 * init_cp, 2)
+
             new_stock = stock(
                 unique_id=current_uid,
                 item=req_name,
                 quantity=add_qty,
                 unit=item["unit"] or "",
-                rate=float(item["rate"]) if item["rate"] is not None else 0.0,
+                rate=init_rate,
                 godowns=godowns_dict,
-                gst_rate=float(item["gst_rate"]) if item["gst_rate"] is not None else 0.0,
+                gst_rate=init_gst,
                 hsn_code=int(item["hsn_code"]) if item["hsn_code"] is not None else 0,
+                cp=init_cp,
+                sp=init_sp,
                 is_incomplete=is_inc,
                 missing_fields=missing,
             )

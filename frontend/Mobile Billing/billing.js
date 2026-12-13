@@ -259,7 +259,7 @@ function createItemRow(prefill = null) {
         itemInput.value = stockMatch ? stockMatch.item : prefill.item;
         const resolvedRate = prefill.rate !== undefined && prefill.rate !== null
             ? Number(prefill.rate)
-            : (stockMatch ? Number(stockMatch.rate || 0) : 0);
+            : (stockMatch ? Number(stockMatch.sp ?? stockMatch.rate ?? 0) : 0);
         rateInput.value = resolvedRate;
 
         // Keep qty empty if no quantity was mentioned in the WhatsApp message
@@ -339,7 +339,7 @@ function populateItemDropdown(menu, itemInput, godownInput, godownDropdown, rate
     inventoryItems.forEach(item => {
         const opt = document.createElement('div');
         opt.className = 'dropdown-opt';
-        const rateNum = Number(item.rate || 0);
+        const rateNum = Number(item.sp ?? item.rate ?? 0);
         opt.innerHTML = `
             <span>${item.item}</span>
             <span class="opt-price">₹${rateNum.toLocaleString('en-IN')}</span>

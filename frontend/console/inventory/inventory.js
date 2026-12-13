@@ -48,6 +48,8 @@ const addStockGodownButton = document.getElementById('add-stock-godown');
 const stockQuantityStatus = document.getElementById('stock-quantity-status');
 const stockGstRate = document.getElementById('stock-gst-rate');
 const stockHsnCode = document.getElementById('stock-hsn-code');
+const stockItemCp = document.getElementById('stock-item-cp');
+const stockItemSp = document.getElementById('stock-item-sp');
 const stockReset = document.getElementById('stock-reset');
 const stockItemsTbody = document.getElementById('stock-items-tbody');
 let selectedUnitType = 'simple';
@@ -180,6 +182,17 @@ async function openStockEditModal(record) {
     stockGstRate.value = (record.is_incomplete && missingSet.has('GST Rate') && !record.gst_rate) ? '' : (record.gst_rate ?? '');
     stockHsnCode.value = (record.is_incomplete && missingSet.has('HSN Code') && !record.hsn_code) ? '' : (record.hsn_code ?? '');
 
+    const editRate = Number(stockItemRate.value || 0);
+    const editGst = Number(stockGstRate.value || 0);
+    const computedCp = computeStockCp(editRate, editGst);
+    const cpVal = record.cp !== undefined && record.cp !== null ? Number(record.cp) : computedCp;
+    const spVal = record.sp !== undefined && record.sp !== null ? Number(record.sp) : computeDefaultSp(cpVal);
+    if (stockItemCp) stockItemCp.value = cpVal.toFixed(2);
+    if (stockItemSp) {
+        stockItemSp.value = spVal.toFixed(2);
+        stockItemSp.dataset.manualOverride = '1';
+    }
+
     // Rebuild godown rows
     stockGodownRows.innerHTML = '';
     const godownsDict = record.godowns || {};
@@ -278,10 +291,45 @@ function createStockGodownRow(godownName = '', qty = '') {
     return row;
 }
 
+function computeStockCp(rate, gstRate) {
+    const r = Number(rate) || 0;
+    const g = Number(gstRate) || 0;
+    return Math.round((r + (r * g / 100)) * 100) / 100;
+}
+
+function computeDefaultSp(cp) {
+    const c = Number(cp) || 0;
+    return Math.round((1.15 * c) * 100) / 100;
+}
+
+function syncStockCpAndSp() {
+    if (!stockItemCp || !stockItemSp) return;
+    const rate = Number(stockItemRate?.value) || 0;
+    const gstRate = Number(stockGstRate?.value) || 0;
+    const cp = computeStockCp(rate, gstRate);
+    stockItemCp.value = cp.toFixed(2);
+    if (stockItemSp.dataset.manualOverride !== '1') {
+        stockItemSp.value = computeDefaultSp(cp).toFixed(2);
+    }
+}
+
+if (stockItemRate) stockItemRate.addEventListener('input', syncStockCpAndSp);
+if (stockGstRate) stockGstRate.addEventListener('input', syncStockCpAndSp);
+if (stockItemSp) {
+    stockItemSp.addEventListener('input', () => {
+        stockItemSp.dataset.manualOverride = stockItemSp.value.trim() === '' ? '0' : '1';
+    });
+}
+
 function resetStockForm() {
     if (!stockForm) return;
     stockForm._editingName = null;
     stockForm.reset();
+    if (stockItemCp) stockItemCp.value = '';
+    if (stockItemSp) {
+        stockItemSp.value = '';
+        stockItemSp.dataset.manualOverride = '0';
+    }
     stockGodownRows.innerHTML = '';
     stockGodownRows.appendChild(createStockGodownRow());
     if (stockQuantityStatus) {
@@ -575,7 +623,7 @@ async function renderStockItems(records) {
     if (!stockItemsTbody) return;
     stockItemsTbody.innerHTML = '';
     if (!records || records.length === 0) {
-        stockItemsTbody.innerHTML = '<tr><td colspan="6" style="padding:24px;text-align:center;color:var(--color-text-muted);">No stock items found.</td></tr>';
+        stockItemsTbody.innerHTML = '<tr><td colspan="8" style="padding:24px;text-align:center;color:var(--color-text-muted);">No stock items found.</td></tr>';
         return;
     }
 
@@ -586,12 +634,18 @@ async function renderStockItems(records) {
         const alertBadge = buildIncompleteAlertBadge(record);
         const unitText = (record.unit || '').trim() || '—';
         const hsnText = (record.hsn_code !== null && record.hsn_code !== undefined && Number(record.hsn_code) > 0) ? record.hsn_code : '—';
+        const rateNum = Number(record.rate || 0);
+        const gstNum = Number(record.gst_rate || 0);
+        const cpNum = (record.cp !== null && record.cp !== undefined) ? Number(record.cp) : computeStockCp(rateNum, gstNum);
+        const spNum = (record.sp !== null && record.sp !== undefined) ? Number(record.sp) : computeDefaultSp(cpNum);
         const row = document.createElement('tr');
         row.className = 'godown-row';
         row.innerHTML = `
             <td><div class="item-name-cell" style="display:flex; flex-direction:row; align-items:center; gap:10px;"><span class="expand-toggle">+</span><span style="font-weight:600;">${escapeHtmlAttr(record.item || '')}</span>${alertBadge}</div></td>
             <td>${escapeHtmlAttr(unitText)}</td>
-            <td style="text-align:right;">₹${Number(record.rate || 0).toLocaleString('en-IN')}</td>
+            <td style="text-align:right;">₹${rateNum.toLocaleString('en-IN')}</td>
+            <td style="text-align:right;">₹${cpNum.toLocaleString('en-IN')}</td>
+            <td style="text-align:right;">₹${spNum.toLocaleString('en-IN')}</td>
             <td style="text-align:right;">${record.quantity ?? 0}</td>
             <td>${escapeHtmlAttr(hsnText)}</td>
             <td class="row-action-cell">
@@ -604,7 +658,7 @@ async function renderStockItems(records) {
         `;
 
         const detailRow = await createStockItemDetailsRow(record.godowns, record.unit);
-        detailRow.querySelector('td').colSpan = 6;
+        detailRow.querySelector('td').colSpan = 8;
 
         // Attach edit/delete listeners after inserting into DOM to capture record
         row.querySelector(`#edit-si-${dropId}`).addEventListener('click', (e) => {
@@ -1103,6 +1157,8 @@ stockForm.addEventListener('submit', async (event) => {
     const rate = Number(stockItemRate.value);
     const gstRate = Number(stockGstRate.value);
     const hsnCode = Number(stockHsnCode.value);
+    const cp = computeStockCp(rate, gstRate);
+    const sp = (stockItemSp && stockItemSp.value.trim() !== '') ? Number(stockItemSp.value) : computeDefaultSp(cp);
     const godowns = {};
     const rows = Array.from(stockGodownRows.querySelectorAll('.stock-godown-row'));
 
@@ -1135,7 +1191,7 @@ stockForm.addEventListener('submit', async (event) => {
             method,
             credentials: 'include',
             headers: Object.assign({ 'Content-Type': 'application/json' }, stSaveHeaders),
-            body: JSON.stringify({ item: itemName, quantity, unit, rate, godowns, gst_rate: gstRate, hsn_code: hsnCode })
+            body: JSON.stringify({ item: itemName, quantity, unit, rate, godowns, gst_rate: gstRate, hsn_code: hsnCode, cp, sp })
         });
 
         if (!response.ok) {

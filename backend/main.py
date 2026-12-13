@@ -260,6 +260,8 @@ def startup_db_cleanup():
         _exec_migration_step(db, "ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS thumbnail VARCHAR;")
         _exec_migration_step(db, "ALTER TABLE stock ADD COLUMN IF NOT EXISTS is_incomplete BOOLEAN DEFAULT FALSE;")
         _exec_migration_step(db, "ALTER TABLE stock ADD COLUMN IF NOT EXISTS missing_fields JSONB DEFAULT '[]'::jsonb;")
+        _exec_migration_step(db, "ALTER TABLE stock ADD COLUMN IF NOT EXISTS cp DOUBLE PRECISION;")
+        _exec_migration_step(db, "ALTER TABLE stock ADD COLUMN IF NOT EXISTS sp DOUBLE PRECISION;")
         _exec_migration_step(db, "ALTER TABLE stock DROP CONSTRAINT IF EXISTS stock_item_key;")
         _exec_migration_step(db, "ALTER TABLE godown DROP CONSTRAINT IF EXISTS godown_godown_name_key;")
         _exec_migration_step(db, "ALTER TABLE units DROP CONSTRAINT IF EXISTS units_symbol_key;")
@@ -2956,6 +2958,9 @@ def update_stock(item_name: str, payload: StockSchema, db: Session = Depends(get
     row.godowns = payload.godowns
     row.gst_rate = payload.gst_rate
     row.hsn_code = payload.hsn_code
+    calc_cp = round(float(payload.rate or 0) + (float(payload.rate or 0) * float(payload.gst_rate or 0) / 100.0), 2)
+    row.cp = round(float(payload.cp), 2) if payload.cp is not None else calc_cp
+    row.sp = round(float(payload.sp), 2) if payload.sp is not None else round(1.15 * row.cp, 2)
     row.is_incomplete = False
     row.missing_fields = []
 
@@ -3060,21 +3065,31 @@ def delete_unit(unit_symbol: str, db: Session = Depends(get_db), current_uid: st
         raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
     
 def _items_to_dict(i):
+    rate_val = float(i.rate or 0)
+    gst_val = float(i.gst_rate or 0)
+    calc_cp = round(rate_val + (rate_val * gst_val / 100.0), 2)
+    cp_val = round(float(i.cp), 2) if getattr(i, "cp", None) is not None else calc_cp
+    sp_val = round(float(i.sp), 2) if getattr(i, "sp", None) is not None else round(1.15 * cp_val, 2)
     return {
         "id": i.id,
         "item": i.item,
         "quantity": i.quantity,
         "unit": i.unit,
         "rate": i.rate,
-        "godowns": i.godowns,
         "gst_rate": i.gst_rate,
         "hsn_code": i.hsn_code,
+        "cp": cp_val,
+        "sp": sp_val,
+        "godowns": i.godowns,
         "is_incomplete": bool(getattr(i, "is_incomplete", False)),
         "missing_fields": list(getattr(i, "missing_fields", None) or []),
     }
 
 @app.post("/stock")
 def add_stock(payload: StockSchema, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
+    calc_cp = round(float(payload.rate or 0) + (float(payload.rate or 0) * float(payload.gst_rate or 0) / 100.0), 2)
+    cp_val = round(float(payload.cp), 2) if payload.cp is not None else calc_cp
+    sp_val = round(float(payload.sp), 2) if payload.sp is not None else round(1.15 * cp_val, 2)
     new_stock = stock(
         unique_id = current_uid,
         item = payload.item,
@@ -3084,6 +3099,8 @@ def add_stock(payload: StockSchema, db: Session = Depends(get_db), current_uid: 
         godowns = payload.godowns,
         gst_rate = payload.gst_rate,
         hsn_code = payload.hsn_code,
+        cp = cp_val,
+        sp = sp_val,
         is_incomplete = False,
         missing_fields = [],
     )

@@ -449,9 +449,9 @@ tbody tr:hover{background:var(--color-bg-card);}
                 <div class="glass-card">
                     <div class="glass-card-header"><h3><i class="ti ti-list-details"></i> Stock Items Master</h3></div>
                     <div style="overflow-x:auto;"><table>
-                        <thead><tr><th>Item</th><th>Unit</th><th style="text-align:right;">Rate</th><th style="text-align:right;">On Hand</th><th>HSN</th><th></th></tr></thead>
+                        <thead><tr><th>Item</th><th>Unit</th><th style="text-align:right;">Rate</th><th style="text-align:right;">CP</th><th style="text-align:right;">SP</th><th style="text-align:right;">On Hand</th><th>HSN</th><th></th></tr></thead>
                         <tbody id="stock-items-tbody">
-                            <tr><td colspan="6" style="padding:24px;text-align:center;color:var(--color-text-muted);">Loading stock items...</td></tr>
+                            <tr><td colspan="8" style="padding:24px;text-align:center;color:var(--color-text-muted);">Loading stock items...</td></tr>
                         </tbody>
                     </table></div>
                     <div id="stock-items-pagination"></div>
@@ -475,6 +475,10 @@ tbody tr:hover{background:var(--color-bg-card);}
                             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
                                 <div class="form-group"><label for="stock-gst-rate">GST Rate (%)</label><input id="stock-gst-rate" type="number" min="0" step="0.01" placeholder="18" required></div>
                                 <div class="form-group"><label for="stock-hsn-code">HSN Code</label><input id="stock-hsn-code" type="number" min="0" placeholder="8517" required></div>
+                            </div>
+                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                                <div class="form-group"><label for="stock-item-cp">CP (Cost Price incl. GST)</label><input id="stock-item-cp" type="number" min="0" step="0.01" placeholder="0.00" readonly></div>
+                                <div class="form-group"><label for="stock-item-sp">SP (Selling Price)</label><input id="stock-item-sp" type="number" min="0" step="0.01" placeholder="0.00" required></div>
                             </div>
                         </div>
                         <div class="form-actions"><button type="button" id="stock-reset" class="mini-btn">Cancel</button><button type="submit" class="mini-btn primary"><i class="ti ti-check"></i> Save Item</button></div>

@@ -326,7 +326,7 @@ def cross_check_and_append_items(
 
         total_avail = float(matched.quantity or 0)
         unit = matched.unit or "pcs"
-        rate = float(matched.rate or 0)
+        rate = float(matched.sp if getattr(matched, "sp", None) is not None else (matched.rate or 0))
 
         # Account for quantities of the same item already accumulated in this bill session
         already_queued = sum(

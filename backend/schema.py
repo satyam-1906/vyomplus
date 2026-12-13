@@ -261,6 +261,8 @@ class StockSchema(BaseModel):
     godowns: Dict[str, Any]
     gst_rate: float
     hsn_code: int
+    cp: Optional[float] = None
+    sp: Optional[float] = None
 
 class NotificationLogSchema(BaseModel):
     detail: str

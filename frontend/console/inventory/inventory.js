@@ -584,6 +584,13 @@ function buildIncompleteAlertBadge(record) {
     return `<span class="incomplete-alert-badge" data-incomplete-missing="${escapeHtmlAttr(missing.join(', '))}" title="${escapeHtmlAttr(detailText)}" aria-label="${escapeHtmlAttr(detailText)}"><i class="ti ti-alert-triangle"></i></span>`;
 }
 
+function buildNegativeQtyBadge(record) {
+    if (!record || Number(record.quantity) >= 0) return '';
+    const qtyVal = Number(record.quantity);
+    const detailText = `Negative stock quantity (${qtyVal}). A purchase voucher for this item may be missing.`;
+    return `<span class="negative-qty-badge" data-negative-qty="${escapeHtmlAttr(qtyVal)}" title="${escapeHtmlAttr(detailText)}" aria-label="${escapeHtmlAttr(detailText)}"><i class="ti ti-alert-circle"></i></span>`;
+}
+
 function initInventoryHoverTooltip() {
     let tooltipEl = document.getElementById('inventory-hover-tooltip');
     if (!tooltipEl) {
@@ -595,6 +602,20 @@ function initInventoryHoverTooltip() {
     }
 
     document.addEventListener('mouseover', (e) => {
+        const negBadge = e.target.closest('.negative-qty-badge');
+        if (negBadge) {
+            const negQty = negBadge.getAttribute('data-negative-qty') || '';
+            tooltipEl.innerHTML = `<strong style="color:#f87171;">Negative stock quantity (${escapeHtmlAttr(negQty)})</strong>A purchase voucher for this item may be missing.`;
+            const rect = negBadge.getBoundingClientRect();
+            tooltipEl.classList.add('visible');
+            const tipRect = tooltipEl.getBoundingClientRect();
+            const left = Math.min(window.innerWidth - tipRect.width - 12, Math.max(12, rect.left + rect.width / 2 - tipRect.width / 2));
+            const top = rect.top - tipRect.height - 8 >= 12 ? (rect.top - tipRect.height - 8) : (rect.bottom + 8);
+            tooltipEl.style.left = `${left}px`;
+            tooltipEl.style.top = `${top}px`;
+            return;
+        }
+
         const badge = e.target.closest('.incomplete-alert-badge');
         if (!badge) return;
         const missing = badge.getAttribute('data-incomplete-missing') || '';
@@ -612,7 +633,7 @@ function initInventoryHoverTooltip() {
     });
 
     document.addEventListener('mouseout', (e) => {
-        if (e.target.closest('.incomplete-alert-badge')) {
+        if (e.target.closest('.incomplete-alert-badge') || e.target.closest('.negative-qty-badge')) {
             tooltipEl.classList.remove('visible');
         }
     });
@@ -632,6 +653,8 @@ async function renderStockItems(records) {
     for (const record of records) {
         const dropId = `si-drop-${record.id || record.item.replace(/\s+/g, '-')}`;
         const alertBadge = buildIncompleteAlertBadge(record);
+        const negBadge = buildNegativeQtyBadge(record);
+        const isNegQty = Number(record.quantity) < 0;
         const unitText = (record.unit || '').trim() || '—';
         const hsnText = (record.hsn_code !== null && record.hsn_code !== undefined && Number(record.hsn_code) > 0) ? record.hsn_code : '—';
         const rateNum = Number(record.rate || 0);
@@ -641,12 +664,12 @@ async function renderStockItems(records) {
         const row = document.createElement('tr');
         row.className = 'godown-row';
         row.innerHTML = `
-            <td><div class="item-name-cell" style="display:flex; flex-direction:row; align-items:center; gap:10px;"><span class="expand-toggle">+</span><span style="font-weight:600;">${escapeHtmlAttr(record.item || '')}</span>${alertBadge}</div></td>
+            <td><div class="item-name-cell" style="display:flex; flex-direction:row; align-items:center; gap:10px;"><span class="expand-toggle">+</span><span style="font-weight:600;">${escapeHtmlAttr(record.item || '')}</span>${negBadge}${alertBadge}</div></td>
             <td>${escapeHtmlAttr(unitText)}</td>
             <td style="text-align:right;">₹${rateNum.toLocaleString('en-IN')}</td>
             <td style="text-align:right;">₹${cpNum.toLocaleString('en-IN')}</td>
             <td style="text-align:right;">₹${spNum.toLocaleString('en-IN')}</td>
-            <td style="text-align:right;">${record.quantity ?? 0}</td>
+            <td style="text-align:right;" class="${isNegQty ? 'negative-qty-val' : ''}">${record.quantity ?? 0}</td>
             <td>${escapeHtmlAttr(hsnText)}</td>
             <td class="row-action-cell">
                 <button class="row-action-btn" title="Actions" onclick="openRowDropdown('${dropId}', event)"><i class="ti ti-dots-vertical"></i></button>

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 from sqlalchemy import or_, func
 
-from database import stock, godown
+from database import stock, godown, notificationLogs
 
 
 _PLACEHOLDER_ITEM_NAMES = {"", "na", "n/a", "none", "general item", "item"}
@@ -41,6 +41,16 @@ def is_purchase_voucher(voucher_type: Optional[str]) -> bool:
     if "order" in vt or "return" in vt or "debitnote" in vt or "debit note" in vt:
         return False
     return "purchase" in vt
+
+
+def is_sales_voucher(voucher_type: Optional[str]) -> bool:
+    """Returns True for Sales invoices/vouchers (excluding SalesOrder, Sales Return, and Credit Note)."""
+    vt = (voucher_type or "").strip().lower()
+    if not vt:
+        return False
+    if "order" in vt or "return" in vt or "creditnote" in vt or "credit note" in vt:
+        return False
+    return "sales" in vt or vt == "sale"
 
 
 def _normalize_text(text: str) -> str:
@@ -564,6 +574,222 @@ def sync_purchase_voucher_items(
                 "action": "created",
                 "stock_item": req_name,
                 "qty": add_qty,
+                "godown": gd_hint or "",
+            })
+
+    return summary
+
+
+def sync_sales_voucher_items(
+    raw_items: Optional[List[Dict[str, Any]]],
+    db: Session,
+    current_uid: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Semantically matches uploaded sales voucher items against inventory (`stock`),
+    deducts quantities for existing items, and creates missing items with negative
+    quantity (back-calculating CP and rate from SP) while logging a negative-stock
+    alert in notificationLogs.
+    """
+    summary: Dict[str, Any] = {
+        "updated": [],
+        "created": [],
+        "skipped": [],
+        "sync_log": [],
+        "negative_alerts": [],
+    }
+    if not raw_items:
+        return summary
+
+    parsed_items: List[Dict[str, Any]] = []
+    for raw in raw_items:
+        if not isinstance(raw, dict):
+            continue
+        parsed = _extract_item_fields(raw)
+        name_l = parsed["item_name"].lower()
+        if not name_l or name_l in _PLACEHOLDER_ITEM_NAMES:
+            summary["skipped"].append(parsed["item_name"] or "")
+            continue
+        parsed_items.append(parsed)
+
+    if not parsed_items:
+        return summary
+
+    query = db.query(stock)
+    if current_uid:
+        query = query.filter(
+            or_(stock.unique_id == current_uid, stock.unique_id.is_(None), stock.unique_id == "")
+        )
+    stock_rows: List[stock] = query.all()
+
+    det_matches: Dict[int, Optional[stock]] = {}
+    unmatched_names: List[str] = []
+    for idx, item in enumerate(parsed_items):
+        matched = _deterministic_match(item["item_name"], stock_rows)
+        det_matches[idx] = matched
+        if matched is None and item["item_name"] not in unmatched_names:
+            unmatched_names.append(item["item_name"])
+
+    llm_map = _llm_semantic_match(unmatched_names, stock_rows) if unmatched_names and stock_rows else {}
+
+    def _add_negative_alert(item_name: str, qty_val: float, created: bool) -> None:
+        qty_str = f"{round(qty_val, 2):g}"
+        if created:
+            msg = (
+                f"Negative stock alert: '{item_name}' was added from a sales voucher with quantity {qty_str}. "
+                "A purchase voucher for this item may be missing."
+            )
+        else:
+            msg = (
+                f"Negative stock alert: '{item_name}' quantity dropped to {qty_str} after a sales voucher. "
+                "A purchase voucher for this item may be missing."
+            )
+        db.add(notificationLogs(unique_id=current_uid, detail=msg))
+        summary["negative_alerts"].append({"item": item_name, "quantity": qty_val, "detail": msg})
+
+    for idx, item in enumerate(parsed_items):
+        req_name = item["item_name"]
+        sold_qty = float(item["qty"] or 0.0)
+        gd_hint = item["godown"]
+
+        matched_row = det_matches.get(idx) or llm_map.get(req_name.lower())
+        if matched_row is None:
+            matched_row = _deterministic_match(req_name, stock_rows)
+
+        if matched_row is not None:
+            if not matched_row.unique_id and current_uid:
+                matched_row.unique_id = current_uid
+
+            existing_qty = float(matched_row.quantity or 0.0)
+            new_qty = round(existing_qty - sold_qty, 4)
+
+            if not (matched_row.unit or "").strip() and item["unit"]:
+                matched_row.unit = item["unit"]
+            if (matched_row.hsn_code is None or int(matched_row.hsn_code) <= 0) and item["hsn_code"]:
+                matched_row.hsn_code = int(item["hsn_code"])
+            if item["gst_rate"] is not None:
+                if (getattr(matched_row, "is_incomplete", False) and matched_row.missing_fields and "GST Rate" in matched_row.missing_fields) or (
+                    (matched_row.gst_rate is None or float(matched_row.gst_rate) == 0.0) and float(item["gst_rate"]) > 0
+                ):
+                    matched_row.gst_rate = float(item["gst_rate"])
+
+            # Keep existing rate/CP/SP rules; backfill CP/SP if missing
+            existing_rate = float(matched_row.rate or 0.0)
+            gst_val = float(matched_row.gst_rate or 0.0)
+            if existing_rate > 0 and (getattr(matched_row, "cp", None) is None or getattr(matched_row, "sp", None) is None):
+                calc_cp = round(existing_rate + (existing_rate * gst_val / 100.0), 2)
+                matched_row.cp = calc_cp
+                matched_row.sp = round(1.15 * calc_cp, 2)
+
+            matched_row.quantity = new_qty
+
+            current_godowns = dict(matched_row.godowns or {})
+            target_gd = None
+            if gd_hint:
+                for k in current_godowns.keys():
+                    if k.strip().lower() == gd_hint.lower():
+                        target_gd = k
+                        break
+                if not target_gd:
+                    target_gd = gd_hint
+            elif current_godowns:
+                target_gd = max(current_godowns.keys(), key=lambda k: float(current_godowns.get(k) or 0))
+
+            if target_gd and sold_qty > 0:
+                current_godowns[target_gd] = round(float(current_godowns.get(target_gd) or 0) - sold_qty, 4)
+                matched_row.godowns = current_godowns
+                flag_modified(matched_row, "godowns")
+                _adjust_godown_table_delta(db, current_uid, target_gd, matched_row.item, -sold_qty, unit=matched_row.unit)
+
+            if getattr(matched_row, "is_incomplete", False):
+                still_missing_gst = (
+                    "GST Rate" in (matched_row.missing_fields or []) and item["gst_rate"] is None
+                )
+                is_inc, missing = evaluate_stock_completeness(
+                    unit=matched_row.unit,
+                    rate=matched_row.rate,
+                    gst_rate=None if still_missing_gst else matched_row.gst_rate,
+                    hsn_code=matched_row.hsn_code,
+                    godowns=matched_row.godowns,
+                    quantity=abs(float(matched_row.quantity or 0)),
+                    qty_provided=float(matched_row.quantity or 0) != 0,
+                )
+                matched_row.is_incomplete = is_inc
+                matched_row.missing_fields = missing
+
+            if new_qty < 0:
+                _add_negative_alert(matched_row.item, new_qty, created=False)
+
+            summary["updated"].append({
+                "requested_item": req_name,
+                "matched_item": matched_row.item,
+                "deducted_qty": sold_qty,
+                "new_quantity": matched_row.quantity,
+                "unit": matched_row.unit or "",
+                "gst_rate": matched_row.gst_rate,
+                "hsn_code": matched_row.hsn_code,
+            })
+            summary["sync_log"].append({
+                "action": "updated",
+                "stock_item": matched_row.item,
+                "qty": sold_qty,
+                "godown": target_gd or "",
+            })
+        else:
+            # In sales voucher, extracted rate is SP; back-calculate CP and base rate
+            sold_sp = round(float(item["rate"]), 2) if item["rate"] is not None else 0.0
+            init_gst = float(item["gst_rate"]) if item["gst_rate"] is not None else 0.0
+            init_cp = round(sold_sp / 1.15, 2) if sold_sp > 0 else 0.0
+            init_rate = round(init_cp / (1.0 + init_gst / 100.0), 2) if init_cp > 0 else 0.0
+            neg_qty = -abs(sold_qty) if sold_qty > 0 else 0.0
+
+            godowns_dict = {gd_hint: neg_qty} if (gd_hint and neg_qty != 0) else ({gd_hint: 0.0} if gd_hint else {})
+            is_inc, missing = evaluate_stock_completeness(
+                unit=item["unit"],
+                rate=init_rate if init_rate > 0 else None,
+                gst_rate=item["gst_rate"],
+                hsn_code=item["hsn_code"],
+                godowns=godowns_dict,
+                quantity=abs(neg_qty),
+                qty_provided=item["qty_provided"],
+            )
+
+            new_stock = stock(
+                unique_id=current_uid,
+                item=req_name,
+                quantity=neg_qty,
+                unit=item["unit"] or "",
+                rate=init_rate,
+                godowns=godowns_dict,
+                gst_rate=init_gst,
+                hsn_code=int(item["hsn_code"]) if item["hsn_code"] is not None else 0,
+                cp=init_cp,
+                sp=sold_sp,
+                is_incomplete=is_inc,
+                missing_fields=missing,
+            )
+            db.add(new_stock)
+            stock_rows.append(new_stock)
+
+            if neg_qty < 0:
+                _add_negative_alert(req_name, neg_qty, created=True)
+
+            summary["created"].append({
+                "item": req_name,
+                "quantity": neg_qty,
+                "unit": new_stock.unit,
+                "rate": new_stock.rate,
+                "cp": new_stock.cp,
+                "sp": new_stock.sp,
+                "gst_rate": new_stock.gst_rate,
+                "hsn_code": new_stock.hsn_code,
+                "is_incomplete": is_inc,
+                "missing_fields": missing,
+            })
+            summary["sync_log"].append({
+                "action": "created",
+                "stock_item": req_name,
+                "qty": sold_qty,
                 "godown": gd_hint or "",
             })
 

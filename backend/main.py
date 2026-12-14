@@ -62,7 +62,9 @@ from utils.report_gen import (
 from utils.low_res_thumbnail import generate_and_store_thumbnail
 from utils.purchase_inventory_sync import (
     is_purchase_voucher,
+    is_sales_voucher,
     sync_purchase_voucher_items,
+    sync_sales_voucher_items,
     revert_purchase_voucher_items,
     revert_sales_voucher_items,
 )
@@ -1645,17 +1647,26 @@ def _sync_purchase_voucher_if_needed(
     db: Session,
     uid: Optional[str],
 ) -> Optional[Dict[str, Any]]:
-    """Syncs purchase bill/voucher items into stock once, recording _inventory_synced in meta."""
+    """Syncs purchase or uploaded sales voucher items into stock once, recording _inventory_synced in meta."""
     meta_dict = dict(meta) if isinstance(meta, dict) else {}
-    if not is_purchase_voucher(voucher_type) or meta_dict.get("_inventory_synced"):
+    if meta_dict.get("_inventory_synced") or meta_dict.get("_system_generated"):
         return meta
 
     line_items = items if items else meta_dict.get("line_items")
-    if line_items:
-        sync_res = sync_purchase_voucher_items(line_items, db, uid)
-        meta_dict["_inventory_sync_log"] = sync_res.get("sync_log", [])
-    meta_dict["_inventory_synced"] = True
-    return meta_dict
+    if is_purchase_voucher(voucher_type):
+        if line_items:
+            sync_res = sync_purchase_voucher_items(line_items, db, uid)
+            meta_dict["_inventory_sync_log"] = sync_res.get("sync_log", [])
+        meta_dict["_inventory_synced"] = True
+        return meta_dict
+    elif is_sales_voucher(voucher_type):
+        if line_items:
+            sync_res = sync_sales_voucher_items(line_items, db, uid)
+            meta_dict["_inventory_sync_log"] = sync_res.get("sync_log", [])
+        meta_dict["_inventory_synced"] = True
+        return meta_dict
+
+    return meta
 
 
 @app.post("/add-voucher")
@@ -2142,23 +2153,42 @@ def _pv_to_dict(pv):
         "thumbnail": getattr(pv, "thumbnail", None),
     }
 
+def _review_queue_filter():
+    """Only show uploaded Sales vouchers (with file_key and not system-generated) plus non-Sales pending vouchers."""
+    return or_(
+        func.lower(func.coalesce(Vouchers.voucher_type, "")) != "sales",
+        and_(
+            Vouchers.file_key.isnot(None),
+            Vouchers.file_key != "",
+        ),
+    )
+
+def _is_system_generated_sales(v: Vouchers) -> bool:
+    vt = (v.voucher_type or "").strip().lower()
+    if vt != "sales":
+        return False
+    if isinstance(v.meta, dict) and v.meta.get("_system_generated"):
+        return True
+    return not (v.file_key and str(v.file_key).strip())
+
 @app.get("/pending-vouchers")
 def get_pending_vouchers(db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
-    query = db.query(Vouchers).filter(Vouchers.status == "pending")
+    query = db.query(Vouchers).filter(Vouchers.status == "pending", _review_queue_filter())
     if current_uid:
         query = query.filter(or_(Vouchers.unique_id == current_uid, Vouchers.unique_id.is_(None), Vouchers.unique_id == ""))
-    rows = query.order_by(Vouchers.id.asc()).all()
+    rows = [r for r in query.order_by(Vouchers.id.asc()).all() if not _is_system_generated_sales(r)]
     return [_pv_to_dict(r) for r in rows]
 
 @app.get("/pending-vouchers/stats")
 def get_pending_stats(db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
+    review_cond = _review_queue_filter()
     if current_uid:
         uid_filter = or_(Vouchers.unique_id == current_uid, Vouchers.unique_id.is_(None), Vouchers.unique_id == "")
-        pending_count = db.query(Vouchers).filter(Vouchers.status == "pending", uid_filter).count()
+        pending_count = db.query(Vouchers).filter(Vouchers.status == "pending", review_cond, uid_filter).count()
         done_count = db.query(Vouchers).filter(Vouchers.status == "accepted", uid_filter).count()
         total_count = db.query(Vouchers).filter(uid_filter).count()
     else:
-        pending_count = db.query(Vouchers).filter(Vouchers.status == "pending").count()
+        pending_count = db.query(Vouchers).filter(Vouchers.status == "pending", review_cond).count()
         done_count = db.query(Vouchers).filter(Vouchers.status == "accepted").count()
         total_count = db.query(Vouchers).count()
     return {

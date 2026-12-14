@@ -1356,6 +1356,9 @@ generateBtn.addEventListener('click', async function (e) {
 
     // ── Step 2: Save Voucher Entry in Database ───────────────────────────────
     try {
+        const voucherMeta = isSales
+            ? Object.assign({}, meta || {}, { _system_generated: true, _inventory_synced: true })
+            : meta;
         const voucherPayload = [{
             voucher_type: type,
             date: date,
@@ -1365,9 +1368,9 @@ generateBtn.addEventListener('click', async function (e) {
             amount: amount,
             gst_amount: gstAmount,
             discount: 0,
-            status: 'pending',
+            status: isSales ? 'accepted' : 'pending',
             meta_type: type,
-            meta: meta
+            meta: voucherMeta
         }];
 
         const vchAuthHeaders = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};

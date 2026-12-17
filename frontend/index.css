@@ -973,7 +973,7 @@ html.is-chromium .liquid-glass--refract {
 
 .founder-slot {
     perspective: 1100px;
-    height: 340px;
+    height: 188px;
 }
 
 .founder-flip-btn {
@@ -1015,6 +1015,8 @@ html.is-chromium .liquid-glass--refract {
 .founder-side--front {
     display: flex;
     flex-direction: column;
+    justify-content: center;
+    background: radial-gradient(circle at 50% 0%, rgba(124, 213, 177, 0.12), rgba(6, 20, 15, 0.94) 70%);
 }
 
 .founder-photo-wrap {
@@ -1041,13 +1043,12 @@ html.is-chromium .liquid-glass--refract {
 }
 
 .founder-meta {
-    padding: 14px 16px 16px;
-    background: rgba(6, 20, 15, 0.94);
-    border-top: 1px solid var(--hairline);
+    padding: 18px 18px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 10px;
+    width: 100%;
 }
 
 .founder-name {

@@ -33,7 +33,7 @@
 ## 🚀 Key Highlights
 
 * **AI Invoice Ingestion & OCR**: Upload purchase PDFs or scanned receipts via web or WhatsApp. A multi-engine pipeline combining **PyMuPDF**, **Tesseract OCR**, and **Google Gemini 1.5** extracts line items, HSN/SAC codes, and GST breakdowns into a verified review queue.
-* **Customizable Stationery Billing (ReportLab Platypus)**: High-precision flowable A4 invoice compilation with support for custom user-uploaded Header ($13.97 \times 4.53\text{ cm}$) and Footer ($21.0 \times 2.58\text{ cm}$) graphic banners, corporate fallback typography, visual template gallery, and instant PDF modal preview.
+* **Customizable Stationery Billing (ReportLab Platypus)**: High-precision flowable A4 invoice compilation with support for custom user-uploaded Header ($13.97 \times 4.53\text{ cm}$) and Footer ($21.0 \times 2.58\text{ cm}$) graphic banner, corporate fallback typography, visual template gallery, and instant PDF modal preview.
 * **Omnichannel WhatsApp Accounting & Mobile Billing**: Connect your WhatsApp number to request business reports, upload invoices from your phone camera, and launch touch-optimized Mobile Billing sessions (`frontend/Mobile Billing/`) with instant PDF downloads.
 * **Multi-Warehouse Godown Inventory**: Item-level stock management with HSN codes, custom compound/simple measurement units, godown allocations, and automatic bidirectional stock deduction upon invoice generation.
 * **Bank Statement Reconciliation (BRS)**: Import statement entries, link transactions directly to voucher ledger IDs, track reconciliation statuses, and export audit-ready BRS statements.

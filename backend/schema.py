@@ -174,6 +174,10 @@ class VoucherSchema(BaseModel):
     date: str = Field(..., description='Voucher date in yyyy-mm-dd format.')
     voucher_no: str = Field(..., description='Unique voucher reference number (e.g., "VCH-20261213-120000").')
     party: str = Field(..., description='Name of the counterparty (customer, vendor, or ledger party) for the voucher.')
+    party_id: Optional[int] = Field(default=None, description='Foreign key ID of the linked Party record, if selected from Party Master.')
+    party_name: Optional[str] = Field(default=None, description='Immutable snapshot of the party name at the time the voucher was issued.')
+    party_gstin: Optional[str] = Field(default=None, description='Immutable snapshot of the party 15-character GSTIN at the time the voucher was issued.')
+    place_of_supply: Optional[str] = Field(default=None, description='Immutable snapshot of the Place of Supply state or code at the time the voucher was issued.')
     items: List[Dict[str, Any]] = Field(..., description='List of line-item dictionaries containing item_name, qty, rate, hsn_code, gst_rate, and unit.')
     amount: float = Field(..., description='Net taxable amount of the voucher excluding GST.')
     gst_amount: float = Field(..., description='Total GST tax amount applicable to the voucher.')
@@ -438,5 +442,46 @@ class CustomRoleCreateSchema(BaseModel):
     name: str = Field(..., description='Unique name of the custom team role.')
     description: Optional[str] = Field(default=None, description='Human-readable summary of what this role allows.')
     permission_keys: List[str] = Field(..., description='List of granular permission keys included in this role.')
+
+
+# ── Party Master Schemas ──────────────────────────────────────────────────────
+
+class PartyCreateSchema(BaseModel):
+    name: str = Field(..., description='Legal or trade name of the customer or supplier.')
+    party_type: str = Field(default="customer", description='Role of the party: "customer", "supplier", or "both".')
+    gstin: Optional[str] = Field(default=None, description='15-character alphanumeric GSTIN of the party, or None if unregistered.')
+    pan: Optional[str] = Field(default=None, description='10-character alphanumeric PAN of the party.')
+    state_code: Optional[str] = Field(default=None, description='2-digit GST state code (derived from GSTIN first 2 digits or selected state).')
+    state_name: Optional[str] = Field(default=None, description='State name (mandatory for unregistered parties to determine Place of Supply).')
+    registration_type: str = Field(default="unregistered", description='GST registration type: "regular", "composition", "unregistered", "SEZ", or "overseas".')
+    billing_address: Optional[str] = Field(default=None, description='Primary billing street address.')
+    shipping_address: Optional[str] = Field(default=None, description='Primary shipping street address.')
+    shipping_addresses: Optional[List[Dict[str, Any]]] = Field(default=None, description='Optional list of multiple branch/shipping address objects.')
+    city: Optional[str] = Field(default=None, description='City of the party.')
+    pincode: Optional[str] = Field(default=None, description='6-digit postal PIN code.')
+    contact_name: Optional[str] = Field(default=None, description='Primary contact person name.')
+    phone: Optional[str] = Field(default=None, description='Contact phone or mobile number.')
+    email: Optional[str] = Field(default=None, description='Contact email address.')
+    credit_days: Optional[int] = Field(default=0, description='Default payment credit period in days.')
+
+
+class PartyUpdateSchema(BaseModel):
+    name: Optional[str] = Field(default=None, description='Updated legal or trade name of the party.')
+    party_type: Optional[str] = Field(default=None, description='Updated party role: "customer", "supplier", or "both".')
+    gstin: Optional[str] = Field(default=None, description='Updated 15-character GSTIN, or empty/None for unregistered.')
+    pan: Optional[str] = Field(default=None, description='Updated 10-character PAN.')
+    state_code: Optional[str] = Field(default=None, description='Updated 2-digit GST state code.')
+    state_name: Optional[str] = Field(default=None, description='Updated state name.')
+    registration_type: Optional[str] = Field(default=None, description='Updated GST registration type.')
+    billing_address: Optional[str] = Field(default=None, description='Updated billing address.')
+    shipping_address: Optional[str] = Field(default=None, description='Updated primary shipping address.')
+    shipping_addresses: Optional[List[Dict[str, Any]]] = Field(default=None, description='Updated list of branch/shipping addresses.')
+    city: Optional[str] = Field(default=None, description='Updated city.')
+    pincode: Optional[str] = Field(default=None, description='Updated PIN code.')
+    contact_name: Optional[str] = Field(default=None, description='Updated contact person name.')
+    phone: Optional[str] = Field(default=None, description='Updated phone number.')
+    email: Optional[str] = Field(default=None, description='Updated email address.')
+    credit_days: Optional[int] = Field(default=None, description='Updated credit days.')
+    is_active: Optional[bool] = Field(default=None, description='Whether the party is active (True) or deactivated (False).')
 
 

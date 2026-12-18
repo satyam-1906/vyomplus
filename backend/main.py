@@ -46,10 +46,14 @@ from schema import (
     PendingVoucherInputSchema, WhatsAppResetSessionSchema, WhatsAppIngestInvoiceSchema,
     ReportGenerateSchema, WhatsAppLinkSchema, BusinessProfileSchema, CompanyCreateSchema, BulkVoucherIdsSchema, BulkVoucherStatusSchema,
     BulkBankStatementIdsSchema, BulkBankStatementStatusSchema,
-    UpdatePersonalInfoSchema, UpdateBusinessInfoSchema, ChangePasswordSchema, UpdateCommunicationPrefsSchema
+    UpdatePersonalInfoSchema, UpdateBusinessInfoSchema, ChangePasswordSchema, UpdateCommunicationPrefsSchema,
+    PartyCreateSchema, PartyUpdateSchema
 )
 from database import (
-    Vouchers, BankStatements, BRS, godown, units, stock, notificationLogs, WhatsAppAccount
+    Vouchers, BankStatements, BRS, godown, units, stock, notificationLogs, WhatsAppAccount, Party
+)
+from utils.gst_party import (
+    GST_STATE_CODES, validate_gstin, resolve_state_code, backfill_parties_from_vouchers
 )
 from utils.invoice_gen import generate_invoice, generate_voucher_pdf, clear
 from utils.whatsapp import (
@@ -260,6 +264,21 @@ def startup_db_cleanup():
         # 2. Legacy table/column migrations
         _exec_migration_step(db, "DROP TABLE IF EXISTS pending_vouchers CASCADE;")
         _exec_migration_step(db, "ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS thumbnail VARCHAR;")
+        _exec_migration_step(db, "ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS party_id INTEGER REFERENCES parties(id) ON DELETE SET NULL;")
+        _exec_migration_step(db, "ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS party_name VARCHAR;")
+        _exec_migration_step(db, "ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS party_gstin VARCHAR;")
+        _exec_migration_step(db, "ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS place_of_supply VARCHAR;")
+        _exec_migration_step(db, "CREATE INDEX IF NOT EXISTS idx_vouchers_party_id ON vouchers(party_id);")
+        _exec_migration_step(db, "CREATE INDEX IF NOT EXISTS idx_parties_uid_name ON parties(unique_id, LOWER(name));")
+        _exec_migration_step(db, """
+            DO $$
+            BEGIN
+                CREATE UNIQUE INDEX IF NOT EXISTS uq_parties_uid_gstin
+                ON parties(COALESCE(unique_id, ''), UPPER(gstin))
+                WHERE gstin IS NOT NULL AND gstin <> '';
+            EXCEPTION WHEN others THEN NULL;
+            END $$;
+        """)
         _exec_migration_step(db, "ALTER TABLE stock ADD COLUMN IF NOT EXISTS is_incomplete BOOLEAN DEFAULT FALSE;")
         _exec_migration_step(db, "ALTER TABLE stock ADD COLUMN IF NOT EXISTS missing_fields JSONB DEFAULT '[]'::jsonb;")
         _exec_migration_step(db, "ALTER TABLE stock ADD COLUMN IF NOT EXISTS cp DOUBLE PRECISION;")
@@ -329,6 +348,11 @@ def startup_db_cleanup():
         _exec_migration_step(db, 'CREATE INDEX IF NOT EXISTS idx_statements_uid_id ON "bankStatements"(unique_id, id DESC);')
         _exec_migration_step(db, 'CREATE INDEX IF NOT EXISTS idx_vouchers_type ON vouchers(unique_id, voucher_type);')
         _exec_migration_step(db, 'CREATE INDEX IF NOT EXISTS idx_vouchers_status ON vouchers(unique_id, status);')
+        try:
+            backfill_parties_from_vouchers(db)
+        except Exception as bf_err:
+            db.rollback()
+            print(f"[Party Backfill Warning] {bf_err}")
         db.close()
     except Exception as e:
         print(f"[DB Cleanup Warning] Could not complete startup cleanup: {e}")
@@ -1669,6 +1693,38 @@ def _sync_purchase_voucher_if_needed(
     return meta
 
 
+def _resolve_voucher_party_snapshots(item: VoucherSchema, db: Session, uid: Optional[str]):
+    """Resolves party_id and immutable snapshot fields (party_name, party_gstin, place_of_supply)."""
+    meta = item.meta if isinstance(item.meta, dict) else {}
+    p_id = item.party_id
+    p_name = (item.party_name or item.party or "").strip() or None
+    p_gstin = (item.party_gstin or meta.get("party_gstin") or "").strip().upper() or None
+    p_pos = (item.place_of_supply or meta.get("place_of_supply") or "").strip() or None
+
+    party_row = None
+    if p_id is not None:
+        q = db.query(Party).filter(Party.id == p_id)
+        if uid:
+            q = q.filter(Party.unique_id == uid)
+        party_row = q.first()
+    elif p_name and uid:
+        party_row = db.query(Party).filter(
+            Party.unique_id == uid,
+            func.lower(Party.name) == p_name.lower(),
+        ).first()
+
+    if party_row:
+        p_id = party_row.id
+        if not p_name:
+            p_name = party_row.name
+        if not p_gstin and party_row.gstin:
+            p_gstin = party_row.gstin
+        if not p_pos and (party_row.state_code or party_row.state_name):
+            p_pos = f"{party_row.state_code}-{party_row.state_name}" if (party_row.state_code and party_row.state_name) else (party_row.state_name or party_row.state_code)
+
+    return p_id, p_name, p_gstin, p_pos
+
+
 @app.post("/add-voucher")
 def add_voucher(payload: List[VoucherSchema], background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
     # Use per-user namespaced key to avoid cross-user race conditions
@@ -1691,12 +1747,17 @@ def add_voucher(payload: List[VoucherSchema], background_tasks: BackgroundTasks,
                 db=db,
                 uid=current_uid,
             )
+        p_id, p_name, p_gstin, p_pos = _resolve_voucher_party_snapshots(item, db, current_uid)
         voucher = Vouchers(
             unique_id=current_uid,
             voucher_type=item.voucher_type,
             date=item.date,
             voucher_no=item.voucher_no,
             party=item.party,
+            party_id=p_id,
+            party_name=p_name,
+            party_gstin=p_gstin,
+            place_of_supply=p_pos,
             items=item.items,
             amount=item.amount,
             gst_amount=item.gst_amount,
@@ -1735,6 +1796,10 @@ def add_voucher(payload: List[VoucherSchema], background_tasks: BackgroundTasks,
             "date": v.date,
             "voucher_no": v.voucher_no,
             "party": v.party,
+            "party_id": getattr(v, "party_id", None),
+            "party_name": getattr(v, "party_name", None),
+            "party_gstin": getattr(v, "party_gstin", None),
+            "place_of_supply": getattr(v, "place_of_supply", None),
             "items": v.items,
             "amount": v.amount,
             "gst_amount": v.gst_amount,
@@ -1793,6 +1858,10 @@ def get_vouchers(
             "date": v.date,
             "voucher_no": v.voucher_no,
             "party": v.party,
+            "party_id": getattr(v, "party_id", None),
+            "party_name": getattr(v, "party_name", None),
+            "party_gstin": getattr(v, "party_gstin", None),
+            "place_of_supply": getattr(v, "place_of_supply", None),
             "items": v.items,
             "amount": v.amount,
             "gst_amount": v.gst_amount,
@@ -1847,6 +1916,11 @@ def update_voucher(voucher_id: int, payload: VoucherSchema, db: Session = Depend
     voucher.date = payload.date
     voucher.voucher_no = payload.voucher_no
     voucher.party = payload.party
+    p_id, p_name, p_gstin, p_pos = _resolve_voucher_party_snapshots(payload, db, current_uid)
+    voucher.party_id = p_id
+    voucher.party_name = p_name
+    voucher.party_gstin = p_gstin
+    voucher.place_of_supply = p_pos
     voucher.items = payload.items
     voucher.amount = payload.amount
     voucher.gst_amount = payload.gst_amount
@@ -2211,6 +2285,11 @@ def accept_pending_voucher(item_id: int, payload: VoucherSchema, background_task
     voucher.date = payload.date
     voucher.voucher_no = payload.voucher_no
     voucher.party = payload.party
+    p_id, p_name, p_gstin, p_pos = _resolve_voucher_party_snapshots(payload, db, target_uid)
+    voucher.party_id = p_id
+    voucher.party_name = p_name
+    voucher.party_gstin = p_gstin
+    voucher.place_of_supply = p_pos
     voucher.items = payload.items
     voucher.amount = payload.amount
     voucher.gst_amount = payload.gst_amount
@@ -4769,6 +4848,309 @@ def get_current_user_effective_permissions(
         "role_name": role.name if role else "Member",
         "permissions": [p[0] for p in perms]
     }
+
+# ── Party Master Endpoints ────────────────────────────────────────────────────
+
+def _party_to_dict(p: Party, voucher_count: int = 0) -> dict:
+    return {
+        "id": p.id,
+        "unique_id": p.unique_id,
+        "name": p.name,
+        "party_type": p.party_type,
+        "gstin": p.gstin,
+        "pan": p.pan,
+        "state_code": p.state_code,
+        "state_name": p.state_name,
+        "registration_type": p.registration_type,
+        "billing_address": p.billing_address,
+        "shipping_address": p.shipping_address,
+        "shipping_addresses": p.shipping_addresses or [],
+        "city": p.city,
+        "pincode": p.pincode,
+        "contact_name": p.contact_name,
+        "phone": p.phone,
+        "email": p.email,
+        "credit_days": p.credit_days or 0,
+        "is_active": bool(p.is_active),
+        "voucher_count": voucher_count,
+        "created_at": p.created_at.isoformat() if p.created_at else None,
+        "updated_at": p.updated_at.isoformat() if p.updated_at else None,
+    }
+
+
+@app.get("/parties/states")
+def get_party_states(db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
+    """Returns GST state codes and the active company's home state for CGST/SGST vs IGST auto-split."""
+    company_state_code = None
+    company_state_name = None
+    company_gstin = None
+    if current_uid:
+        profile = db.query(BusinessProfile).filter(BusinessProfile.unique_id == current_uid).first()
+        if profile:
+            company_gstin = (profile.gstin or "").strip().upper() or None
+            if company_gstin and len(company_gstin) >= 2 and company_gstin[:2] in GST_STATE_CODES:
+                company_state_code = company_gstin[:2]
+                company_state_name = GST_STATE_CODES[company_state_code]
+            elif profile.state:
+                company_state_code, company_state_name = resolve_state_code(state_name=profile.state)
+    return {
+        "states": [{"code": k, "name": v} for k, v in sorted(GST_STATE_CODES.items())],
+        "company_state_code": company_state_code,
+        "company_state_name": company_state_name,
+        "company_gstin": company_gstin,
+    }
+
+
+@app.get("/parties/validate-gstin")
+def validate_party_gstin(gstin: str):
+    """Validates GSTIN format + Mod-36 checksum digit and derives state code and PAN."""
+    try:
+        clean_gstin, sc, sn, pan = validate_gstin(gstin)
+        return {"valid": True, "gstin": clean_gstin, "state_code": sc, "state_name": sn, "pan": pan}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/parties")
+def create_party(payload: PartyCreateSchema, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
+    if not current_uid:
+        raise HTTPException(status_code=400, detail="Company UID is required.")
+
+    name = (payload.name or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Party name is required.")
+
+    p_type = (payload.party_type or "customer").strip().lower()
+    if p_type not in {"customer", "supplier", "both"}:
+        raise HTTPException(status_code=400, detail="party_type must be customer, supplier, or both.")
+
+    reg_type = (payload.registration_type or "unregistered").strip()
+    valid_regs = {"regular", "composition", "unregistered", "SEZ", "overseas"}
+    if reg_type not in valid_regs:
+        raise HTTPException(status_code=400, detail=f"registration_type must be one of {sorted(valid_regs)}.")
+
+    clean_gstin = (payload.gstin or "").strip().upper() or None
+    pan = (payload.pan or "").strip().upper() or None
+    sc, sn = resolve_state_code(payload.state_code, payload.state_name)
+
+    if clean_gstin:
+        try:
+            clean_gstin, sc, sn, derived_pan = validate_gstin(clean_gstin)
+            if not pan:
+                pan = derived_pan
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        if reg_type == "unregistered":
+            reg_type = "regular"
+    else:
+        if reg_type in {"regular", "composition", "SEZ"}:
+            raise HTTPException(status_code=400, detail=f"GSTIN is required for {reg_type} registration type.")
+        if reg_type == "unregistered" and not (sn or sc):
+            raise HTTPException(status_code=400, detail="State is mandatory for unregistered parties to determine Place of Supply.")
+
+    if clean_gstin:
+        dup = db.query(Party).filter(
+            Party.unique_id == current_uid,
+            func.upper(Party.gstin) == clean_gstin,
+        ).first()
+        if dup:
+            raise HTTPException(status_code=409, detail=f"A party with GSTIN {clean_gstin} already exists ({dup.name}).")
+
+    # Near-identical name warning
+    import difflib
+    warning_msg = None
+    existing_names = db.query(Party.name).filter(Party.unique_id == current_uid).all()
+    for (ex_name,) in existing_names:
+        if ex_name and difflib.SequenceMatcher(None, name.lower(), ex_name.strip().lower()).ratio() >= 0.85:
+            warning_msg = f"A party with a similar name ('{ex_name}') already exists in this company."
+            break
+
+    party = Party(
+        unique_id=current_uid,
+        name=name,
+        party_type=p_type,
+        gstin=clean_gstin,
+        pan=pan,
+        state_code=sc,
+        state_name=sn,
+        registration_type=reg_type,
+        billing_address=(payload.billing_address or "").strip() or None,
+        shipping_address=(payload.shipping_address or "").strip() or None,
+        shipping_addresses=payload.shipping_addresses or [],
+        city=(payload.city or "").strip() or None,
+        pincode=(payload.pincode or "").strip() or None,
+        contact_name=(payload.contact_name or "").strip() or None,
+        phone=(payload.phone or "").strip() or None,
+        email=(payload.email or "").strip() or None,
+        credit_days=int(payload.credit_days or 0),
+        is_active=True,
+    )
+    db.add(party)
+    try:
+        db.commit()
+        db.refresh(party)
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+
+    res = {"party": _party_to_dict(party, 0)}
+    if warning_msg:
+        res["warning"] = warning_msg
+    return res
+
+
+@app.get("/parties")
+def list_parties(
+    search: Optional[str] = None,
+    type: Optional[str] = None,
+    include_inactive: bool = False,
+    db: Session = Depends(get_db),
+    current_uid: str = Depends(get_current_unique_id),
+):
+    query = db.query(Party)
+    if current_uid:
+        query = query.filter(Party.unique_id == current_uid)
+    if not include_inactive:
+        query = query.filter(Party.is_active.is_(True))
+
+    p_type = (type or "").strip().lower()
+    if p_type in {"customer", "supplier"}:
+        query = query.filter(Party.party_type.in_([p_type, "both"]))
+    elif p_type == "both":
+        query = query.filter(Party.party_type == "both")
+
+    if search and search.strip():
+        pat = f"%{search.strip()}%"
+        query = query.filter(
+            or_(
+                Party.name.ilike(pat),
+                Party.gstin.ilike(pat),
+                Party.pan.ilike(pat),
+                Party.city.ilike(pat),
+                Party.phone.ilike(pat),
+                Party.email.ilike(pat),
+            )
+        )
+
+    parties = query.order_by(Party.name.asc()).all()
+    counts_rows = (
+        db.query(Vouchers.party_id, func.count(Vouchers.id))
+        .filter(Vouchers.unique_id == current_uid, Vouchers.party_id.isnot(None))
+        .group_by(Vouchers.party_id)
+        .all()
+    ) if current_uid else []
+    counts_map = {pid: int(cnt) for pid, cnt in counts_rows}
+    return {"parties": [_party_to_dict(p, counts_map.get(p.id, 0)) for p in parties]}
+
+
+@app.get("/parties/{party_id}")
+def get_party(party_id: int, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
+    q = db.query(Party).filter(Party.id == party_id)
+    if current_uid:
+        q = q.filter(Party.unique_id == current_uid)
+    party = q.first()
+    if not party:
+        raise HTTPException(status_code=404, detail="Party not found")
+    v_cnt = db.query(func.count(Vouchers.id)).filter(Vouchers.party_id == party.id).scalar() or 0
+    return {"party": _party_to_dict(party, int(v_cnt))}
+
+
+@app.put("/parties/{party_id}")
+def update_party(party_id: int, payload: PartyUpdateSchema, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
+    q = db.query(Party).filter(Party.id == party_id)
+    if current_uid:
+        q = q.filter(Party.unique_id == current_uid)
+    party = q.first()
+    if not party:
+        raise HTTPException(status_code=404, detail="Party not found")
+
+    if payload.name is not None:
+        n = payload.name.strip()
+        if not n:
+            raise HTTPException(status_code=400, detail="Party name cannot be empty.")
+        party.name = n
+    if payload.party_type is not None:
+        pt = payload.party_type.strip().lower()
+        if pt not in {"customer", "supplier", "both"}:
+            raise HTTPException(status_code=400, detail="party_type must be customer, supplier, or both.")
+        party.party_type = pt
+    if payload.registration_type is not None:
+        party.registration_type = payload.registration_type.strip()
+
+    if payload.gstin is not None:
+        clean_gstin = payload.gstin.strip().upper() or None
+        if clean_gstin:
+            try:
+                clean_gstin, sc, sn, derived_pan = validate_gstin(clean_gstin)
+            except ValueError as e:
+                raise HTTPException(status_code=400, detail=str(e))
+            dup = db.query(Party).filter(
+                Party.unique_id == current_uid,
+                func.upper(Party.gstin) == clean_gstin,
+                Party.id != party.id,
+            ).first()
+            if dup:
+                raise HTTPException(status_code=409, detail=f"Another party with GSTIN {clean_gstin} already exists ({dup.name}).")
+            party.gstin = clean_gstin
+            party.state_code = sc
+            party.state_name = sn
+            if not payload.pan:
+                party.pan = derived_pan
+            if party.registration_type == "unregistered":
+                party.registration_type = "regular"
+        else:
+            party.gstin = None
+
+    if payload.pan is not None:
+        party.pan = payload.pan.strip().upper() or None
+    if payload.state_code is not None or payload.state_name is not None:
+        if not party.gstin:
+            sc, sn = resolve_state_code(payload.state_code or party.state_code, payload.state_name or party.state_name)
+            party.state_code = sc
+            party.state_name = sn
+    if party.registration_type == "unregistered" and not (party.state_name or party.state_code):
+        raise HTTPException(status_code=400, detail="State is mandatory for unregistered parties.")
+
+    for attr in ("billing_address", "shipping_address", "city", "pincode", "contact_name", "phone", "email"):
+        val = getattr(payload, attr, None)
+        if val is not None:
+            setattr(party, attr, val.strip() or None)
+    if payload.shipping_addresses is not None:
+        party.shipping_addresses = payload.shipping_addresses
+    if payload.credit_days is not None:
+        party.credit_days = int(payload.credit_days)
+    if payload.is_active is not None:
+        party.is_active = bool(payload.is_active)
+
+    try:
+        db.commit()
+        db.refresh(party)
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+
+    v_cnt = db.query(func.count(Vouchers.id)).filter(Vouchers.party_id == party.id).scalar() or 0
+    return {"party": _party_to_dict(party, int(v_cnt))}
+
+
+@app.delete("/parties/{party_id}")
+def deactivate_party(party_id: int, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
+    """Soft-deletes a party (is_active=False). Never hard-deletes parties with vouchers."""
+    q = db.query(Party).filter(Party.id == party_id)
+    if current_uid:
+        q = q.filter(Party.unique_id == current_uid)
+    party = q.first()
+    if not party:
+        raise HTTPException(status_code=404, detail="Party not found")
+
+    party.is_active = False
+    try:
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+    return {"message": "Party deactivated", "id": party.id, "is_active": False}
+
 
 # Mount static frontend directories AFTER all API routes so API endpoints
 # like /onboarding/status, /onboarding/complete, and /upload take precedence.

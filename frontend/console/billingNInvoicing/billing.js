@@ -4,6 +4,10 @@
 let inventoryItems = [];
 let allGodowns = [];
 let salesInvoices = []; // We will store all fetched vouchers here and filter/render
+let partiesMaster = [];
+let gstStatesList = [];
+let companyHomeStateCode = null;
+let selectedPartyObj = null;
 
 // Block form submission and Enter key
 document.addEventListener('submit', e => { e.preventDefault(); e.stopPropagation(); }, true);
@@ -40,12 +44,241 @@ const PRESALES_VOUCHERS   = new Set(["Quotation"]);
 // Initialize Page
 async function init() {
     resetDates();
-    await Promise.all([fetchInventory(), fetchGodowns()]);
+    await Promise.all([fetchInventory(), fetchGodowns(), fetchPartiesMaster(), fetchPartyStates()]);
+    initQuickPartyModal();
     // Set type selector listener
     if (voucherTypeSelect) voucherTypeSelect.addEventListener('change', handleTypeChange);
     // Initial draw
     handleTypeChange();
     await fetchAllVouchers();
+}
+
+async function fetchPartiesMaster() {
+    try {
+        const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
+        const res = await fetch(`${window.API_BASE}/parties`, { credentials: 'include', headers });
+        if (res.ok) {
+            const data = await res.json();
+            partiesMaster = data.parties || [];
+        }
+    } catch (e) { console.error('Failed to fetch parties:', e); }
+}
+
+async function fetchPartyStates() {
+    try {
+        const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
+        const res = await fetch(`${window.API_BASE}/parties/states`, { credentials: 'include', headers });
+        if (res.ok) {
+            const data = await res.json();
+            gstStatesList = data.states || [];
+            companyHomeStateCode = data.company_state_code || null;
+            const qpState = document.getElementById('qp-state');
+            if (qpState) {
+                qpState.innerHTML = '<option value="">Select State</option>' + gstStatesList.map(s =>
+                    `<option value="${s.code}" data-name="${s.name}">${s.code} — ${s.name}</option>`
+                ).join('');
+            }
+        }
+    } catch (e) { console.error('Failed to fetch party states:', e); }
+}
+
+function deriveStateCodeFromPosOrGstin(posVal, gstinVal) {
+    const g = String(gstinVal || '').trim().toUpperCase();
+    if (/^\d{2}/.test(g)) return g.slice(0, 2);
+    const p = String(posVal || '').trim();
+    const m = p.match(/\b(\d{2})\b/);
+    if (m) return m[1];
+    const pLower = p.toLowerCase();
+    const found = gstStatesList.find(s => s.name.toLowerCase() === pLower);
+    return found ? found.code : null;
+}
+
+function updateTaxSplitBadge() {
+    const badgeEl = document.getElementById('pos-tax-split-badge');
+    if (!badgeEl) return;
+    const posEl = document.getElementById('place_of_supply');
+    const gstinEl = document.getElementById('party_gstin');
+    const partySc = (selectedPartyObj && selectedPartyObj.state_code) || deriveStateCodeFromPosOrGstin(posEl?.value, gstinEl?.value);
+    if (!companyHomeStateCode || !partySc) {
+        badgeEl.textContent = 'IGST / Auto';
+        return;
+    }
+    badgeEl.textContent = partySc === companyHomeStateCode ? 'CGST + SGST (Intra-state)' : 'IGST (Inter-state)';
+}
+
+function attachPartyDropdown(type) {
+    const input = document.getElementById('party');
+    const hiddenId = document.getElementById('party_id');
+    const panel = document.getElementById('party-dropdown-panel');
+    if (!input || !panel) return;
+    selectedPartyObj = null;
+
+    const isPurchaseLike = (type === 'Purchase' || type === 'DebitNote' || type === 'SelfInvoiceRCM' || type === 'PurchaseOrder');
+
+    function renderOptions(q) {
+        const ql = (q || '').trim().toLowerCase();
+        const filtered = partiesMaster.filter(p => {
+            if (isPurchaseLike && p.party_type === 'customer') return false;
+            if (!isPurchaseLike && p.party_type === 'supplier') return false;
+            if (!ql) return true;
+            return (p.name || '').toLowerCase().includes(ql) || (p.gstin || '').toLowerCase().includes(ql) || (p.city || '').toLowerCase().includes(ql);
+        }).slice(0, 30);
+
+        panel.innerHTML = filtered.map(p => `
+            <div class="party-dd-item" data-party-id="${p.id}">
+                <div>
+                    <div style="font-weight:600;color:var(--text-hi);">${p.name}</div>
+                    <div style="font-size:11px;color:var(--text-mid);">${p.gstin || p.registration_type}${p.state_name ? ' • ' + p.state_name : ''}</div>
+                </div>
+                <span style="font-size:10.5px;color:var(--color-accent,#7cd5b1);text-transform:capitalize;">${p.party_type}</span>
+            </div>
+        `).join('') + `<div class="party-dd-add" id="party-dd-add-new"><i class="ti ti-plus"></i> Add new party${ql ? ' "' + q.replace(/"/g, '') + '"' : ''}</div>`;
+        panel.classList.add('open');
+    }
+
+    input.addEventListener('focus', () => renderOptions(input.value));
+    input.addEventListener('input', () => {
+        if (hiddenId) hiddenId.value = '';
+        selectedPartyObj = null;
+        renderOptions(input.value);
+    });
+
+    panel.addEventListener('mousedown', (e) => {
+        const addBtn = e.target.closest('#party-dd-add-new');
+        if (addBtn) {
+            e.preventDefault();
+            panel.classList.remove('open');
+            openQuickPartyModal(input.value.trim(), isPurchaseLike ? 'supplier' : 'customer');
+            return;
+        }
+        const itemEl = e.target.closest('.party-dd-item');
+        if (itemEl) {
+            e.preventDefault();
+            const pid = parseInt(itemEl.getAttribute('data-party-id'), 10);
+            const p = partiesMaster.find(x => x.id === pid);
+            if (p) selectPartyIntoForm(p, type);
+            panel.classList.remove('open');
+        }
+    });
+
+    document.addEventListener('click', (e) => {
+        if (!panel.contains(e.target) && e.target !== input) panel.classList.remove('open');
+    });
+
+    document.getElementById('place_of_supply')?.addEventListener('input', updateTaxSplitBadge);
+    document.getElementById('party_gstin')?.addEventListener('input', updateTaxSplitBadge);
+    updateTaxSplitBadge();
+}
+
+function selectPartyIntoForm(p, type) {
+    selectedPartyObj = p;
+    const input = document.getElementById('party');
+    const hiddenId = document.getElementById('party_id');
+    if (input) input.value = p.name || '';
+    if (hiddenId) hiddenId.value = String(p.id || '');
+
+    const gstinEl = document.getElementById('party_gstin');
+    if (gstinEl) gstinEl.value = p.gstin || '';
+
+    const posEl = document.getElementById('place_of_supply');
+    if (posEl) {
+        posEl.value = (p.state_code && p.state_name) ? `${p.state_code}-${p.state_name}` : (p.state_name || p.state_code || '');
+    }
+
+    const gstr1El = document.getElementById('gstr1_section');
+    const invTypeEl = document.getElementById('invoice_type');
+    const isReg = Boolean(p.gstin && p.registration_type !== 'unregistered');
+    if (type === 'Sales') {
+        if (gstr1El) gstr1El.value = isReg ? 'B2B' : 'B2C';
+        if (invTypeEl) invTypeEl.value = isReg ? 'Tax Invoice' : 'Retail Invoice';
+    } else if (type === 'CreditNote') {
+        if (gstr1El) gstr1El.value = isReg ? 'CDNR' : 'CDNUR';
+    }
+    updateTaxSplitBadge();
+}
+
+function initQuickPartyModal() {
+    const modal = document.getElementById('quick-party-modal');
+    if (!modal) return;
+    const close = () => modal.classList.remove('show');
+    document.getElementById('qp-close-btn')?.addEventListener('click', close);
+    document.getElementById('qp-cancel-btn')?.addEventListener('click', close);
+
+    const qpGstin = document.getElementById('qp-gstin');
+    const qpHint = document.getElementById('qp-hint');
+    const qpState = document.getElementById('qp-state');
+    const qpReg = document.getElementById('qp-reg-type');
+
+    qpGstin?.addEventListener('blur', async () => {
+        const val = qpGstin.value.trim().toUpperCase();
+        qpGstin.value = val;
+        if (!val) { qpHint.textContent = ''; return; }
+        try {
+            const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
+            const res = await fetch(`${window.API_BASE}/parties/validate-gstin?gstin=${encodeURIComponent(val)}`, { credentials: 'include', headers });
+            const d = await res.json();
+            if (res.ok && d.valid) {
+                qpHint.style.color = 'var(--color-accent, #7cd5b1)';
+                qpHint.textContent = `Valid GSTIN • ${d.state_code} — ${d.state_name}`;
+                if (qpState && d.state_code) qpState.value = d.state_code;
+                if (qpReg && qpReg.value === 'unregistered') qpReg.value = 'regular';
+            } else {
+                qpHint.style.color = '#f87171';
+                qpHint.textContent = d.detail || 'Invalid GSTIN';
+            }
+        } catch (_) {}
+    });
+
+    document.getElementById('qp-save-btn')?.addEventListener('click', async () => {
+        const name = document.getElementById('qp-name')?.value?.trim();
+        if (!name) { if (window.showToast) showToast('Party name is required.', 'warning'); return; }
+        const opt = qpState?.options[qpState.selectedIndex];
+        const sc = qpState?.value || null;
+        const sn = opt && sc ? opt.getAttribute('data-name') : null;
+        const payload = {
+            name,
+            party_type: document.getElementById('qp-type')?.value || 'customer',
+            registration_type: qpReg?.value || 'unregistered',
+            gstin: qpGstin?.value?.trim().toUpperCase() || null,
+            state_code: sc,
+            state_name: sn,
+            phone: document.getElementById('qp-phone')?.value?.trim() || null,
+            email: document.getElementById('qp-email')?.value?.trim() || null,
+        };
+        const btn = document.getElementById('qp-save-btn');
+        btn.disabled = true;
+        try {
+            const headers = Object.assign({ 'Content-Type': 'application/json' }, window.VyomUser ? window.VyomUser.getAuthHeaders() : {});
+            const res = await fetch(`${window.API_BASE}/parties`, { method: 'POST', credentials: 'include', headers, body: JSON.stringify(payload) });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                if (window.showToast) showToast(data.detail || 'Failed to add party.', 'error');
+                return;
+            }
+            if (data.party) {
+                partiesMaster.push(data.party);
+                selectPartyIntoForm(data.party, voucherTypeSelect?.value || 'Sales');
+                if (window.showToast) showToast(data.warning || 'Party added and selected!', data.warning ? 'warning' : 'success');
+                close();
+            }
+        } catch (_) {
+            if (window.showToast) showToast('Network error adding party.', 'error');
+        } finally {
+            btn.disabled = false;
+        }
+    });
+}
+
+function openQuickPartyModal(prefillName, defaultType) {
+    const modal = document.getElementById('quick-party-modal');
+    if (!modal) return;
+    document.getElementById('qp-name').value = prefillName || '';
+    document.getElementById('qp-type').value = defaultType || 'customer';
+    document.getElementById('qp-gstin').value = '';
+    document.getElementById('qp-phone').value = '';
+    document.getElementById('qp-email').value = '';
+    document.getElementById('qp-hint').textContent = '';
+    modal.classList.add('show');
 }
 
 if (document.readyState === 'loading') {
@@ -376,8 +609,8 @@ function renderFormTemplate(type) {
                     <input type="text" id="party_gstin" placeholder="27BBBBB1111B2Z6">
                 </div>
                 <div class="form-group">
-                    <label for="place_of_supply">Place of Supply (PoS)</label>
-                    <input type="text" id="place_of_supply" placeholder="MH">
+                    <label for="place_of_supply">Place of Supply (PoS) <span id="pos-tax-split-badge" class="tax-split-badge">Auto</span></label>
+                    <input type="text" id="place_of_supply" placeholder="27-Maharashtra">
                 </div>
                 <div class="form-group">
                     <label for="gstr1_section">GSTR-1 Section</label>
@@ -522,9 +755,11 @@ function renderFormTemplate(type) {
 
         dynamicFormBody.innerHTML = commonHTML + `
             <div class="form-grid">
-                <div class="form-group">
+                <div class="form-group party-picker-wrap">
                     <label for="party">Customer / Supplier Name</label>
-                    <input type="text" id="party" placeholder="e.g. Anand Traders" required>
+                    <input type="hidden" id="party_id" value="">
+                    <input type="text" id="party" placeholder="Search party or + Add new..." autocomplete="off" required>
+                    <div class="party-dropdown-panel" id="party-dropdown-panel"></div>
                 </div>
                 ${extraFields}
             </div>
@@ -536,6 +771,7 @@ function renderFormTemplate(type) {
             </div>
         `;
         createItemRow();
+        attachPartyDropdown(type);
     }
     else if (INVENTORY_VOUCHERS.has(type) || PRESALES_VOUCHERS.has(type)) {
         let extraFields = '';
@@ -1122,7 +1358,13 @@ generateBtn.addEventListener('click', async function (e) {
             meta.reason = document.getElementById('reason')?.value?.trim() || '';
         }
 
-        // Collect Line Items
+        // Collect Line Items + CGST/SGST vs IGST auto-split
+        const partySc = (selectedPartyObj && selectedPartyObj.state_code) || deriveStateCodeFromPosOrGstin(meta.place_of_supply, meta.party_gstin);
+        const isIntraState = Boolean(companyHomeStateCode && partySc && companyHomeStateCode === partySc);
+        let totalCgst = 0;
+        let totalSgst = 0;
+        let totalIgst = 0;
+
         const lines = [];
         document.querySelectorAll('#item-rows-container .item-row').forEach(row => {
             const itemInp = row.querySelector('.item-input') || row.querySelector('.item-name');
@@ -1134,6 +1376,14 @@ generateBtn.addEventListener('click', async function (e) {
             const qty = parseInt(qtyInp ? qtyInp.value : '1', 10) || 1;
             const rate = parseFloat(rateInp ? rateInp.value : '0') || 0;
             const godown = gdInp ? gdInp.value.trim() : null;
+            const taxable = qty * rate;
+            const lineTax = taxable * 0.18;
+            const cgst = isIntraState ? Math.round((lineTax / 2) * 100) / 100 : 0;
+            const sgst = isIntraState ? Math.round((lineTax / 2) * 100) / 100 : 0;
+            const igst = isIntraState ? 0 : Math.round(lineTax * 100) / 100;
+            totalCgst += cgst;
+            totalSgst += sgst;
+            totalIgst += igst;
 
             lines.push({
                 item: item_name,
@@ -1141,9 +1391,11 @@ generateBtn.addEventListener('click', async function (e) {
                 quantity: qty,
                 unit: "pcs",
                 rate: rate,
-                taxable_value: qty * rate,
+                taxable_value: taxable,
                 gst_rate: 18,
-                igst_amount: qty * rate * 0.18,
+                cgst_amount: cgst,
+                sgst_amount: sgst,
+                igst_amount: igst,
                 godown_id: godown
             });
 
@@ -1154,11 +1406,15 @@ generateBtn.addEventListener('click', async function (e) {
                 godown: godown
             });
 
-            amount += qty * rate;
+            amount += taxable;
         });
 
         meta.line_items = lines;
-        gstAmount = amount * 0.18;
+        gstAmount = Math.round((totalCgst + totalSgst + totalIgst) * 100) / 100;
+        meta.cgst_amount = Math.round(totalCgst * 100) / 100;
+        meta.sgst_amount = Math.round(totalSgst * 100) / 100;
+        meta.igst_amount = Math.round(totalIgst * 100) / 100;
+        meta.tax_split_type = isIntraState ? 'CGST_SGST' : 'IGST';
         meta.total_taxable_value = amount;
         meta.total_tax = gstAmount;
         meta.grand_total = amount + gstAmount;
@@ -1359,11 +1615,16 @@ generateBtn.addEventListener('click', async function (e) {
         const voucherMeta = isSales
             ? Object.assign({}, meta || {}, { _system_generated: true, _inventory_synced: true })
             : meta;
+        const parsedPartyId = parseInt(document.getElementById('party_id')?.value || '', 10);
         const voucherPayload = [{
             voucher_type: type,
             date: date,
             voucher_no: voucherNo,
             party: party || 'General Entry',
+            party_id: !isNaN(parsedPartyId) ? parsedPartyId : null,
+            party_name: party || null,
+            party_gstin: meta.party_gstin || null,
+            place_of_supply: meta.place_of_supply || null,
             items: items,
             amount: amount,
             gst_amount: gstAmount,

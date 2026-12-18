@@ -816,6 +816,117 @@ body { font-family:'Inter',sans-serif; background-color:var(--bg-0); color:var(-
     </div>
 </div>
 
+<!-- Quick Add Party Modal (Inline from Billing) -->
+<div class="modal-overlay" id="quick-party-modal">
+    <div class="glass-card" style="width:100%;max-width:520px;padding:22px;border-radius:16px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+            <h3 style="font-size:16px;font-weight:700;color:var(--text-hi);display:flex;align-items:center;gap:8px;">
+                <i class="ti ti-address-book" style="color:var(--accent);"></i> Add New Party
+            </h3>
+            <button type="button" id="qp-close-btn" class="btn btn-secondary" style="padding:4px 8px;"><i class="ti ti-x"></i></button>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            <div style="grid-column:1 / -1;">
+                <label style="display:block;font-size:11.5px;font-weight:600;color:var(--text-mid);margin-bottom:4px;">Party Name *</label>
+                <input type="text" id="qp-name" placeholder="e.g. Anand Traders" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-hi);font-size:13px;">
+            </div>
+            <div>
+                <label style="display:block;font-size:11.5px;font-weight:600;color:var(--text-mid);margin-bottom:4px;">Party Type</label>
+                <select id="qp-type" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-hi);font-size:13px;">
+                    <option value="customer">Customer</option>
+                    <option value="supplier">Supplier</option>
+                    <option value="both">Both</option>
+                </select>
+            </div>
+            <div>
+                <label style="display:block;font-size:11.5px;font-weight:600;color:var(--text-mid);margin-bottom:4px;">Registration</label>
+                <select id="qp-reg-type" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-hi);font-size:13px;">
+                    <option value="regular">Regular (GST)</option>
+                    <option value="composition">Composition</option>
+                    <option value="unregistered">Unregistered</option>
+                    <option value="SEZ">SEZ</option>
+                </select>
+            </div>
+            <div>
+                <label style="display:block;font-size:11.5px;font-weight:600;color:var(--text-mid);margin-bottom:4px;">GSTIN</label>
+                <input type="text" id="qp-gstin" maxlength="15" placeholder="15-char GSTIN" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-hi);font-size:13px;text-transform:uppercase;">
+            </div>
+            <div>
+                <label style="display:block;font-size:11.5px;font-weight:600;color:var(--text-mid);margin-bottom:4px;">State (PoS) *</label>
+                <select id="qp-state" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-hi);font-size:13px;">
+                    <option value="">Select State</option>
+                </select>
+            </div>
+            <div>
+                <label style="display:block;font-size:11.5px;font-weight:600;color:var(--text-mid);margin-bottom:4px;">Phone</label>
+                <input type="tel" id="qp-phone" placeholder="Mobile" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-hi);font-size:13px;">
+            </div>
+            <div>
+                <label style="display:block;font-size:11.5px;font-weight:600;color:var(--text-mid);margin-bottom:4px;">Email</label>
+                <input type="email" id="qp-email" placeholder="accounts@party.com" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-hi);font-size:13px;">
+            </div>
+        </div>
+        <div id="qp-hint" style="font-size:11.5px;min-height:16px;margin-top:8px;color:var(--text-mid);"></div>
+        <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:14px;">
+            <button type="button" id="qp-cancel-btn" class="btn btn-secondary" style="padding:8px 14px;font-size:13px;">Cancel</button>
+            <button type="button" id="qp-save-btn" class="btn btn-primary" style="padding:8px 16px;font-size:13px;"><i class="ti ti-check"></i> Save &amp; Select</button>
+        </div>
+    </div>
+</div>
+
+<style>
+    .party-picker-wrap { position: relative; }
+    .party-dropdown-panel {
+        position: absolute;
+        top: calc(100% + 4px);
+        left: 0;
+        right: 0;
+        max-height: 240px;
+        overflow-y: auto;
+        background: var(--color-bg-surface, #0f172a);
+        border: 1px solid var(--color-border, rgba(255,255,255,0.14));
+        border-radius: 10px;
+        box-shadow: 0 14px 32px rgba(0,0,0,0.42);
+        z-index: 950;
+        display: none;
+    }
+    .party-dropdown-panel.open { display: block; }
+    .party-dd-item {
+        padding: 9px 12px;
+        cursor: pointer;
+        border-bottom: 1px solid rgba(255,255,255,0.05);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12.5px;
+    }
+    .party-dd-item:hover { background: rgba(124,213,177,0.1); }
+    .party-dd-add {
+        padding: 10px 12px;
+        cursor: pointer;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: var(--color-accent, #7cd5b1);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        background: rgba(124,213,177,0.06);
+    }
+    .party-dd-add:hover { background: rgba(124,213,177,0.15); }
+    .tax-split-badge {
+        display: inline-block;
+        margin-left: 6px;
+        padding: 1px 7px;
+        border-radius: 999px;
+        font-size: 10.5px;
+        font-weight: 700;
+        background: rgba(124,213,177,0.14);
+        color: var(--color-accent, #7cd5b1);
+        border: 1px solid rgba(124,213,177,0.3);
+    }
+</style>
+
 <script src="../shared/notifications.js"></script>
 <script src="../shared/theme.js"></script>
 <script src="../shared/user-cache.js"></script><script src="../shared/prompts.js"></script>

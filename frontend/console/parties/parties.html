@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Parties — VyomPlus</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kumbh+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+    <link rel="stylesheet" href="../shared/sidebar.css">
+    <link rel="stylesheet" href="../shared/skeleton.css">
+    <link rel="stylesheet" href="../shared/button-states.css">
+    <script src="../shared/theme.js"></script>
+    <style>
+        .parties-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+        .parties-filters {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            flex: 1;
+        }
+        .parties-search-wrap {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: var(--color-bg-card);
+            border: 1px solid var(--color-border);
+            border-radius: 10px;
+            padding: 8px 12px;
+            min-width: 240px;
+            flex: 1;
+            max-width: 380px;
+        }
+        .parties-search-wrap input {
+            border: none;
+            background: none;
+            outline: none;
+            color: var(--color-text-primary);
+            font-family: inherit;
+            font-size: 13px;
+            width: 100%;
+        }
+        .parties-filter-select {
+            background: var(--color-bg-card);
+            border: 1px solid var(--color-border);
+            border-radius: 10px;
+            padding: 8px 12px;
+            color: var(--color-text-primary);
+            font-family: inherit;
+            font-size: 13px;
+            outline: none;
+        }
+        .parties-card {
+            background: var(--color-bg-surface);
+            border: 1px solid var(--color-border);
+            border-radius: 14px;
+            overflow: hidden;
+        }
+        .parties-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+        .parties-table th {
+            text-align: left;
+            padding: 12px 16px;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--color-text-muted);
+            border-bottom: 1px solid var(--color-border);
+            background: rgba(255, 255, 255, 0.02);
+        }
+        .parties-table td {
+            padding: 13px 16px;
+            border-bottom: 1px solid var(--color-border);
+            color: var(--color-text-primary);
+            vertical-align: middle;
+        }
+        .parties-table tr:last-child td { border-bottom: none; }
+        .parties-table tr:hover td { background: rgba(124, 213, 177, 0.03); }
+        .party-pill {
+            display: inline-flex;
+            align-items: center;
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: capitalize;
+        }
+        .party-pill.customer { background: rgba(56, 189, 248, 0.14); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); }
+        .party-pill.supplier { background: rgba(245, 158, 11, 0.14); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
+        .party-pill.both { background: rgba(124, 213, 177, 0.14); color: var(--color-accent); border: 1px solid rgba(124, 213, 177, 0.3); }
+        .party-pill.inactive { background: rgba(248, 113, 113, 0.14); color: #f87171; border: 1px solid rgba(248, 113, 113, 0.3); }
+        .btn-icon {
+            background: var(--color-bg-card);
+            border: 1px solid var(--color-border);
+            color: var(--color-text-secondary);
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.15s ease;
+        }
+        .btn-icon:hover { border-color: var(--color-accent); color: var(--color-accent); }
+        .btn-icon.danger:hover { border-color: #f87171; color: #f87171; }
+
+        /* Party Modal */
+        .party-modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(3, 7, 6, 0.72);
+            backdrop-filter: blur(8px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 1200;
+            padding: 16px;
+        }
+        .party-modal-overlay.show { display: flex; }
+        .party-modal-card {
+            width: 100%;
+            max-width: 680px;
+            max-height: 90vh;
+            overflow-y: auto;
+            background: var(--color-bg-surface);
+            border: 1px solid var(--color-border);
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+        }
+        .party-form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+            margin-top: 14px;
+        }
+        @media (max-width: 600px) { .party-form-grid { grid-template-columns: 1fr; } }
+        .pf-field { display: flex; flex-direction: column; gap: 5px; }
+        .pf-field.full { grid-column: 1 / -1; }
+        .pf-field label { font-size: 12px; font-weight: 600; color: var(--color-text-secondary); }
+        .pf-field input, .pf-field select, .pf-field textarea {
+            background: var(--color-bg-input);
+            border: 1px solid var(--color-border);
+            border-radius: 8px;
+            padding: 9px 11px;
+            color: var(--color-text-primary);
+            font-family: inherit;
+            font-size: 13px;
+            outline: none;
+        }
+        .pf-field input:focus, .pf-field select:focus, .pf-field textarea:focus { border-color: var(--color-accent); }
+        .gstin-status-hint { font-size: 11.5px; margin-top: 2px; min-height: 16px; }
+        .gstin-status-hint.ok { color: var(--color-accent); }
+        .gstin-status-hint.err { color: #f87171; }
+    </style>
+</head>
+<body>
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <a href="../../index.html" class="sidebar-brand">
+                <img src="../../web-logo.png" alt="Vyom+" class="brand-logo">
+                <span class="brand-name">Vyom+</span>
+            </a>
+            <button class="sidebar-toggle" id="sidebar-toggle" title="Toggle Sidebar"><i class="ti ti-chevron-left"></i></button>
+        </div>
+        <nav class="sidebar-nav">
+            <a href="../overview/overview.html" class="nav-item" data-tooltip="Overview"><i class="ti ti-layout-dashboard nav-icon"></i><span class="nav-label">Overview</span></a>
+            <a href="../vouchers/vouchers.html" class="nav-item" data-tooltip="Vouchers"><i class="ti ti-receipt nav-icon"></i><span class="nav-label">Vouchers</span></a>
+            <a href="../review/review.html" class="nav-item" data-tooltip="Review Queue"><i class="ti ti-checklist nav-icon"></i><span class="nav-label">Review Queue</span></a>
+            <a href="../bank-statements/bank-statements.html" class="nav-item" data-tooltip="Bank Statements"><i class="ti ti-building-bank nav-icon"></i><span class="nav-label">Bank Statements</span></a>
+            <a href="../inventory/inventory.html" class="nav-item" data-tooltip="Inventory"><i class="ti ti-box nav-icon"></i><span class="nav-label">Inventory</span></a>
+            <a href="../parties/parties.html" class="nav-item active" data-tooltip="Parties"><i class="ti ti-address-book nav-icon"></i><span class="nav-label">Parties</span></a>
+            <a href="../billingNInvoicing/billing.html" class="nav-item" data-tooltip="Billing &amp; Invoicing"><i class="ti ti-file-invoice nav-icon"></i><span class="nav-label">Billing &amp; Invoicing</span></a>
+            <a href="../reconciliations/reconciliations.html" class="nav-item" data-tooltip="Reconciliations"><i class="ti ti-arrows-exchange nav-icon"></i><span class="nav-label">Reconciliations</span></a>
+            <a href="../reports/reports.html" class="nav-item" data-tooltip="Reports"><i class="ti ti-chart-bar nav-icon"></i><span class="nav-label">Reports</span></a>
+            <div class="nav-section-title">Tools</div>
+            <a href="../../upload/preview.html" class="nav-item" data-tooltip="Upload Invoice"><i class="ti ti-cloud-upload nav-icon"></i><span class="nav-label">Upload Invoice</span></a>
+            <a href="../team/team.html" class="nav-item" data-tooltip="Team &amp; Access"><i class="ti ti-users nav-icon"></i><span class="nav-label">Team &amp; Access</span></a>
+            <a href="../settings/settings.html" class="nav-item" data-tooltip="Settings"><i class="ti ti-settings nav-icon"></i><span class="nav-label">Settings</span></a>
+        </nav>
+        <div class="sidebar-footer">
+            <div class="sidebar-user">
+                <div class="user-avatar" id="user-avatar">U</div>
+                <div class="user-info">
+                    <div class="user-name" id="user-name">Loading...</div>
+                    <div class="user-email" id="user-email">...</div>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <header class="console-topbar">
+            <div class="topbar-left">
+                <h1 class="page-title">Party Master</h1>
+                <span style="font-size:12.5px;color:var(--color-text-muted);">Customers &amp; Suppliers</span>
+            </div>
+            <div class="topbar-right">
+                <button type="button" class="btn btn-primary" id="add-party-btn"><i class="ti ti-plus"></i> Add Party</button>
+            </div>
+        </header>
+
+        <div class="console-body" style="padding:24px;">
+            <div class="parties-toolbar">
+                <div class="parties-filters">
+                    <div class="parties-search-wrap">
+                        <i class="ti ti-search" style="color:var(--color-text-muted);"></i>
+                        <input type="text" id="parties-search" placeholder="Search name, GSTIN, PAN, city, phone...">
+                    </div>
+                    <select id="parties-type-filter" class="parties-filter-select">
+                        <option value="">All Types</option>
+                        <option value="customer">Customers</option>
+                        <option value="supplier">Suppliers</option>
+                        <option value="both">Both</option>
+                    </select>
+                    <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--color-text-secondary);cursor:pointer;">
+                        <input type="checkbox" id="parties-include-inactive"> Show Inactive
+                    </label>
+                </div>
+                <span id="parties-count-label" style="font-size:12.5px;color:var(--color-text-muted);">0 parties</span>
+            </div>
+
+            <div class="parties-card">
+                <div style="overflow-x:auto;">
+                    <table class="parties-table">
+                        <thead>
+                            <tr>
+                                <th>Party Name</th>
+                                <th>Type</th>
+                                <th>GSTIN / Reg.</th>
+                                <th>State (PoS)</th>
+                                <th>Contact</th>
+                                <th style="text-align:right;">Vouchers</th>
+                                <th>Status</th>
+                                <th style="text-align:right;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="parties-tbody">
+                            <tr><td colspan="8" style="padding:24px;text-align:center;color:var(--color-text-muted);">Loading parties...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Add / Edit Party Modal -->
+    <div class="party-modal-overlay" id="party-modal" role="dialog" aria-modal="true" aria-labelledby="party-modal-title">
+        <div class="party-modal-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+                <h3 id="party-modal-title" style="font-size:17px;font-weight:700;">Add Party</h3>
+                <button type="button" class="btn-icon" id="party-modal-close"><i class="ti ti-x"></i></button>
+            </div>
+            <form id="party-form">
+                <input type="hidden" id="pm-id">
+                <div class="party-form-grid">
+                    <div class="pf-field full">
+                        <label for="pm-name">Legal / Trade Name *</label>
+                        <input type="text" id="pm-name" placeholder="e.g. Anand Traders Pvt Ltd" required>
+                    </div>
+                    <div class="pf-field">
+                        <label for="pm-type">Party Type *</label>
+                        <select id="pm-type">
+                            <option value="customer">Customer</option>
+                            <option value="supplier">Supplier</option>
+                            <option value="both">Both (Customer &amp; Supplier)</option>
+                        </select>
+                    </div>
+                    <div class="pf-field">
+                        <label for="pm-reg-type">Registration Type *</label>
+                        <select id="pm-reg-type">
+                            <option value="regular">Regular (GST Registered)</option>
+                            <option value="composition">Composition</option>
+                            <option value="unregistered">Unregistered</option>
+                            <option value="SEZ">SEZ</option>
+                            <option value="overseas">Overseas</option>
+                        </select>
+                    </div>
+                    <div class="pf-field">
+                        <label for="pm-gstin">GSTIN</label>
+                        <input type="text" id="pm-gstin" placeholder="15-character GSTIN" maxlength="15" style="text-transform:uppercase;">
+                        <div class="gstin-status-hint" id="pm-gstin-hint"></div>
+                    </div>
+                    <div class="pf-field">
+                        <label for="pm-state">State (Place of Supply) <span id="pm-state-req">*</span></label>
+                        <select id="pm-state">
+                            <option value="">Select State</option>
+                        </select>
+                    </div>
+                    <div class="pf-field">
+                        <label for="pm-pan">PAN</label>
+                        <input type="text" id="pm-pan" placeholder="10-character PAN" maxlength="10" style="text-transform:uppercase;">
+                    </div>
+                    <div class="pf-field">
+                        <label for="pm-credit-days">Credit Days</label>
+                        <input type="number" id="pm-credit-days" min="0" value="0">
+                    </div>
+                    <div class="pf-field">
+                        <label for="pm-contact-name">Contact Person</label>
+                        <input type="text" id="pm-contact-name" placeholder="Contact name">
+                    </div>
+                    <div class="pf-field">
+                        <label for="pm-phone">Phone</label>
+                        <input type="tel" id="pm-phone" placeholder="Mobile / phone">
+                    </div>
+                    <div class="pf-field">
+                        <label for="pm-email">Email</label>
+                        <input type="email" id="pm-email" placeholder="accounts@party.com">
+                    </div>
+                    <div class="pf-field">
+                        <label for="pm-city">City</label>
+                        <input type="text" id="pm-city" placeholder="City">
+                    </div>
+                    <div class="pf-field">
+                        <label for="pm-pincode">Pincode</label>
+                        <input type="text" id="pm-pincode" placeholder="6-digit pincode" maxlength="6">
+                    </div>
+                    <div class="pf-field full">
+                        <label for="pm-billing-addr">Billing Address</label>
+                        <textarea id="pm-billing-addr" rows="2" placeholder="Billing street address"></textarea>
+                    </div>
+                    <div class="pf-field full">
+                        <label for="pm-shipping-addr">Primary Shipping Address</label>
+                        <textarea id="pm-shipping-addr" rows="2" placeholder="Primary shipping address"></textarea>
+                    </div>
+                </div>
+                <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:20px;padding-top:14px;border-top:1px solid var(--color-border);">
+                    <button type="button" class="btn btn-secondary" id="party-modal-cancel">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="party-save-btn"><i class="ti ti-check"></i> Save Party</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="../shared/user-cache.js"></script>
+    <script src="../shared/notifications.js"></script>
+    <script src="../shared/prompts.js"></script>
+    <script src="../shared/button-states.js"></script>
+    <script src="../shared/sidebar.js"></script>
+    <script src="parties.js"></script>
+</body>
+</html>

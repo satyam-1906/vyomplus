@@ -82,6 +82,19 @@
                 sidebarNav.appendChild(companiesLink);
             }
         }
+        if (!sidebarNav.querySelector('a[href*="parties/parties.html"]')) {
+            const partiesLink = document.createElement('a');
+            partiesLink.href = '../parties/parties.html';
+            partiesLink.className = 'nav-item' + (window.location.pathname.includes('/parties/') ? ' active' : '');
+            partiesLink.setAttribute('data-tooltip', 'Parties');
+            partiesLink.innerHTML = '<i class="ti ti-address-book nav-icon"></i><span class="nav-label">Parties</span>';
+            const billingAnchor = sidebarNav.querySelector('a[href*="billingNInvoicing/billing.html"]');
+            if (billingAnchor) {
+                sidebarNav.insertBefore(partiesLink, billingAnchor);
+            } else {
+                sidebarNav.appendChild(partiesLink);
+            }
+        }
     }
 
     // Bottom-left profile button -> Hot Company Switcher Dropdown

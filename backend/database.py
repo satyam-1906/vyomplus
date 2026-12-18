@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, Column, Integer, String, Boolean, DateTime, Float, null, func
+from sqlalchemy import create_engine, Column, Integer, String, Boolean, DateTime, Float, ForeignKey, null, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import declarative_base, sessionmaker, Mapped, mapped_column
 from typing import List, Any, Dict, Optional
@@ -128,6 +128,10 @@ class Vouchers(Base):
     date: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     voucher_no: Mapped[Optional[str]] = mapped_column(String, index=True, nullable=True)
     party: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    party_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("parties.id", ondelete="SET NULL"), nullable=True, index=True)
+    party_name: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    party_gstin: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    place_of_supply: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     items: Mapped[List[Dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list)
     amount: Mapped[float] = mapped_column(Float, default=0.0)
     gst_amount: Mapped[float] = mapped_column(Float, default=0.0)
@@ -289,6 +293,30 @@ class AuditLogs(Base):
     outcome: Mapped[str] = mapped_column(String, default="success") # "success", "denied", "failed"
     request_id: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     metadata_json: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSONB, nullable=True)
+
+class Party(Base):
+    __tablename__ = "parties"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    unique_id: Mapped[Optional[str]] = mapped_column(String, index=True, nullable=True)
+    name: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    party_type: Mapped[str] = mapped_column(String, default="customer")  # customer | supplier | both
+    gstin: Mapped[Optional[str]] = mapped_column(String, nullable=True, index=True)
+    pan: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    state_code: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    state_name: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    registration_type: Mapped[str] = mapped_column(String, default="unregistered")  # regular | composition | unregistered | SEZ | overseas
+    billing_address: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    shipping_address: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    shipping_addresses: Mapped[List[Dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list)
+    city: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    pincode: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    contact_name: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    phone: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    email: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    credit_days: Mapped[int] = mapped_column(Integer, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 
 Base.metadata.create_all(bind=engine)
 

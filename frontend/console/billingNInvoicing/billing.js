@@ -8,6 +8,7 @@ let partiesMaster = [];
 let gstStatesList = [];
 let companyHomeStateCode = null;
 let selectedPartyObj = null;
+let companyProfileObj = null;
 
 // Block form submission and Enter key
 document.addEventListener('submit', e => { e.preventDefault(); e.stopPropagation(); }, true);
@@ -44,13 +45,50 @@ const PRESALES_VOUCHERS   = new Set(["Quotation"]);
 // Initialize Page
 async function init() {
     resetDates();
-    await Promise.all([fetchInventory(), fetchGodowns(), fetchPartiesMaster(), fetchPartyStates()]);
+    await Promise.all([fetchInventory(), fetchGodowns(), fetchPartiesMaster(), fetchPartyStates(), fetchCompanyProfileForBilling()]);
     initQuickPartyModal();
     // Set type selector listener
     if (voucherTypeSelect) voucherTypeSelect.addEventListener('change', handleTypeChange);
     // Initial draw
     handleTypeChange();
     await fetchAllVouchers();
+}
+
+function getActiveCompanyDisplayName() {
+    if (companyProfileObj && companyProfileObj.name) return companyProfileObj.name;
+    const active = window.VyomUser && window.VyomUser.getActiveCompany ? window.VyomUser.getActiveCompany() : null;
+    if (active) return active.display_name || active.trade_name || active.legal_name || '';
+    return '';
+}
+
+async function fetchCompanyProfileForBilling() {
+    try {
+        const headers = window.VyomUser ? window.VyomUser.getAuthHeaders() : {};
+        const res = await fetch(`${window.API_BASE}/profile/details`, { credentials: 'include', headers });
+        if (res.ok) {
+            const data = await res.json();
+            const b = data && data.business;
+            if (b) {
+                const name = b.display_name || b.trade_name || b.legal_name || '';
+                const cityParts = [b.city, b.state].filter(Boolean);
+                let cityState = cityParts.join(', ');
+                if (b.pincode) cityState = cityState ? `${cityState} - ${b.pincode}` : b.pincode;
+                companyProfileObj = {
+                    name,
+                    address: b.reg_address || '',
+                    city_state: cityState,
+                    gstin: b.gstin || '',
+                    pan: b.pan || '',
+                    email: b.email || '',
+                    phone: b.phone || ''
+                };
+                const compInp = document.getElementById('company_name');
+                if (compInp && !compInp.value.trim() && name) {
+                    compInp.value = name;
+                }
+            }
+        }
+    } catch (e) { console.error('Failed to fetch company profile:', e); }
 }
 
 async function fetchPartiesMaster() {
@@ -167,6 +205,42 @@ function attachPartyDropdown(type) {
 
     document.getElementById('place_of_supply')?.addEventListener('input', updateTaxSplitBadge);
     document.getElementById('party_gstin')?.addEventListener('input', updateTaxSplitBadge);
+
+    const noGstinChk = document.getElementById('no_gstin_needed');
+    if (noGstinChk) {
+        const syncNoGstinState = () => {
+            const checked = noGstinChk.checked;
+            const gstinEl = document.getElementById('party_gstin');
+            const irnEl = document.getElementById('irn');
+            const ackNoEl = document.getElementById('irn_ack_no');
+            const ackDateEl = document.getElementById('irn_ack_date');
+            const gstr1El = document.getElementById('gstr1_section');
+            const invTypeEl = document.getElementById('invoice_type');
+
+            if (gstinEl) {
+                if (checked) gstinEl.value = '';
+                gstinEl.disabled = checked;
+                gstinEl.placeholder = checked ? 'No GSTIN needed' : '27BBBBB1111B2Z6';
+            }
+            [irnEl, ackNoEl, ackDateEl].forEach(el => {
+                if (!el) return;
+                if (checked && el.type !== 'date') el.value = '';
+                el.disabled = checked;
+            });
+            if (checked) {
+                if (gstr1El && type === 'Sales') gstr1El.value = 'B2C';
+                if (gstr1El && type === 'CreditNote') gstr1El.value = 'CDNUR';
+                if (invTypeEl && type === 'Sales') invTypeEl.value = 'Retail Invoice';
+            } else {
+                if (gstr1El && type === 'Sales' && gstr1El.value === 'B2C') gstr1El.value = 'B2B';
+                if (gstr1El && type === 'CreditNote' && gstr1El.value === 'CDNUR') gstr1El.value = 'CDNR';
+                if (invTypeEl && type === 'Sales' && invTypeEl.value === 'Retail Invoice') invTypeEl.value = 'Tax Invoice';
+            }
+            updateTaxSplitBadge();
+        };
+        noGstinChk.addEventListener('change', syncNoGstinState);
+    }
+
     updateTaxSplitBadge();
 }
 
@@ -187,7 +261,12 @@ function selectPartyIntoForm(p, type) {
 
     const gstr1El = document.getElementById('gstr1_section');
     const invTypeEl = document.getElementById('invoice_type');
+    const noGstinChk = document.getElementById('no_gstin_needed');
     const isReg = Boolean(p.gstin && p.registration_type !== 'unregistered');
+    if (noGstinChk) {
+        noGstinChk.checked = !isReg;
+        if (gstinEl) gstinEl.disabled = !isReg;
+    }
     if (type === 'Sales') {
         if (gstr1El) gstr1El.value = isReg ? 'B2B' : 'B2C';
         if (invTypeEl) invTypeEl.value = isReg ? 'Tax Invoice' : 'Retail Invoice';
@@ -364,7 +443,7 @@ function renderFormTemplate(type) {
             </div>
             <div class="form-group full">
                 <label for="company_name">Company Name</label>
-                <input type="text" id="company_name" placeholder="e.g. VYOM+ Industries" value="LICERIA & CO.">
+                <input type="text" id="company_name" placeholder="Your company name" value="${getActiveCompanyDisplayName().replace(/"/g, '&quot;')}">
             </div>
         </div>
     `;
@@ -605,8 +684,13 @@ function renderFormTemplate(type) {
                     <input type="text" id="invoice_type" value="${type === 'Sales' ? 'Tax Invoice' : 'Credit Note'}">
                 </div>
                 <div class="form-group">
-                    <label for="party_gstin">Customer GSTIN</label>
-                    <input type="text" id="party_gstin" placeholder="27BBBBB1111B2Z6">
+                    <label for="party_gstin" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                        <span>Customer GSTIN</span>
+                        <label style="display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:500;text-transform:none;cursor:pointer;color:var(--text-mid);margin:0;">
+                            <input type="checkbox" id="no_gstin_needed" style="width:auto;margin:0;"> No GSTIN needed
+                        </label>
+                    </label>
+                    <input type="text" id="party_gstin" placeholder="27BBBBB1111B2Z6" maxlength="15" style="text-transform:uppercase;">
                 </div>
                 <div class="form-group">
                     <label for="place_of_supply">Place of Supply (PoS) <span id="pos-tax-split-badge" class="tax-split-badge">Auto</span></label>
@@ -637,8 +721,13 @@ function renderFormTemplate(type) {
                     <input type="text" id="seller_gst_status" value="Composition Dealer">
                 </div>
                 <div class="form-group">
-                    <label for="party_gstin">Customer GSTIN</label>
-                    <input type="text" id="party_gstin" placeholder="27CCCCC2222C1Z5">
+                    <label for="party_gstin" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                        <span>Customer GSTIN</span>
+                        <label style="display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:500;text-transform:none;cursor:pointer;color:var(--text-mid);margin:0;">
+                            <input type="checkbox" id="no_gstin_needed" style="width:auto;margin:0;"> No GSTIN needed
+                        </label>
+                    </label>
+                    <input type="text" id="party_gstin" placeholder="27CCCCC2222C1Z5" maxlength="15" style="text-transform:uppercase;">
                 </div>
                 <div class="form-group">
                     <label for="place_of_supply">Place of Supply (PoS)</label>
@@ -1195,7 +1284,7 @@ generateBtn.addEventListener('click', async function (e) {
     // Extract common fields
     const voucherNoRaw = document.getElementById('voucher_number')?.value.trim();
     const date = document.getElementById('date').value;
-    const company = document.getElementById('company_name').value.trim() || 'LICERIA & CO.';
+    const company = document.getElementById('company_name').value.trim() || getActiveCompanyDisplayName() || 'VYOM+ Business';
 
     // Generate full voucher ID
     const now = new Date();
@@ -1209,6 +1298,9 @@ generateBtn.addEventListener('click', async function (e) {
         date: date,
         company_name: company
     };
+    if (companyProfileObj) {
+        meta.my_company = Object.assign({}, companyProfileObj, { name: company });
+    }
 
     let amount = 0;
     let gstAmount = 0;
@@ -1313,19 +1405,34 @@ generateBtn.addEventListener('click', async function (e) {
     }
     else if (GST_INVOICES.has(type)) {
         party = document.getElementById('party')?.value?.trim() || '';
+        const noGstinChecked = document.getElementById('no_gstin_needed')?.checked || false;
+        meta.party_name = party;
+        meta.customer_name = party;
+        meta.no_gstin_needed = noGstinChecked;
+        if (selectedPartyObj) {
+            meta.issued_to = {
+                name: party || selectedPartyObj.name,
+                address: selectedPartyObj.billing_address ? [selectedPartyObj.billing_address] : (selectedPartyObj.city ? [selectedPartyObj.city] : []),
+                phone: selectedPartyObj.phone || '',
+                email: selectedPartyObj.email || '',
+                gstin: noGstinChecked ? '' : (selectedPartyObj.gstin || '')
+            };
+        } else if (party) {
+            meta.issued_to = { name: party, address: [], phone: '', email: '' };
+        }
         
         if (type === 'Sales' || type === 'CreditNote') {
             meta.invoice_type = document.getElementById('invoice_type')?.value?.trim() || '';
-            meta.party_gstin = document.getElementById('party_gstin')?.value?.trim() || '';
+            meta.party_gstin = noGstinChecked ? '' : (document.getElementById('party_gstin')?.value?.trim() || '');
             meta.place_of_supply = document.getElementById('place_of_supply')?.value?.trim() || '';
             meta.gstr1_section = document.getElementById('gstr1_section')?.value?.trim() || '';
-            meta.irn = document.getElementById('irn')?.value?.trim() || '';
-            meta.irn_ack_no = document.getElementById('irn_ack_no')?.value?.trim() || '';
-            meta.irn_ack_date = document.getElementById('irn_ack_date')?.value || '';
+            meta.irn = noGstinChecked ? '' : (document.getElementById('irn')?.value?.trim() || '');
+            meta.irn_ack_no = noGstinChecked ? '' : (document.getElementById('irn_ack_no')?.value?.trim() || '');
+            meta.irn_ack_date = noGstinChecked ? '' : (document.getElementById('irn_ack_date')?.value || '');
         } 
         else if (type === 'BillOfSupply') {
             meta.seller_gst_status = document.getElementById('seller_gst_status')?.value?.trim() || '';
-            meta.party_gstin = document.getElementById('party_gstin')?.value?.trim() || '';
+            meta.party_gstin = noGstinChecked ? '' : (document.getElementById('party_gstin')?.value?.trim() || '');
             meta.place_of_supply = document.getElementById('place_of_supply')?.value?.trim() || '';
             meta.composition_note = document.getElementById('composition_note')?.value?.trim() || '';
             meta.gstr4_applicable = document.getElementById('gstr4_applicable')?.checked || false;

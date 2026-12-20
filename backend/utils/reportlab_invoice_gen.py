@@ -46,8 +46,8 @@ def generate_reportlab_invoice(output_path=None, data=None, header_image_path=No
     style_center_bold = ParagraphStyle('CenterBold', fontName='Helvetica-Bold', fontSize=7.5, leading=9.5, textColor=colors.HexColor('#0f172a'), alignment=TA_CENTER)
 
     d = data or {}
-    company_name = d.get("company_name", "LICERIA & CO.")
-    inv_no = d.get("invoice_no") or d.get("voucher_number") or "INV-2025-001"
+    company_name = (d.get("company_name") or "").strip() or "VYOM+ Business"
+    inv_no = d.get("invoice_no") or d.get("voucher_number") or "INV-001"
     inv_date = _fmt_date(d.get("issued_date") or d.get("date") or datetime.now())
     due_date = _fmt_date(d.get("due_date"))
 
@@ -68,16 +68,20 @@ def generate_reportlab_invoice(output_path=None, data=None, header_image_path=No
         except Exception:
             header_left = Paragraph(f"<br/><br/><b>{company_name}</b>", style_company)
     else:
-        header_left = Paragraph(f"<br/><br/><b>{company_name}</b><br/><font size=8 color='#64748b'>GST Registered Enterprise</font>", style_company)
+        header_left = Paragraph(f"<br/><br/><b>{company_name}</b>", style_company)
 
-    header_right_text = f"""
-    <b><font size=11>TAX INVOICE</font></b><br/><br/>
-    <b>Invoice No:</b> {inv_no}<br/>
-    <b>Date:</b> {inv_date}<br/>
-    <b>Due Date:</b> {due_date or 'On Receipt'}<br/>
-    <b>Place of Supply:</b> {d.get('place_of_supply', '27-Maharashtra')}
-    """
-    header_right = Paragraph(header_right_text, style_normal)
+    pos_val = (d.get("place_of_supply") or "").strip()
+    inv_title = (d.get("invoice_type") or "TAX INVOICE").upper()
+    header_right_lines = [
+        f"<b><font size=11>{inv_title}</font></b><br/>",
+        f"<b>Invoice No:</b> {inv_no}",
+        f"<b>Date:</b> {inv_date}",
+    ]
+    if due_date:
+        header_right_lines.append(f"<b>Due Date:</b> {due_date}")
+    if pos_val:
+        header_right_lines.append(f"<b>Place of Supply:</b> {pos_val}")
+    header_right = Paragraph("<br/>".join(header_right_lines), style_normal)
 
     t_header = Table([[header_left, header_right]], colWidths=[13.97 * cm, 7.03 * cm], rowHeights=[4.53 * cm])
     t_header.setStyle(TableStyle([
@@ -93,46 +97,61 @@ def generate_reportlab_invoice(output_path=None, data=None, header_image_path=No
 
     # ── 2. Details Row (7 x 5.5 cm) x 3 = 21 cm ─────────────────────────────────
     my_company = d.get("my_company") or {}
-    my_co_text = f"""
-    <b><font color='#475569'>SELLER (SOLD BY):</font></b><br/>
-    <b>{my_company.get('name', company_name)}</b><br/>
-    {my_company.get('address', 'Plot 45, MIDC Industrial Area')}<br/>
-    {my_company.get('city_state', 'Mumbai, MH - 400093')}<br/>
-    <b>GSTIN:</b> {my_company.get('gstin', d.get('seller_gstin', '27AAACL1234F1Z5'))}<br/>
-    <b>PAN:</b> {my_company.get('pan', 'AAACL1234F')}<br/>
-    <b>Email:</b> {my_company.get('email', 'accounts@company.com')}<br/>
-    <b>Phone:</b> {my_company.get('phone', '+91 98765 43210')}
-    """
-    c1 = Paragraph(my_co_text, style_normal)
+    seller_lines = [
+        "<b><font color='#475569'>SELLER (SOLD BY):</font></b>",
+        f"<b>{my_company.get('name') or company_name}</b>",
+    ]
+    if my_company.get("address"):
+        seller_lines.append(str(my_company["address"]))
+    if my_company.get("city_state"):
+        seller_lines.append(str(my_company["city_state"]))
+    seller_gstin = (my_company.get("gstin") or d.get("seller_gstin") or "").strip()
+    if seller_gstin:
+        seller_lines.append(f"<b>GSTIN:</b> {seller_gstin}")
+    if my_company.get("pan"):
+        seller_lines.append(f"<b>PAN:</b> {my_company['pan']}")
+    if my_company.get("email"):
+        seller_lines.append(f"<b>Email:</b> {my_company['email']}")
+    if my_company.get("phone"):
+        seller_lines.append(f"<b>Phone:</b> {my_company['phone']}")
+    c1 = Paragraph("<br/>".join(seller_lines), style_normal)
 
     it = d.get("issued_to") or {}
-    addr_lines = it.get("address", ["Suite 204, Tech Park", "Pune, MH - 411014"])
-    if isinstance(addr_lines, list):
-        addr_str = "<br/>".join(addr_lines)
-    else:
-        addr_str = str(addr_lines)
-
-    c2_text = f"""
-    <b><font color='#475569'>BUYER (BILLED TO):</font></b><br/>
-    <b>{it.get('name', 'Acme Global Enterprises')}</b><br/>
-    {addr_str}<br/>
-    <b>GSTIN:</b> {d.get('party_gstin') or it.get('gstin') or '27BBBCM5678G2Z1'}<br/>
-    <b>Phone:</b> {it.get('phone', '+91 91234 56789')}<br/>
-    <b>Email:</b> {it.get('email', 'billing@acmeglobal.com')}
-    """
-    c2 = Paragraph(c2_text, style_normal)
+    buyer_name = (it.get("name") or d.get("party_name") or d.get("customer_name") or d.get("party") or "").strip() or "Customer"
+    buyer_lines = [
+        "<b><font color='#475569'>BUYER (BILLED TO):</font></b>",
+        f"<b>{buyer_name}</b>",
+    ]
+    addr_lines = it.get("address")
+    if isinstance(addr_lines, list) and addr_lines:
+        buyer_lines.extend([str(a) for a in addr_lines if str(a).strip()])
+    elif isinstance(addr_lines, str) and addr_lines.strip():
+        buyer_lines.append(addr_lines.strip())
+    no_gstin = bool(d.get("no_gstin_needed"))
+    buyer_gstin = "" if no_gstin else (d.get("party_gstin") or it.get("gstin") or "").strip()
+    if buyer_gstin:
+        buyer_lines.append(f"<b>GSTIN:</b> {buyer_gstin}")
+    if it.get("phone"):
+        buyer_lines.append(f"<b>Phone:</b> {it['phone']}")
+    if it.get("email"):
+        buyer_lines.append(f"<b>Email:</b> {it['email']}")
+    c2 = Paragraph("<br/>".join(buyer_lines), style_normal)
 
     transit = d.get("transit_details") or {}
-    c3_text = f"""
-    <b><font color='#475569'>DISPATCH & TRANSIT:</font></b><br/>
-    <b>e-Way Bill No:</b> {transit.get('eway_bill', d.get('eway_bill_no', '2310 9988 7766'))}<br/>
-    <b>PO No & Date:</b> {transit.get('po_no', d.get('po_number', 'PO-8921 (05-Nov)'))}<br/>
-    <b>Transport Mode:</b> {transit.get('mode', 'Road Express')}<br/>
-    <b>Vehicle No:</b> {transit.get('vehicle_no', d.get('vehicle_number', 'MH-12-AB-9876'))}<br/>
-    <b>Date of Supply:</b> {inv_date}<br/>
-    <b>Reverse Charge:</b> {'Yes' if d.get('reverse_charge') else 'No'}
-    """
-    c3 = Paragraph(c3_text, style_normal)
+    c3_lines = ["<b><font color='#475569'>DISPATCH &amp; DETAILS:</font></b>"]
+    if transit.get("eway_bill") or d.get("eway_bill_no"):
+        c3_lines.append(f"<b>e-Way Bill No:</b> {transit.get('eway_bill') or d.get('eway_bill_no')}")
+    if transit.get("po_no") or d.get("po_number"):
+        c3_lines.append(f"<b>PO No &amp; Date:</b> {transit.get('po_no') or d.get('po_number')}")
+    if transit.get("mode"):
+        c3_lines.append(f"<b>Transport Mode:</b> {transit['mode']}")
+    if transit.get("vehicle_no") or d.get("vehicle_number"):
+        c3_lines.append(f"<b>Vehicle No:</b> {transit.get('vehicle_no') or d.get('vehicle_number')}")
+    c3_lines.append(f"<b>Date of Supply:</b> {inv_date}")
+    c3_lines.append(f"<b>Reverse Charge:</b> {'Yes' if d.get('reverse_charge') else 'No'}")
+    if d.get("gstr1_section"):
+        c3_lines.append(f"<b>GSTR-1 Section:</b> {d['gstr1_section']}")
+    c3 = Paragraph("<br/>".join(c3_lines), style_normal)
 
     t_details = Table([[c1, c2, c3]], colWidths=[7.0 * cm, 7.0 * cm, 7.0 * cm], rowHeights=[5.5 * cm])
     t_details.setStyle(TableStyle([

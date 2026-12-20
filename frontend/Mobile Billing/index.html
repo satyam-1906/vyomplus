@@ -51,13 +51,14 @@
 
         <!-- User / Business Status Strip -->
         <div class="user-strip" id="user-strip">
-            <span><i class="ti ti-building" style="margin-right:4px;"></i><span id="header-company-name">LICERIA &amp; CO.</span></span>
+            <span><i class="ti ti-building" style="margin-right:4px;"></i><span id="header-company-name">Loading company...</span></span>
             <span style="display:flex;align-items:center;gap:6px;">
                 <span class="status-indicator"></span> Synced
             </span>
         </div>
 
         <form id="mobile-bill-form" autocomplete="off" onsubmit="return false;">
+            <div class="desktop-cards-grid">
             <!-- Invoice Details Card -->
             <div class="form-card">
                 <div class="card-title">
@@ -74,7 +75,7 @@
                     </div>
                     <div class="form-group full">
                         <label for="company_name">Company Name</label>
-                        <input type="text" id="company_name" class="input-box" placeholder="e.g. VYOM+ Industries" value="LICERIA & CO.">
+                        <input type="text" id="company_name" class="input-box" placeholder="Your company name" value="">
                     </div>
                 </div>
             </div>
@@ -84,28 +85,37 @@
                 <div class="card-title">
                     <i class="ti ti-user"></i> Customer / Party Details
                 </div>
-                <div class="form-group">
+                <div class="form-group party-picker-wrap">
                     <label for="party">Customer Name <span class="req">*</span></label>
-                    <input type="text" id="party" class="input-box" placeholder="e.g. Anand Traders" required>
+                    <input type="hidden" id="party_id" value="">
+                    <input type="text" id="party" class="input-box" placeholder="Search party or + Add new..." autocomplete="off" required>
+                    <div class="party-dropdown-panel" id="party-dropdown-panel"></div>
                 </div>
                 <div class="form-grid-2">
                     <div class="form-group">
-                        <label for="party_gstin">Customer GSTIN</label>
-                        <input type="text" id="party_gstin" class="input-box" placeholder="27BBBBB1111B2Z6" maxlength="15">
+                        <div class="label-with-check">
+                            <label for="party_gstin">Customer GSTIN</label>
+                            <label class="no-gstin-label">
+                                <input type="checkbox" id="no_gstin_needed"> No GSTIN needed
+                            </label>
+                        </div>
+                        <input type="text" id="party_gstin" class="input-box" placeholder="27BBBBB1111B2Z6" maxlength="15" style="text-transform:uppercase;">
                     </div>
                     <div class="form-group">
-                        <label for="place_of_supply">Place of Supply (PoS)</label>
-                        <input type="text" id="place_of_supply" class="input-box" placeholder="MH" value="MH">
+                        <label for="place_of_supply">Place of Supply (PoS) <span id="pos-tax-split-badge" class="tax-split-badge">Auto</span></label>
+                        <input type="text" id="place_of_supply" class="input-box" placeholder="27-Maharashtra" value="">
                     </div>
                 </div>
                 <div class="form-group">
                     <label for="gstr1_section">GSTR-1 Section</label>
                     <select id="gstr1_section" class="select-box">
                         <option value="B2B" selected>B2B (Registered Customer)</option>
+                        <option value="B2C">B2C (Unregistered Customer)</option>
                         <option value="B2CS">B2CS (Consumer Small)</option>
                         <option value="B2CL">B2CL (Consumer Large)</option>
                     </select>
                 </div>
+            </div>
             </div>
 
             <!-- Line Items Card -->
@@ -183,6 +193,52 @@
             <button type="button" class="modal-btn-new" id="modal-new-bill-btn">
                 <i class="ti ti-plus" style="margin-right:4px;"></i> Create Another Bill
             </button>
+        </div>
+    </div>
+
+    <!-- Quick Add Party Modal -->
+    <div class="modal-overlay" id="quick-party-modal">
+        <div class="success-modal" style="text-align:left;max-width:460px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+                <h3 style="font-size:16px;font-weight:700;color:var(--text-hi);display:flex;align-items:center;gap:8px;">
+                    <i class="ti ti-address-book" style="color:var(--accent);"></i> Add New Party
+                </h3>
+                <button type="button" id="qp-close-btn" class="qp-close-btn"><i class="ti ti-x"></i></button>
+            </div>
+            <div class="form-grid-2">
+                <div class="form-group full">
+                    <label for="qp-name">Party Name *</label>
+                    <input type="text" id="qp-name" class="input-box" placeholder="e.g. Anand Traders">
+                </div>
+                <div class="form-group">
+                    <label for="qp-reg-type">Registration</label>
+                    <select id="qp-reg-type" class="select-box">
+                        <option value="regular">Regular (GST)</option>
+                        <option value="composition">Composition</option>
+                        <option value="unregistered">Unregistered</option>
+                        <option value="SEZ">SEZ</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="qp-gstin">GSTIN</label>
+                    <input type="text" id="qp-gstin" class="input-box" maxlength="15" placeholder="15-char GSTIN" style="text-transform:uppercase;">
+                </div>
+                <div class="form-group">
+                    <label for="qp-state">State (PoS) *</label>
+                    <select id="qp-state" class="select-box">
+                        <option value="">Select State</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="qp-phone">Phone</label>
+                    <input type="tel" id="qp-phone" class="input-box" placeholder="Mobile">
+                </div>
+            </div>
+            <div id="qp-hint" style="font-size:11.5px;min-height:16px;margin-top:8px;color:var(--text-mid);"></div>
+            <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:12px;">
+                <button type="button" id="qp-cancel-btn" class="modal-btn-new" style="margin:0;padding:10px 14px;">Cancel</button>
+                <button type="button" id="qp-save-btn" class="btn-generate" style="padding:10px 16px;">Save &amp; Select</button>
+            </div>
         </div>
     </div>
 

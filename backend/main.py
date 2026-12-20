@@ -3341,16 +3341,36 @@ def get_log(db: Session = Depends(get_db), current_uid: str = Depends(get_curren
     return [_log_to_dict(r) for r in rows]
 
 @app.post("/generate-invoice")
-def gen_invoice(payload: InvoiceGenerationSchema):
+def gen_invoice(payload: InvoiceGenerationSchema, db: Session = Depends(get_db), current_uid: str = Depends(get_current_unique_id)):
     from utils.invoice_gen import _DEFAULT_PDF
 
     voucher_type = payload.voucher_type or "Sales"
+    profile = db.query(BusinessProfile).filter(BusinessProfile.unique_id == current_uid).first() if current_uid else None
+    profile_company_name = (
+        (profile.display_name or profile.trade_name or profile.legal_name) if profile else None
+    )
+    my_company_info = None
+    if profile:
+        city_parts = [p for p in [profile.city, profile.state] if p]
+        city_state = ", ".join(city_parts)
+        if profile.pincode:
+            city_state = f"{city_state} - {profile.pincode}" if city_state else profile.pincode
+        my_company_info = {
+            "name": profile_company_name or "",
+            "address": profile.reg_address or "",
+            "city_state": city_state,
+            "gstin": profile.gstin or "",
+            "pan": profile.pan or "",
+            "email": profile.email or "",
+            "phone": profile.phone or "",
+        }
 
     # ── Sales (and legacy) path: build the classic data dict ──────────────────
     if voucher_type == "Sales" and payload.invoice_no and payload.issued_to and payload.items:
         data = {
             "invoice_no":   payload.invoice_no,
-            "company_name": payload.company_name,
+            "company_name": payload.company_name or profile_company_name or "",
+            "my_company":   my_company_info,
             "issued_to": {
                 "name":    payload.issued_to.name,
                 "address": payload.issued_to.address,
@@ -3389,7 +3409,9 @@ def gen_invoice(payload: InvoiceGenerationSchema):
         meta = payload.meta or {}
         # Merge top-level convenience fields into meta for the PDF generator
         meta["voucher_type"]  = voucher_type
-        meta["company_name"]  = payload.company_name or meta.get("company_name", "")
+        meta["company_name"]  = payload.company_name or meta.get("company_name") or profile_company_name or ""
+        if my_company_info and not meta.get("my_company"):
+            meta["my_company"] = my_company_info
         meta["invoice_no"]    = payload.invoice_no   or meta.get("voucher_number", "")
         meta["issued_date"]   = payload.issued_date  or meta.get("date", "")
         generate_voucher_pdf(voucher_type=voucher_type, output_path=_DEFAULT_PDF, data=meta)
@@ -3704,12 +3726,29 @@ def reset_whatsapp_session(payload: WhatsAppResetSessionSchema):
     return {"message": f"Session for wa_id '{payload.wa_id}' reset to MAIN_MENU"}
 
 @app.get("/whatsapp/bill-draft/{draft_id}")
-def get_whatsapp_bill_draft(draft_id: str):
+def get_whatsapp_bill_draft(draft_id: str, db: Session = Depends(get_db)):
     """Returns pre-verified items and quantities from a WhatsApp billing session draft."""
     from utils.whatsapp_billing import get_bill_draft
     draft = get_bill_draft(draft_id)
     if not draft:
         raise HTTPException(status_code=404, detail="Bill draft not found or expired")
+    uid = draft.get("unique_id")
+    if uid and not draft.get("company"):
+        profile = db.query(BusinessProfile).filter(BusinessProfile.unique_id == uid).first()
+        if profile:
+            city_parts = [p for p in [profile.city, profile.state] if p]
+            city_state = ", ".join(city_parts)
+            if profile.pincode:
+                city_state = f"{city_state} - {profile.pincode}" if city_state else profile.pincode
+            draft["company"] = {
+                "name": profile.display_name or profile.trade_name or profile.legal_name or "",
+                "address": profile.reg_address or "",
+                "city_state": city_state,
+                "gstin": profile.gstin or "",
+                "pan": profile.pan or "",
+                "email": profile.email or "",
+                "phone": profile.phone or "",
+            }
     return draft
 
 @app.post("/invoices/ingest")
